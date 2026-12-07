@@ -417,3 +417,13 @@ pub fn save_session(app: AppHandle, patch: SessionPatch) -> Result<(), String> {
 pub fn clear_recent_roots(app: AppHandle) -> Result<(), String> {
     settings::clear_recent_roots(&app).map(|_| ())
 }
+
+#[tauri::command]
+pub fn open_themes_folder(app: AppHandle) -> Result<(), String> {
+    settings::open_themes_folder(&app)
+}
+
+#[tauri::command]
+pub fn read_custom_theme(app: AppHandle) -> Result<String, String> {
+    settings::read_custom_theme(&app)
+}

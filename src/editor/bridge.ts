@@ -1,5 +1,10 @@
 import type { EditorView } from "@codemirror/view"
 
+export type EditorViewState = {
+  cursor: number
+  scrollTop: number
+}
+
 export type EditorHandle = {
   view: EditorView | null
   open(spec: {
@@ -10,9 +15,13 @@ export type EditorHandle = {
     generation: number
     typewriter: boolean
     preview: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }
+    autoPair: boolean
+    smartPaste: boolean
+    viewState?: EditorViewState | null
   }): void
   insert(text: string): void
   scrollTo(pos: number): void
+  getViewState(): EditorViewState
   bold(): void
   italic(): void
   strike(): void
@@ -26,6 +35,7 @@ export type EditorHandle = {
   rule(): void
   setTypewriter(on: boolean): void
   setPreviewOptions(options: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }): void
+  setBehavior(autoPair: boolean, smartPaste: boolean): void
   forget(id: string): void
   destroy(): void
 }

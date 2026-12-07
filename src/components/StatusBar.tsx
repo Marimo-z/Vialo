@@ -9,6 +9,7 @@ import {
   toggleFocusMode,
   toggleSidebar,
   toggleSource,
+  toggleSplitPreview,
   toggleTypewriterMode,
 } from "../workspace"
 import { TipButton } from "./Tip"
@@ -27,6 +28,15 @@ function IconSource() {
     <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 16 16">
       <path d="M5.5 4.5 2.5 8l3 3.5" />
       <path d="M10.5 4.5 13.5 8l-3 3.5" />
+    </svg>
+  )
+}
+
+function IconSplit() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 16 16">
+      <path d="M3 2.5h10v11H3z" />
+      <path d="M8 2.5v11" />
     </svg>
   )
 }
@@ -58,6 +68,7 @@ export function StatusBar() {
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
   const autoSave = useWorkspace((state) => state.autoSave)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
+  const splitPreview = useWorkspace((state) => state.splitPreview)
   const ending = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.lineEnding ?? "lf")
   const text = useSyncExternalStore(
     (listener) => documents.subscribe(listener),
@@ -73,8 +84,11 @@ export function StatusBar() {
         <TipButton className="icon-button" onClick={toggleSidebar} tip={t("sidebar")}>
           <IconSidebar collapsed={collapsed} />
         </TipButton>
-        <TipButton className={sourceMode ? "icon-button is-on" : "icon-button"} onClick={toggleSource} tip={t("toggleSource")}>
+        <TipButton className={sourceMode && !splitPreview ? "icon-button is-on" : "icon-button"} onClick={toggleSource} tip={t("toggleSource")}>
           <IconSource />
+        </TipButton>
+        <TipButton className={splitPreview ? "icon-button is-on" : "icon-button"} onClick={toggleSplitPreview} tip={t("splitPreview")}>
+          <IconSplit />
         </TipButton>
         <TipButton className={focusMode ? "icon-button is-on" : "icon-button"} onClick={toggleFocusMode} tip={t("focusMode")}>
           <IconFocus />

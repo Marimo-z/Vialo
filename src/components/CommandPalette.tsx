@@ -16,6 +16,7 @@ import {
   toggleFocusMode,
   toggleSidebar,
   toggleSource,
+  toggleSplitPreview,
   toggleToolbar,
   toggleTypewriterMode,
 } from "../workspace"
@@ -80,6 +81,7 @@ export function CommandPalette() {
       { id: "sidebar", label: t("sidebar"), shortcut: "Ctrl+Shift+B", run: toggleSidebar },
       { id: "toolbar", label: t("toolbar"), shortcut: "Ctrl+Shift+T", run: toggleToolbar },
       { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", run: toggleSource },
+      { id: "split", label: t("splitPreview"), shortcut: "Ctrl+Shift+\\", run: toggleSplitPreview },
       { id: "focus", label: t("focusMode"), shortcut: "Ctrl+Shift+J", run: toggleFocusMode },
       { id: "typewriter", label: t("typewriterMode"), shortcut: "Ctrl+Shift+Y", run: toggleTypewriterMode },
       { id: "theme-system", label: `${t("menuTheme")} · ${t("themeSystem")}`, run: () => void setTheme("system") },

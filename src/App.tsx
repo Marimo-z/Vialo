@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react"
 import logo from "../logo.svg"
+import { CommandPalette } from "./components/CommandPalette"
 import { EditorPane } from "./components/EditorPane"
 import { FindBar } from "./components/FindBar"
 import { FormatToolbar } from "./components/FormatToolbar"
-import { CommandPalette } from "./components/CommandPalette"
 import { MenuBar } from "./components/MenuBar"
+import { PreviewPane } from "./components/PreviewPane"
 import { Prompt, Toast } from "./components/Prompt"
 import { SettingsPanel } from "./components/SettingsPanel"
 import { Sidebar } from "./components/Sidebar"
@@ -28,6 +29,7 @@ export function App() {
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
   const fontSize = useWorkspace((state) => state.fontSize)
   const contentWidth = useWorkspace((state) => state.contentWidth)
+  const splitPreview = useWorkspace((state) => state.splitPreview)
   const dirty = useWorkspace((state) => (active ? !!state.dirty[active.id] : false))
   const dragging = useRef(false)
 
@@ -99,12 +101,17 @@ export function App() {
           <FormatToolbar />
           <FindBar />
           {active ? (
-            <EditorPane
-              generation={generation}
-              id={active.id}
-              noteDir={active.path ? parentDir(active.path) : ""}
-              sourceMode={active.sourceMode}
-            />
+            <div className={splitPreview ? "editor-split" : "editor-main"}>
+              <EditorPane
+                generation={generation}
+                id={active.id}
+                noteDir={active.path ? parentDir(active.path) : ""}
+                sourceMode={active.sourceMode || splitPreview}
+              />
+              {splitPreview ? (
+                <PreviewPane id={active.id} noteDir={active.path ? parentDir(active.path) : ""} />
+              ) : null}
+            </div>
           ) : (
             <section className="welcome">
               <img src={logo} alt="" />

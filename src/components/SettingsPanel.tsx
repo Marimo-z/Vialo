@@ -8,6 +8,8 @@ import {
   setAutoSave,
   setBlockMath,
   setContentWidth,
+  setAutoPair,
+  setCustomTheme,
   setDefaultLineEnding,
   setExportBareHtml,
   setFontSize,
@@ -17,7 +19,9 @@ import {
   setMermaidDiagrams,
   setOpenExportFolder,
   setPreferRelativeImages,
+  setSmartPaste,
   setTheme,
+  openThemesFolder,
 } from "../workspace"
 
 type Section = "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general"
@@ -127,6 +131,8 @@ function EditorPaneSettings() {
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
   const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
+  const autoPair = useWorkspace((state) => state.autoPair)
+  const smartPaste = useWorkspace((state) => state.smartPaste)
   return (
     <>
       <h3>{t("settingsEditor")}</h3>
@@ -140,6 +146,8 @@ function EditorPaneSettings() {
         ]}
         value={defaultLineEnding}
       />
+      <ToggleRow checked={autoPair} label={t("autoPair")} onChange={(value) => void setAutoPair(value)} />
+      <ToggleRow checked={smartPaste} label={t("smartPaste")} onChange={(value) => void setSmartPaste(value)} />
       <ToggleRow
         checked={toolbarVisible}
         label={t("toolbar")}
@@ -242,6 +250,7 @@ function AppearancePane() {
   const theme = useWorkspace((state) => state.theme)
   const fontSize = useWorkspace((state) => state.fontSize)
   const contentWidth = useWorkspace((state) => state.contentWidth)
+  const customTheme = useWorkspace((state) => state.customTheme)
   return (
     <>
       <h3>{t("settingsAppearance")}</h3>
@@ -276,6 +285,15 @@ function AppearancePane() {
         ]}
         value={contentWidth}
       />
+      <ToggleRow checked={customTheme} label={t("customTheme")} onChange={(value) => void setCustomTheme(value)} />
+      <div className="settings-row">
+        <span className="settings-label" />
+        <div className="settings-actions">
+          <button onClick={() => void openThemesFolder()} type="button">
+            {t("openThemesFolder")}
+          </button>
+        </div>
+      </div>
     </>
   )
 }

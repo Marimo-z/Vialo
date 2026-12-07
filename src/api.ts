@@ -40,6 +40,11 @@ export type Settings = {
   defaultLineEnding: LineEndingChoice
   openExportFolder: boolean
   exportBareHtml: boolean
+  autoPair: boolean
+  smartPaste: boolean
+  splitPreview: boolean
+  customTheme: boolean
+  tabViews: Record<string, { cursor: number; scrollTop: number }>
   recentRoots: string[]
   lastRoot: string | null
   openTabs: string[]
@@ -91,6 +96,11 @@ export type SessionPatch = {
   defaultLineEnding: LineEndingChoice
   openExportFolder: boolean
   exportBareHtml: boolean
+  autoPair: boolean
+  smartPaste: boolean
+  splitPreview: boolean
+  customTheme: boolean
+  tabViews: Record<string, { cursor: number; scrollTop: number }>
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null
@@ -121,6 +131,8 @@ export const api = {
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
   clearRecentRoots: () => invoke<void>("clear_recent_roots"),
+  openThemesFolder: () => invoke<void>("open_themes_folder"),
+  readCustomTheme: () => invoke<string>("read_custom_theme"),
   imageSrc: (path: string) => convertFileSrc(path),
   openExternal: (url: string) => openUrl(url),
   onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),

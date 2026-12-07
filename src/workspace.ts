@@ -438,7 +438,25 @@ export function cycleTab(direction: number) {
 export function toggleSource() {
   const tab = activeTab()
   if (!tab) return
+  if (useWorkspace.getState().splitPreview) {
+    useWorkspace.getState().setSplitPreview(false)
+    void persistPreference()
+  }
   useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === tab.id ? { ...item, sourceMode: !item.sourceMode } : item))
+}
+
+export function toggleSplitPreview() {
+  const next = !useWorkspace.getState().splitPreview
+  useWorkspace.getState().setSplitPreview(next)
+  if (next) {
+    const tab = activeTab()
+    if (tab && !tab.sourceMode) {
+      useWorkspace.getState().setTabs(
+        useWorkspace.getState().tabs.map((item) => (item.id === tab.id ? { ...item, sourceMode: true } : item)),
+      )
+    }
+  }
+  void persistPreference()
 }
 
 export function toggleSidebar() {
@@ -682,7 +700,17 @@ async function onFilesChanged(paths: string[]) {
   }
 }
 
+function captureActiveView() {
+  const state = useWorkspace.getState()
+  const tab = state.tabs.find((item) => item.id === state.activeId)
+  if (!tab?.path || !editorBridge.current) return state.tabViews
+  const view = editorBridge.current.getViewState()
+  return { ...state.tabViews, [tab.path]: view }
+}
+
 async function persistSession() {
+  const tabViews = captureActiveView()
+  useWorkspace.getState().setTabViews(tabViews)
   const state = useWorkspace.getState()
   const openTabs = state.tabs.flatMap((tab) => (tab.path ? [tab.path] : []))
   const active = state.tabs.find((tab) => tab.id === state.activeId)?.path ?? null
@@ -705,10 +733,30 @@ async function persistSession() {
     defaultLineEnding: state.defaultLineEnding,
     openExportFolder: state.openExportFolder,
     exportBareHtml: state.exportBareHtml,
+    autoPair: state.autoPair,
+    smartPaste: state.smartPaste,
+    splitPreview: state.splitPreview,
+    customTheme: state.customTheme,
+    tabViews,
     lastRoot: state.root,
     openTabs,
     activeTab: active,
   })
+}
+
+export async function applyCustomTheme(enabled = useWorkspace.getState().customTheme) {
+  const style = document.getElementById("vialo-custom-theme") ?? document.createElement("style")
+  style.id = "vialo-custom-theme"
+  if (!style.parentElement) document.head.appendChild(style)
+  if (!enabled) {
+    style.textContent = ""
+    return
+  }
+  try {
+    style.textContent = await api.readCustomTheme()
+  } catch {
+    style.textContent = ""
+  }
 }
 
 export function syncWindowTitle() {
@@ -800,6 +848,11 @@ function onKey(event: KeyboardEvent) {
   if (key === "h") {
     event.preventDefault()
     useWorkspace.getState().setFind(true, true)
+    return
+  }
+  if (event.key === "\\" && event.shiftKey) {
+    event.preventDefault()
+    toggleSplitPreview()
     return
   }
   if (event.key === "\\") {
@@ -968,9 +1021,15 @@ export function startWorkspace() {
       )
       useWorkspace.getState().setOpenExportFolder(settings.openExportFolder !== false)
       useWorkspace.getState().setExportBareHtml(!!settings.exportBareHtml)
+      useWorkspace.getState().setAutoPair(settings.autoPair !== false)
+      useWorkspace.getState().setSmartPaste(settings.smartPaste !== false)
+      useWorkspace.getState().setSplitPreview(!!settings.splitPreview)
+      useWorkspace.getState().setCustomTheme(settings.customTheme !== false)
+      useWorkspace.getState().setTabViews(settings.tabViews ?? {})
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
       applyTypography()
+      void applyCustomTheme(useWorkspace.getState().customTheme)
       syncWindowTitle()
       if (settings.lastRoot) {
         try {
@@ -1111,6 +1170,45 @@ export async function setExportBareHtml(on: boolean) {
     await persistSession()
   } catch {
     /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setAutoPair(on: boolean) {
+  useWorkspace.getState().setAutoPair(on)
+  editorBridge.current?.setBehavior(on, useWorkspace.getState().smartPaste)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setSmartPaste(on: boolean) {
+  useWorkspace.getState().setSmartPaste(on)
+  editorBridge.current?.setBehavior(useWorkspace.getState().autoPair, on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setCustomTheme(on: boolean) {
+  useWorkspace.getState().setCustomTheme(on)
+  await applyCustomTheme(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function openThemesFolder() {
+  try {
+    await api.openThemesFolder()
+    if (useWorkspace.getState().customTheme) await applyCustomTheme(true)
+  } catch (error) {
+    toast(explain(error))
   }
 }
 

@@ -16,6 +16,7 @@ import {
   setTheme,
   toggleSidebar,
   toggleSource,
+  toggleSplitPreview,
 } from "../workspace"
 
 type MenuId = "file" | "edit" | "paragraph" | "format" | "view" | "theme" | "language" | "help"
@@ -41,6 +42,7 @@ export function MenuBar() {
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const splitPreview = useWorkspace((state) => state.splitPreview)
   const autoSave = useWorkspace((state) => state.autoSave)
   const locale = useWorkspace((state) => state.locale)
 
@@ -139,7 +141,14 @@ export function MenuBar() {
           checked: toolbarVisible,
           action: () => useWorkspace.getState().setToolbarVisible(!useWorkspace.getState().toolbarVisible),
         },
-        { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", checked: sourceMode, action: toggleSource },
+        { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", checked: sourceMode && !splitPreview, action: toggleSource },
+        {
+          id: "split",
+          label: t("splitPreview"),
+          shortcut: "Ctrl+Shift+\\",
+          checked: splitPreview,
+          action: toggleSplitPreview,
+        },
         {
           id: "focus",
           label: t("focusMode"),

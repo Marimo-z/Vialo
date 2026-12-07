@@ -2,7 +2,7 @@ import type { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { useEffect, useRef } from "react"
 import { documents } from "../docs"
-import { editorBridge, type EditorHandle } from "../editor/bridge"
+import { editorBridge, type EditorHandle, type EditorViewState } from "../editor/bridge"
 import {
   insertHorizontalRule,
   insertLink,
@@ -16,8 +16,8 @@ import {
   toggleStrike,
   toggleTask,
 } from "../editor/format"
-import { createState, editorExtensions, modeEffects } from "../editor/setup"
 import type { PreviewOptions } from "../editor/livePreview"
+import { createState, editorExtensions, modeEffects } from "../editor/setup"
 import { useWorkspace } from "../store"
 
 type OpenSpec = {
@@ -28,6 +28,9 @@ type OpenSpec = {
   generation: number
   typewriter: boolean
   preview: PreviewOptions
+  autoPair: boolean
+  smartPaste: boolean
+  viewState?: EditorViewState | null
 }
 
 function createHandle(parent: HTMLElement): EditorHandle {
@@ -37,6 +40,8 @@ function createHandle(parent: HTMLElement): EditorHandle {
   let sourceMode = false
   let noteDir = ""
   let typewriter = false
+  let autoPair = true
+  let smartPaste = true
   let preview: PreviewOptions = { inlineMath: true, blockMath: true, mermaidDiagrams: true }
   const listener = EditorView.updateListener.of((update) => {
     if (!currentId) return
@@ -62,8 +67,15 @@ function createHandle(parent: HTMLElement): EditorHandle {
       noteDir = spec.noteDir
       typewriter = spec.typewriter
       preview = spec.preview
+      autoPair = spec.autoPair
+      smartPaste = spec.smartPaste
       if (view.state !== state) view.setState(state)
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
+      if (spec.viewState) {
+        const cursor = Math.max(0, Math.min(spec.viewState.cursor, view.state.doc.length))
+        view.dispatch({ selection: { anchor: cursor } })
+        view.scrollDOM.scrollTop = spec.viewState.scrollTop
+      }
       view.focus()
     },
     insert(text) {
@@ -81,6 +93,12 @@ function createHandle(parent: HTMLElement): EditorHandle {
         effects: EditorView.scrollIntoView(clamped, { y: "center" }),
       })
       view.focus()
+    },
+    getViewState() {
+      return {
+        cursor: view.state.selection.main.head,
+        scrollTop: view.scrollDOM.scrollTop,
+      }
     },
     bold() {
       toggleBold(view)
@@ -117,11 +135,16 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     setTypewriter(on) {
       typewriter = on
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
     },
     setPreviewOptions(options) {
       preview = options
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
+    },
+    setBehavior(nextAutoPair, nextSmartPaste) {
+      autoPair = nextAutoPair
+      smartPaste = nextSmartPaste
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
     },
     forget(id) {
       states.delete(id)
@@ -150,6 +173,9 @@ export function EditorPane({
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
+  const autoPair = useWorkspace((state) => state.autoPair)
+  const smartPaste = useWorkspace((state) => state.smartPaste)
+  const restoredKey = useRef<string | null>(null)
 
   useEffect(() => {
     if (!host.current) return
@@ -165,6 +191,10 @@ export function EditorPane({
   useEffect(() => {
     const doc = documents.get(id)
     if (!doc) return
+    const path = useWorkspace.getState().tabs.find((tab) => tab.id === id)?.path ?? null
+    const key = `${id}:${generation}`
+    const shouldRestore = restoredKey.current !== key
+    const viewState = shouldRestore && path ? useWorkspace.getState().tabViews[path] ?? null : null
     handle.current?.open({
       id,
       text: doc.text,
@@ -173,8 +203,12 @@ export function EditorPane({
       generation,
       typewriter,
       preview: { inlineMath, blockMath, mermaidDiagrams },
+      autoPair,
+      smartPaste,
+      viewState,
     })
-  }, [generation, id, noteDir, sourceMode, typewriter, inlineMath, blockMath, mermaidDiagrams])
+    restoredKey.current = key
+  }, [generation, id, noteDir, sourceMode, typewriter, inlineMath, blockMath, mermaidDiagrams, autoPair, smartPaste])
 
   return <div className="editor-host" ref={host} />
 }

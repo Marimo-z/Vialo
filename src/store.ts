@@ -53,6 +53,11 @@ type WorkspaceState = {
   defaultLineEnding: LineEndingChoice
   openExportFolder: boolean
   exportBareHtml: boolean
+  autoPair: boolean
+  smartPaste: boolean
+  splitPreview: boolean
+  customTheme: boolean
+  tabViews: Record<string, { cursor: number; scrollTop: number }>
   settingsOpen: boolean
   settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general"
   paletteOpen: boolean
@@ -92,6 +97,11 @@ type WorkspaceState = {
   setDefaultLineEnding: (ending: LineEndingChoice) => void
   setOpenExportFolder: (on: boolean) => void
   setExportBareHtml: (on: boolean) => void
+  setAutoPair: (on: boolean) => void
+  setSmartPaste: (on: boolean) => void
+  setSplitPreview: (on: boolean) => void
+  setCustomTheme: (on: boolean) => void
+  setTabViews: (views: Record<string, { cursor: number; scrollTop: number }>) => void
   setSettingsOpen: (open: boolean) => void
   setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
   setPaletteOpen: (open: boolean, mode?: WorkspaceState["paletteMode"]) => void
@@ -139,6 +149,11 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   defaultLineEnding: "auto",
   openExportFolder: true,
   exportBareHtml: false,
+  autoPair: true,
+  smartPaste: true,
+  splitPreview: false,
+  customTheme: true,
+  tabViews: {},
   settingsOpen: false,
   settingsSection: "appearance",
   paletteOpen: false,
@@ -178,6 +193,11 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setDefaultLineEnding: (defaultLineEnding) => set({ defaultLineEnding }),
   setOpenExportFolder: (openExportFolder) => set({ openExportFolder }),
   setExportBareHtml: (exportBareHtml) => set({ exportBareHtml }),
+  setAutoPair: (autoPair) => set({ autoPair }),
+  setSmartPaste: (smartPaste) => set({ smartPaste }),
+  setSplitPreview: (splitPreview) => set({ splitPreview }),
+  setCustomTheme: (customTheme) => set({ customTheme }),
+  setTabViews: (tabViews) => set({ tabViews }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setSettingsSection: (settingsSection) => set({ settingsSection }),
   setPaletteOpen: (paletteOpen, mode) =>

@@ -31,6 +31,8 @@ pub fn run() {
             commands::load_settings,
             commands::save_session,
             commands::clear_recent_roots,
+            commands::open_themes_folder,
+            commands::read_custom_theme,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vialo");

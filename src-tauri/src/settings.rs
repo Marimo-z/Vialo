@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,6 +6,15 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::files::{self, path_string};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TabView {
+    #[serde(default)]
+    pub cursor: u32,
+    #[serde(default)]
+    pub scroll_top: f64,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +53,16 @@ pub struct Settings {
     pub open_export_folder: bool,
     #[serde(default)]
     pub export_bare_html: bool,
+    #[serde(default = "default_true")]
+    pub auto_pair: bool,
+    #[serde(default = "default_true")]
+    pub smart_paste: bool,
+    #[serde(default)]
+    pub split_preview: bool,
+    #[serde(default = "default_true")]
+    pub custom_theme: bool,
+    #[serde(default)]
+    pub tab_views: HashMap<String, TabView>,
     pub recent_roots: Vec<String>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
@@ -94,6 +114,11 @@ impl Default for Settings {
             default_line_ending: default_line_ending(),
             open_export_folder: true,
             export_bare_html: false,
+            auto_pair: true,
+            smart_paste: true,
+            split_preview: false,
+            custom_theme: true,
+            tab_views: HashMap::new(),
             recent_roots: Vec::new(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -123,6 +148,11 @@ pub struct SessionPatch {
     pub default_line_ending: String,
     pub open_export_folder: bool,
     pub export_bare_html: bool,
+    pub auto_pair: bool,
+    pub smart_paste: bool,
+    pub split_preview: bool,
+    pub custom_theme: bool,
+    pub tab_views: HashMap<String, TabView>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
@@ -208,6 +238,20 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     };
     settings.open_export_folder = patch.open_export_folder;
     settings.export_bare_html = patch.export_bare_html;
+    settings.auto_pair = patch.auto_pair;
+    settings.smart_paste = patch.smart_paste;
+    settings.split_preview = patch.split_preview;
+    settings.custom_theme = patch.custom_theme;
+    settings.tab_views = patch
+        .tab_views
+        .into_iter()
+        .filter(|(path, _)| {
+            settings
+                .recent_roots
+                .iter()
+                .any(|root| path_starts_with(path, root))
+        })
+        .collect();
     if let Some(root) = patch.last_root.as_deref() {
         if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
             settings.last_root = Some(root.to_string());
@@ -233,6 +277,34 @@ pub fn clear_recent_roots(app: &AppHandle) -> Result<Settings, String> {
     settings.recent_roots.clear();
     store(app, &settings)?;
     Ok(settings)
+}
+
+pub fn themes_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let directory = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    let themes = directory.join("themes");
+    fs::create_dir_all(&themes).map_err(|error| error.to_string())?;
+    Ok(themes)
+}
+
+pub fn ensure_custom_theme(app: &AppHandle) -> Result<PathBuf, String> {
+    let themes = themes_dir(app)?;
+    let custom = themes.join("custom.css");
+    if !custom.exists() {
+        let starter = "/* Vialo custom theme */\n/* :root {\n  --accent: #e0620d;\n} */\n";
+        files::atomic_write(&custom, starter.as_bytes())?;
+    }
+    Ok(custom)
+}
+
+pub fn read_custom_theme(app: &AppHandle) -> Result<String, String> {
+    let custom = ensure_custom_theme(app)?;
+    fs::read_to_string(&custom).map_err(|error| error.to_string())
+}
+
+pub fn open_themes_folder(app: &AppHandle) -> Result<(), String> {
+    let themes = themes_dir(app)?;
+    ensure_custom_theme(app)?;
+    files::reveal_in_file_manager(&themes)
 }
 
 fn path_starts_with(path: &str, root: &str) -> bool {
