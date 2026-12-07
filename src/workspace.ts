@@ -1,13 +1,29 @@
-import { api, errorMessage, type LineEnding, type NoteFile, type ThemeChoice } from "./api"
+import { api, errorMessage, type ContentWidth, type LineEnding, type LocaleChoice, type NoteFile, type ThemeChoice } from "./api"
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { buildExportDocument, INLINE_LIMIT } from "./export/html"
-import { currentLang, explainError, t } from "./i18n"
+import { bindLocaleReader, currentLang, explainError, t } from "./i18n"
 import { baseName, bytesToBase64, extensionForMime, noteTitle, parentDir, pathStartsWith, resolveNoteUrl, samePath } from "./lib/paths"
 import { askDialog, useWorkspace, type TreeNode } from "./store"
 
+bindLocaleReader(() => useWorkspace.getState().locale)
+
 let tabCount = 0
 const saveTimers = new Map<string, number>()
+const saveInFlight = new Set<string>()
+let statusClearTimer = 0
+
+function setSaveStatus(message: string, clearAfterMs = 0) {
+  useWorkspace.getState().setStatus(message)
+  if (statusClearTimer) window.clearTimeout(statusClearTimer)
+  statusClearTimer = 0
+  if (clearAfterMs > 0) {
+    statusClearTimer = window.setTimeout(() => {
+      if (useWorkspace.getState().status === message) useWorkspace.getState().setStatus("")
+      statusClearTimer = 0
+    }, clearAfterMs)
+  }
+}
 
 function nextId() {
   tabCount += 1
@@ -25,7 +41,25 @@ export function explain(error: unknown) {
 export function applyTheme(theme: ThemeChoice) {
   const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   document.documentElement.dataset.theme = dark ? "dark" : "light"
+  applyDocumentLang()
+}
+
+export function applyDocumentLang() {
   document.documentElement.lang = currentLang() === "zh" ? "zh-CN" : "en"
+}
+
+const WIDTH_MAP: Record<ContentWidth, string> = {
+  narrow: "600px",
+  normal: "720px",
+  wide: "880px",
+}
+
+export function applyTypography(fontSize = useWorkspace.getState().fontSize, contentWidth = useWorkspace.getState().contentWidth) {
+  const root = document.documentElement.style
+  root.setProperty("--editor-font-size", `${fontSize}px`)
+  root.setProperty("--content-width", WIDTH_MAP[contentWidth] ?? WIDTH_MAP.normal)
+  root.setProperty("--content-pad-x", contentWidth === "wide" ? "48px" : contentWidth === "narrow" ? "36px" : "40px")
+  root.setProperty("--content-pad-y", fontSize >= 21 ? "64px" : "56px")
 }
 
 function toast(message: string) {
@@ -51,6 +85,29 @@ export async function showRoot(root: string) {
   useWorkspace.getState().setExpanded(root, true)
   const recent = [root, ...useWorkspace.getState().recentRoots.filter((item) => !samePath(item, root))].slice(0, 12)
   useWorkspace.getState().setRecent(recent)
+}
+
+export async function collectMarkdownFiles(rootPath: string) {
+  const notes: { name: string; path: string }[] = []
+  const skip = new Set([".git", "node_modules", "target", "dist", ".vialo", ".trash"])
+  async function walk(dir: string) {
+    const entries = await api.listDir(dir)
+    for (const entry of entries) {
+      if (entry.isDir) {
+        if (!skip.has(entry.name) && !entry.name.startsWith(".")) await walk(entry.path)
+        continue
+      }
+      if (/\.(md|markdown)$/i.test(entry.name)) notes.push({ name: entry.name, path: entry.path })
+    }
+  }
+  await walk(rootPath)
+  notes.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+  return notes
+}
+
+export function toggleFilesView() {
+  const current = useWorkspace.getState().filesView
+  useWorkspace.getState().setFilesView(current === "tree" ? "list" : "tree")
 }
 
 export async function refreshTree() {
@@ -148,28 +205,105 @@ export async function openPath(path: string) {
   }
 }
 
+export async function openPathAtLine(path: string, line: number) {
+  try {
+    const note = await api.readNote(path)
+    const id = openTabFromNote(path, note, true)
+    const text = documents.get(id)?.text ?? note.text
+    let pos = 0
+    const lines = text.split("\n")
+    const target = Math.max(1, Math.min(line, lines.length))
+    for (let index = 1; index < target; index += 1) pos += lines[index - 1].length + 1
+    documents.setCursor(id, target)
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => editorBridge.current?.scrollTo(pos), 20)
+    })
+  } catch (error) {
+    toast(explain(error))
+  }
+}
+
+export function openGlobalSearch() {
+  if (useWorkspace.getState().sidebarCollapsed) useWorkspace.getState().setSidebarCollapsed(false)
+  useWorkspace.getState().setSidebarMode("search")
+}
+
 async function saveTab(id: string) {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
   if (!tab?.path || !doc || doc.text === doc.savedText) return
+  if (saveInFlight.has(id)) {
+    if (useWorkspace.getState().autoSave) scheduleSave(id)
+    return
+  }
   const text = doc.text
-  useWorkspace.getState().setStatus(t("saving"))
-  await api.writeNote(tab.path, text, doc.lineEnding)
-  const current = documents.get(id)
-  if (current?.text === text) {
-    documents.markSaved(id, text)
-    useWorkspace.getState().setDirty(id, false)
-    useWorkspace.getState().setStatus(t("saved"))
-    syncWindowTitle()
+  const path = tab.path
+  const ending = doc.lineEnding
+  saveInFlight.add(id)
+  setSaveStatus(t("saving"))
+  try {
+    await api.writeNote(path, text, ending)
+    const current = documents.get(id)
+    if (!current) return
+    if (current.text === text) {
+      documents.markSaved(id, text)
+      useWorkspace.getState().setDirty(id, false)
+      setSaveStatus(t("saved"), 2400)
+      syncWindowTitle()
+    } else if (useWorkspace.getState().autoSave) {
+      scheduleSave(id)
+    } else {
+      setSaveStatus(t("unsaved"))
+    }
+  } finally {
+    saveInFlight.delete(id)
   }
 }
 
-function scheduleSave(id: string) {
+function clearSaveTimer(id: string) {
   window.clearTimeout(saveTimers.get(id))
-  useWorkspace.getState().setStatus(t("saving"))
-  saveTimers.set(id, window.setTimeout(() => {
-    void saveTab(id).catch((error) => toast(explain(error)))
-  }, 700))
+  saveTimers.delete(id)
+}
+
+function scheduleSave(id: string) {
+  if (!useWorkspace.getState().autoSave) {
+    clearSaveTimer(id)
+    setSaveStatus(t("unsaved"))
+    return
+  }
+  clearSaveTimer(id)
+  setSaveStatus(t("unsaved"))
+  saveTimers.set(
+    id,
+    window.setTimeout(() => {
+      void saveTab(id).catch((error) => {
+        setSaveStatus(t("unsaved"))
+        toast(explain(error))
+      })
+    }, 900),
+  )
+}
+
+export async function setAutoSave(on: boolean) {
+  useWorkspace.getState().setAutoSave(on)
+  if (!on) {
+    for (const id of [...saveTimers.keys()]) clearSaveTimer(id)
+    const tab = activeTab()
+    if (tab && documents.isDirty(tab.id)) setSaveStatus(t("unsaved"))
+  } else {
+    for (const tab of useWorkspace.getState().tabs) {
+      if (tab.path && documents.isDirty(tab.id)) scheduleSave(tab.id)
+    }
+  }
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export function toggleAutoSave() {
+  void setAutoSave(!useWorkspace.getState().autoSave)
 }
 
 export async function saveActive() {
@@ -203,7 +337,8 @@ async function saveAs(id: string) {
     documents.markSaved(id, doc.text)
     useWorkspace.getState().setDirty(id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === id ? { ...item, path: saved.path } : item))
-    useWorkspace.getState().setStatus(t("saved"))
+    setSaveStatus(t("saved"), 2400)
+    syncWindowTitle()
     if (!useWorkspace.getState().root || saved.rootChanged) await showRoot(saved.root)
     else await refreshTree()
     return true
@@ -447,8 +582,14 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
   useWorkspace.getState().setDirty(id, dirty)
   syncWindowTitle()
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
-  if (dirty && tab?.path) scheduleSave(id)
-  else if (!tab?.path) useWorkspace.getState().setStatus(t("unsaved"))
+  if (dirty && tab?.path) {
+    if (useWorkspace.getState().autoSave) scheduleSave(id)
+    else {
+      clearSaveTimer(id)
+      setSaveStatus(t("unsaved"))
+    }
+  } else if (dirty && !tab?.path) setSaveStatus(t("unsaved"))
+  else if (!dirty && tab?.path) setSaveStatus(t("saved"), 1800)
 }
 
 async function onFilesChanged(paths: string[]) {
@@ -482,7 +623,8 @@ async function onFilesChanged(paths: string[]) {
         ],
       })
       if (choice.action !== "reload") {
-        scheduleSave(tab.id)
+        if (useWorkspace.getState().autoSave) scheduleSave(tab.id)
+        else setSaveStatus(t("unsaved"))
         continue
       }
     }
@@ -500,11 +642,15 @@ async function persistSession() {
   const active = state.tabs.find((tab) => tab.id === state.activeId)?.path ?? null
   await api.saveSession({
     theme: state.theme,
+    locale: state.locale,
     sidebarCollapsed: state.sidebarCollapsed,
     sidebarWidth: state.sidebarWidth,
     toolbarVisible: state.toolbarVisible,
     focusMode: state.focusMode,
     typewriterMode: state.typewriterMode,
+    autoSave: state.autoSave,
+    fontSize: state.fontSize,
+    contentWidth: state.contentWidth,
     lastRoot: state.root,
     openTabs,
     activeTab: active,
@@ -512,11 +658,7 @@ async function persistSession() {
 }
 
 export function syncWindowTitle() {
-  const state = useWorkspace.getState()
-  const tab = state.tabs.find((item) => item.id === state.activeId) ?? null
-  const dirty = tab ? !!state.dirty[tab.id] || documents.isDirty(tab.id) : false
-  const title = tab ? noteTitle(tab.path, t("untitled")) : "Vialo"
-  void api.setTitle(dirty ? `• ${title} — Vialo` : tab ? `${title} — Vialo` : "Vialo")
+  void api.setTitle("Vialo")
 }
 
 export function toggleToolbar() {
@@ -568,6 +710,11 @@ function onKey(event: KeyboardEvent) {
     void openFile()
     return
   }
+  if (key === "f" && event.shiftKey) {
+    event.preventDefault()
+    openGlobalSearch()
+    return
+  }
   if (key === "f") {
     event.preventDefault()
     useWorkspace.getState().setFind(true, false)
@@ -601,6 +748,20 @@ function onKey(event: KeyboardEvent) {
   if (key === "y" && event.shiftKey) {
     event.preventDefault()
     toggleTypewriterMode()
+    return
+  }
+  if (event.key === "=" || event.key === "+" || event.key === "-") {
+    event.preventDefault()
+    const sizes = [16, 18, 19, 21, 24]
+    const current = useWorkspace.getState().fontSize
+    const index = Math.max(0, sizes.indexOf(current as (typeof sizes)[number]))
+    const next = event.key === "-" ? sizes[Math.max(0, index - 1)] : sizes[Math.min(sizes.length - 1, index + 1)]
+    void setFontSize(next)
+    return
+  }
+  if (key === "0" && !event.shiftKey) {
+    event.preventDefault()
+    void setFontSize(19)
     return
   }
   if (key === "w") {
@@ -657,6 +818,14 @@ export function startWorkspace() {
   }
   media.addEventListener("change", onMedia)
   cleanups.push(() => media.removeEventListener("change", onMedia))
+  const onLanguage = () => {
+    if (useWorkspace.getState().locale === "system") {
+      useWorkspace.getState().bumpLocale()
+      applyDocumentLang()
+    }
+  }
+  window.addEventListener("languagechange", onLanguage)
+  cleanups.push(() => window.removeEventListener("languagechange", onLanguage))
   const timer = window.setInterval(() => { void persistSession().catch(() => undefined) }, 4000)
   cleanups.push(() => window.clearInterval(timer))
 
@@ -699,13 +868,22 @@ export function startWorkspace() {
       const settings = await api.loadSettings()
       if (cancelled) return
       useWorkspace.getState().setTheme(settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system")
+      useWorkspace.getState().setLocale(
+        settings.locale === "zh" || settings.locale === "en" ? settings.locale : "system",
+      )
       useWorkspace.getState().setSidebarCollapsed(settings.sidebarCollapsed)
       useWorkspace.getState().setSidebarWidth(settings.sidebarWidth || 260)
       useWorkspace.getState().setToolbarVisible(!!settings.toolbarVisible)
       useWorkspace.getState().setFocusMode(!!settings.focusMode)
       useWorkspace.getState().setTypewriterMode(!!settings.typewriterMode)
+      useWorkspace.getState().setAutoSave(!!settings.autoSave)
+      useWorkspace.getState().setFontSize([16, 18, 19, 21, 24].includes(settings.fontSize) ? settings.fontSize : 19)
+      useWorkspace.getState().setContentWidth(
+        settings.contentWidth === "narrow" || settings.contentWidth === "wide" ? settings.contentWidth : "normal",
+      )
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
+      applyTypography()
       syncWindowTitle()
       if (settings.lastRoot) {
         try {
@@ -744,5 +922,35 @@ export async function setTheme(theme: ThemeChoice) {
     await persistSession()
   } catch {
     /* Theme still applies locally when persistence fails. */
+  }
+}
+
+export async function setLocale(locale: LocaleChoice) {
+  useWorkspace.getState().setLocale(locale)
+  applyDocumentLang()
+  try {
+    await persistSession()
+  } catch {
+    /* Locale still applies locally when persistence fails. */
+  }
+}
+
+export async function setFontSize(size: number) {
+  useWorkspace.getState().setFontSize(size)
+  applyTypography(size, useWorkspace.getState().contentWidth)
+  try {
+    await persistSession()
+  } catch {
+    /* Typography still applies locally when persistence fails. */
+  }
+}
+
+export async function setContentWidth(width: ContentWidth) {
+  useWorkspace.getState().setContentWidth(width)
+  applyTypography(useWorkspace.getState().fontSize, width)
+  try {
+    await persistSession()
+  } catch {
+    /* Typography still applies locally when persistence fails. */
   }
 }

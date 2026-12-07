@@ -12,7 +12,7 @@ import { editorBridge } from "./editor/bridge"
 import { t } from "./i18n"
 import { parentDir } from "./lib/paths"
 import { useWorkspace } from "./store"
-import { applyTheme, newUntitled, openFolder, startWorkspace, syncWindowTitle } from "./workspace"
+import { applyDocumentLang, applyTheme, applyTypography, newUntitled, openFolder, startWorkspace, syncWindowTitle } from "./workspace"
 
 export function App() {
   const ready = useWorkspace((state) => state.ready)
@@ -22,11 +22,19 @@ export function App() {
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
   const generation = useWorkspace((state) => (active ? state.docGen[active.id] ?? 0 : 0))
   const theme = useWorkspace((state) => state.theme)
+  const locale = useWorkspace((state) => state.locale)
+  const localeEpoch = useWorkspace((state) => state.localeEpoch)
+  const fontSize = useWorkspace((state) => state.fontSize)
+  const contentWidth = useWorkspace((state) => state.contentWidth)
   const dirty = useWorkspace((state) => (active ? !!state.dirty[active.id] : false))
   const dragging = useRef(false)
 
   useEffect(() => startWorkspace(), [])
   useEffect(() => applyTheme(theme), [theme])
+  useEffect(() => {
+    applyDocumentLang()
+  }, [locale, localeEpoch])
+  useEffect(() => applyTypography(fontSize, contentWidth), [fontSize, contentWidth])
   useEffect(() => {
     syncWindowTitle()
   }, [active?.id, active?.path, dirty])

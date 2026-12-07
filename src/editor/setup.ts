@@ -79,6 +79,11 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     indentOnInput(),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ spellcheck: "false", autocapitalize: "off" }),
+    EditorView.theme({
+      ".cm-content": { caretColor: "var(--caret)" },
+      ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--caret) !important" },
+      "&.cm-focused .cm-cursor": { borderLeftColor: "var(--caret) !important" },
+    }),
     placeholder(t("startWriting")),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
     onUpdate,

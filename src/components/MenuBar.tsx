@@ -7,14 +7,19 @@ import {
   newUntitled,
   openFile,
   openFolder,
+  openGlobalSearch,
   saveActive,
   saveActiveAs,
+  setAutoSave,
+  setContentWidth,
+  setFontSize,
+  setLocale,
   setTheme,
   toggleSidebar,
   toggleSource,
 } from "../workspace"
 
-type MenuId = "file" | "edit" | "paragraph" | "format" | "view" | "theme" | "help"
+type MenuId = "file" | "edit" | "paragraph" | "format" | "view" | "theme" | "language" | "help"
 
 type MenuItem = {
   id: string
@@ -37,6 +42,10 @@ export function MenuBar() {
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const autoSave = useWorkspace((state) => state.autoSave)
+  const locale = useWorkspace((state) => state.locale)
+  const fontSize = useWorkspace((state) => state.fontSize)
+  const contentWidth = useWorkspace((state) => state.contentWidth)
 
   useEffect(() => {
     if (!open) return
@@ -64,6 +73,18 @@ export function MenuBar() {
         { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", action: () => void openFolder() },
         { id: "save", label: t("save"), shortcut: "Ctrl+S", action: () => void saveActive() },
         { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", action: () => void saveActiveAs() },
+        {
+          id: "manualSave",
+          label: t("manualSave"),
+          checked: !autoSave,
+          action: () => void setAutoSave(false),
+        },
+        {
+          id: "autoSave",
+          label: t("autoSave"),
+          checked: autoSave,
+          action: () => void setAutoSave(true),
+        },
         { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", action: () => void exportActive() },
       ],
     },
@@ -73,6 +94,7 @@ export function MenuBar() {
       items: [
         { id: "find", label: t("find"), shortcut: "Ctrl+F", action: () => useWorkspace.getState().setFind(true, false) },
         { id: "replace", label: t("replace"), shortcut: "Ctrl+H", action: () => useWorkspace.getState().setFind(true, true) },
+        { id: "global", label: t("globalSearch"), shortcut: "Ctrl+Shift+F", action: openGlobalSearch },
       ],
     },
     {
@@ -131,6 +153,28 @@ export function MenuBar() {
             editorBridge.current?.setTypewriter(next)
           },
         },
+        { id: "fs16", label: `${t("fontSize")} 16`, checked: fontSize === 16, action: () => void setFontSize(16) },
+        { id: "fs19", label: `${t("fontSize")} 19`, checked: fontSize === 19, action: () => void setFontSize(19) },
+        { id: "fs21", label: `${t("fontSize")} 21`, checked: fontSize === 21, action: () => void setFontSize(21) },
+        { id: "fs24", label: `${t("fontSize")} 24`, checked: fontSize === 24, action: () => void setFontSize(24) },
+        {
+          id: "w-narrow",
+          label: `${t("contentWidth")} · ${t("widthNarrow")}`,
+          checked: contentWidth === "narrow",
+          action: () => void setContentWidth("narrow"),
+        },
+        {
+          id: "w-normal",
+          label: `${t("contentWidth")} · ${t("widthNormal")}`,
+          checked: contentWidth === "normal",
+          action: () => void setContentWidth("normal"),
+        },
+        {
+          id: "w-wide",
+          label: `${t("contentWidth")} · ${t("widthWide")}`,
+          checked: contentWidth === "wide",
+          action: () => void setContentWidth("wide"),
+        },
       ],
     },
     {
@@ -140,6 +184,15 @@ export function MenuBar() {
         { id: "system", label: t("themeSystem"), checked: theme === "system", action: () => void setTheme("system") },
         { id: "light", label: t("themeLight"), checked: theme === "light", action: () => void setTheme("light") },
         { id: "dark", label: t("themeDark"), checked: theme === "dark", action: () => void setTheme("dark") },
+      ],
+    },
+    {
+      id: "language",
+      label: menuLabel(t("menuLanguage"), "L"),
+      items: [
+        { id: "lang-system", label: t("localeSystem"), checked: locale === "system", action: () => void setLocale("system") },
+        { id: "lang-zh", label: t("localeZh"), checked: locale === "zh", action: () => void setLocale("zh") },
+        { id: "lang-en", label: t("localeEn"), checked: locale === "en", action: () => void setLocale("en") },
       ],
     },
     {
@@ -162,7 +215,6 @@ export function MenuBar() {
 
   return (
     <header className="menubar" ref={root}>
-      <div className="menubar-brand">Vialo</div>
       <nav className="menubar-nav">
         {menus.map((menu) => (
           <div className={open === menu.id ? "menubar-item is-open" : "menubar-item"} key={menu.id}>

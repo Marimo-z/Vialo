@@ -3,7 +3,8 @@ import { documents } from "../docs"
 import { countText } from "../editor/words"
 import { t } from "../i18n"
 import { useWorkspace } from "../store"
-import { toggleFocusMode, toggleSidebar, toggleSource, toggleTypewriterMode } from "../workspace"
+import { toggleAutoSave, toggleFocusMode, toggleSidebar, toggleSource, toggleTypewriterMode } from "../workspace"
+import { TipButton } from "./Tip"
 
 function IconSidebar({ collapsed }: { collapsed: boolean }) {
   return (
@@ -48,6 +49,7 @@ export function StatusBar() {
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const autoSave = useWorkspace((state) => state.autoSave)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const ending = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.lineEnding ?? "lf")
   const text = useSyncExternalStore(
@@ -61,26 +63,28 @@ export function StatusBar() {
   return (
     <footer className="statusbar">
       <div className="status-left">
-        <button className="icon-button" onClick={toggleSidebar} title={t("sidebar")} type="button">
+        <TipButton className="icon-button" onClick={toggleSidebar} tip={t("sidebar")}>
           <IconSidebar collapsed={collapsed} />
-        </button>
-        <button className={sourceMode ? "icon-button is-on" : "icon-button"} onClick={toggleSource} title={t("toggleSource")} type="button">
+        </TipButton>
+        <TipButton className={sourceMode ? "icon-button is-on" : "icon-button"} onClick={toggleSource} tip={t("toggleSource")}>
           <IconSource />
-        </button>
-        <button className={focusMode ? "icon-button is-on" : "icon-button"} onClick={toggleFocusMode} title={t("focusMode")} type="button">
+        </TipButton>
+        <TipButton className={focusMode ? "icon-button is-on" : "icon-button"} onClick={toggleFocusMode} tip={t("focusMode")}>
           <IconFocus />
-        </button>
-        <button
+        </TipButton>
+        <TipButton
           className={typewriterMode ? "icon-button is-on" : "icon-button"}
           onClick={toggleTypewriterMode}
-          title={t("typewriterMode")}
-          type="button"
+          tip={t("typewriterMode")}
         >
           <IconTypewriter />
-        </button>
-        <span className="status-note">{status}</span>
+        </TipButton>
+        {status ? <span className="status-note">{status}</span> : null}
       </div>
       <div className="status-right">
+        <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
+          {autoSave ? t("autoSave") : t("manualSave")}
+        </TipButton>
         <span>{ending === "crlf" ? "CRLF" : "LF"}</span>
         <span>
           {format.format(counts.words)} {t("words")}

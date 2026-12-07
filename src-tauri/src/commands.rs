@@ -394,6 +394,16 @@ pub fn export_html(
 }
 
 #[tauri::command]
+pub fn search_notes(state: State<AppState>, root: String, query: String) -> Result<Vec<files::SearchHit>, String> {
+    let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+    let path = files::resolve_allowed(&roots, Path::new(&root))?;
+    if !path.is_dir() {
+        return Err("not-folder".into());
+    }
+    files::search_notes(&path, &query, 200)
+}
+
+#[tauri::command]
 pub fn load_settings(app: AppHandle) -> Result<Settings, String> {
     settings::load(&app)
 }

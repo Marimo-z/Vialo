@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { ThemeChoice } from "./api"
+import type { ContentWidth, LocaleChoice, ThemeChoice } from "./api"
 
 export type TabInfo = {
   id: string
@@ -33,12 +33,18 @@ export type DialogRequest = {
 type WorkspaceState = {
   ready: boolean
   theme: ThemeChoice
+  locale: LocaleChoice
+  localeEpoch: number
   sidebarCollapsed: boolean
   sidebarWidth: number
-  sidebarMode: "files" | "outline"
+  sidebarMode: "files" | "outline" | "search"
+  filesView: "tree" | "list"
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
+  autoSave: boolean
+  fontSize: number
+  contentWidth: ContentWidth
   root: string | null
   recentRoots: string[]
   tree: TreeNode | null
@@ -54,12 +60,18 @@ type WorkspaceState = {
   dialog: DialogRequest | null
   setReady: (ready: boolean) => void
   setTheme: (theme: ThemeChoice) => void
+  setLocale: (locale: LocaleChoice) => void
+  bumpLocale: () => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setSidebarWidth: (width: number) => void
-  setSidebarMode: (mode: "files" | "outline") => void
+  setSidebarMode: (mode: "files" | "outline" | "search") => void
+  setFilesView: (view: "tree" | "list") => void
   setToolbarVisible: (visible: boolean) => void
   setFocusMode: (on: boolean) => void
   setTypewriterMode: (on: boolean) => void
+  setAutoSave: (on: boolean) => void
+  setFontSize: (size: number) => void
+  setContentWidth: (width: ContentWidth) => void
   setRoot: (root: string | null) => void
   setRecent: (roots: string[]) => void
   setTree: (tree: TreeNode | null) => void
@@ -84,12 +96,18 @@ function mapChildren(node: TreeNode, path: string, children: TreeNode[]): TreeNo
 export const useWorkspace = create<WorkspaceState>((set) => ({
   ready: false,
   theme: "system",
+  locale: "system",
+  localeEpoch: 0,
   sidebarCollapsed: false,
   sidebarWidth: 260,
   sidebarMode: "files",
+  filesView: "tree",
   toolbarVisible: false,
   focusMode: false,
   typewriterMode: false,
+  autoSave: false,
+  fontSize: 19,
+  contentWidth: "normal",
   root: null,
   recentRoots: [],
   tree: null,
@@ -105,12 +123,18 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   dialog: null,
   setReady: (ready) => set({ ready }),
   setTheme: (theme) => set({ theme }),
+  setLocale: (locale) => set((state) => ({ locale, localeEpoch: state.localeEpoch + 1 })),
+  bumpLocale: () => set((state) => ({ localeEpoch: state.localeEpoch + 1 })),
   setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
   setSidebarWidth: (sidebarWidth) => set({ sidebarWidth: Math.min(480, Math.max(180, Math.round(sidebarWidth))) }),
   setSidebarMode: (sidebarMode) => set({ sidebarMode }),
+  setFilesView: (filesView) => set({ filesView }),
   setToolbarVisible: (toolbarVisible) => set({ toolbarVisible }),
   setFocusMode: (focusMode) => set({ focusMode }),
   setTypewriterMode: (typewriterMode) => set({ typewriterMode }),
+  setAutoSave: (autoSave) => set({ autoSave }),
+  setFontSize: (fontSize) => set({ fontSize }),
+  setContentWidth: (contentWidth) => set({ contentWidth }),
   setRoot: (root) => set({ root }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),

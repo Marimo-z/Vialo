@@ -1,3 +1,5 @@
+import type { LocaleChoice } from "./api"
+
 const zh = {
   tagline: "一个安静的 Markdown 编辑器",
   openFolder: "打开文件夹",
@@ -7,6 +9,9 @@ const zh = {
   newFolder: "新建文件夹",
   save: "保存",
   saveAs: "另存为",
+  autoSave: "自动保存",
+  manualSave: "手动保存",
+  saveMode: "保存方式",
   exportHtml: "导出 HTML",
   find: "查找",
   replace: "替换",
@@ -14,10 +19,19 @@ const zh = {
   liveMode: "预览",
   files: "文件",
   outline: "大纲",
+  search: "搜索",
   welcomeTitle: "从一篇笔记开始",
-  welcomeBody: "打开文件夹，或新建一篇 Markdown。文字保存在你自己的磁盘上。",
+  welcomeBody: "打开文件夹，或新建一篇 Markdown。可用 Ctrl+Shift+F 搜索整个文件夹。",
   emptyOutline: "这篇笔记还没有标题",
   emptyFolder: "此文件夹里还没有 Markdown 文件",
+  globalSearch: "全局查找",
+  globalSearchPlaceholder: "搜索笔记内容",
+  searchNoRoot: "先打开一个文件夹再搜索",
+  searchEmpty: "输入关键词搜索全部 Markdown",
+  searchNoHits: "没有找到匹配内容",
+  searchSearching: "搜索中…",
+  searchHits: "处结果",
+  lineLabel: "行",
   saved: "已保存",
   saving: "保存中",
   unsaved: "未保存",
@@ -26,6 +40,10 @@ const zh = {
   themeSystem: "跟随系统",
   themeLight: "浅色",
   themeDark: "深色",
+  localeSystem: "跟随系统",
+  localeZh: "中文",
+  localeEn: "English",
+  menuLanguage: "语言",
   notUtf8: "这个文件不是 UTF-8，Vialo 不会猜测编码。",
   outside: "路径超出已打开的文件夹。",
   exists: "同名文件已经存在。",
@@ -94,6 +112,9 @@ const zh = {
   toggleSource: "源码模式",
   openRecentFolder: "打开最近文件夹",
   folderActions: "文件夹操作",
+  viewTree: "切换到树视图",
+  viewList: "切换到列表视图",
+  emptyNotes: "还没有 Markdown 笔记",
   toolbar: "工具栏",
   focusMode: "专注模式",
   typewriterMode: "打字机模式",
@@ -104,6 +125,11 @@ const zh = {
   taskList: "任务列表",
   quote: "引用",
   horizontalRule: "分隔线",
+  fontSize: "正文字号",
+  contentWidth: "行宽",
+  widthNarrow: "窄",
+  widthNormal: "标准",
+  widthWide: "宽",
 }
 
 const en: { [K in keyof typeof zh]: string } = {
@@ -115,6 +141,9 @@ const en: { [K in keyof typeof zh]: string } = {
   newFolder: "New Folder",
   save: "Save",
   saveAs: "Save As",
+  autoSave: "Auto Save",
+  manualSave: "Manual Save",
+  saveMode: "Save Mode",
   exportHtml: "Export HTML",
   find: "Find",
   replace: "Replace",
@@ -122,28 +151,41 @@ const en: { [K in keyof typeof zh]: string } = {
   liveMode: "Preview",
   files: "Files",
   outline: "Outline",
+  search: "Search",
   welcomeTitle: "Start with a note",
-  welcomeBody: "Open a folder, or create a Markdown file. Your notes stay on disk.",
+  welcomeBody: "Open a folder, or create a Markdown file. Press Ctrl+Shift+F to search the workspace.",
   emptyOutline: "This note has no headings",
   emptyFolder: "No Markdown files in this folder",
+  globalSearch: "Find All",
+  globalSearchPlaceholder: "Search note contents",
+  searchNoRoot: "Open a folder to search",
+  searchEmpty: "Type to search all Markdown files",
+  searchNoHits: "No matches found",
+  searchSearching: "Searching…",
+  searchHits: "results",
+  lineLabel: "Line",
   saved: "Saved",
   saving: "Saving",
   unsaved: "Unsaved",
   words: "words",
-  chars: "characters",
+  chars: "chars",
   themeSystem: "System",
   themeLight: "Light",
   themeDark: "Dark",
-  notUtf8: "This file is not UTF-8. Vialo will not guess an encoding.",
+  localeSystem: "System",
+  localeZh: "中文",
+  localeEn: "English",
+  menuLanguage: "Language",
+  notUtf8: "This file is not UTF-8. Vialo will not guess encodings.",
   outside: "That path is outside the opened folder.",
   exists: "A file with that name already exists.",
   badName: "That name cannot be used.",
-  unknownRoot: "That folder is not in the recent list.",
-  missingFolder: "That folder is missing.",
+  unknownRoot: "That folder is not in your recent list.",
+  missingFolder: "That folder is missing or was moved.",
   noRoot: "Open a folder first.",
-  saveBeforeImage: "Save the note into a folder before inserting an image.",
+  saveBeforeImage: "Save the note into a folder before inserting images.",
   tooLarge: "That file is too large.",
-  badImage: "Could not read that image.",
+  badImage: "That image could not be read.",
   notFolder: "That is not a folder.",
   deleteTitle: "Delete",
   deleteBody: "This cannot be undone from Vialo.",
@@ -169,21 +211,21 @@ const en: { [K in keyof typeof zh]: string } = {
   renamePrompt: "New name",
   conflictTitle: "File changed on disk",
   conflictBody: "This note changed outside Vialo, and you also have unsaved edits.",
-  keepMine: "Keep mine",
-  reloadDisk: "Reload from disk",
+  keepMine: "Keep Mine",
+  reloadDisk: "Reload from Disk",
   quitTitle: "Quit Vialo",
   quitBody: "A new note has not been saved. Quitting will discard it.",
-  stillQuit: "Quit anyway",
+  stillQuit: "Quit Anyway",
   closeDirty: "Close unsaved note",
   closeDirtyBody: "This new note has not been saved.",
   discard: "Discard",
-  saveAndClose: "Save and close",
+  saveAndClose: "Save and Close",
   startWriting: "Start writing",
   loading: "Opening",
   matchCount: "matches",
   sidebar: "Sidebar",
   exportDone: "Exported",
-  commandFailed: "That action did not finish",
+  commandFailed: "The action did not complete",
   close: "Close",
   menuFile: "File",
   menuEdit: "Edit",
@@ -202,6 +244,9 @@ const en: { [K in keyof typeof zh]: string } = {
   toggleSource: "Source Mode",
   openRecentFolder: "Open Recent Folder",
   folderActions: "Folder Actions",
+  viewTree: "Switch to tree view",
+  viewList: "Switch to list view",
+  emptyNotes: "No Markdown notes yet",
   toolbar: "Toolbar",
   focusMode: "Focus Mode",
   typewriterMode: "Typewriter Mode",
@@ -212,24 +257,40 @@ const en: { [K in keyof typeof zh]: string } = {
   taskList: "Task List",
   quote: "Quote",
   horizontalRule: "Horizontal Rule",
+  fontSize: "Font Size",
+  contentWidth: "Line Width",
+  widthNarrow: "Narrow",
+  widthNormal: "Normal",
+  widthWide: "Wide",
 }
 
 export type Key = keyof typeof zh
 export type Lang = "zh" | "en"
+
+type LocaleReader = () => LocaleChoice
+
+let readLocale: LocaleReader = () => "system"
+
+export function bindLocaleReader(reader: LocaleReader) {
+  readLocale = reader
+}
 
 export function detectLang(): Lang {
   if (typeof navigator === "undefined") return "en"
   return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"
 }
 
-const lang = detectLang()
+export function resolveLang(choice: LocaleChoice = readLocale()): Lang {
+  if (choice === "zh" || choice === "en") return choice
+  return detectLang()
+}
 
 export function t(key: Key): string {
-  return (lang === "zh" ? zh : en)[key]
+  return (resolveLang() === "zh" ? zh : en)[key]
 }
 
 export function currentLang(): Lang {
-  return lang
+  return resolveLang()
 }
 
 export function explainError(code: string): string {

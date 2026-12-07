@@ -358,6 +358,82 @@ pub fn sanitize_file_name(name: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub path: String,
+    pub line: u32,
+    pub text: String,
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| {
+            let lower = ext.to_ascii_lowercase();
+            lower == "md" || lower == "markdown"
+        })
+        .unwrap_or(false)
+}
+
+fn should_skip_dir(name: &str) -> bool {
+    matches!(
+        name,
+        ".git" | "node_modules" | "target" | "dist" | ".vialo" | ".trash"
+    ) || name.starts_with('.')
+}
+
+pub fn search_notes(root: &Path, query: &str, limit: usize) -> Result<Vec<SearchHit>, String> {
+    let needle = query.trim();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let needle_lower = needle.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = fs::read_dir(&dir).map_err(|error| error.to_string())?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let file_type = entry.file_type().map_err(|error| error.to_string())?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if file_type.is_dir() {
+                if !should_skip_dir(&name) {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if !file_type.is_file() || !is_markdown(&path) {
+                continue;
+            }
+            let meta = entry.metadata().map_err(|error| error.to_string())?;
+            if meta.len() > 2 * 1024 * 1024 {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&path) else {
+                continue;
+            };
+            let Ok(text) = decode_utf8(&bytes) else {
+                continue;
+            };
+            let body = strip_bom(&text);
+            for (index, line) in body.lines().enumerate() {
+                if line.to_ascii_lowercase().contains(&needle_lower) {
+                    hits.push(SearchHit {
+                        path: path_string(&path),
+                        line: (index + 1) as u32,
+                        text: line.trim().chars().take(160).collect(),
+                    });
+                    if hits.len() >= limit {
+                        return Ok(hits);
+                    }
+                }
+            }
+        }
+    }
+    Ok(hits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,5 +483,20 @@ mod tests {
         atomic_write(&path, b"two").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
         assert!(!path.with_file_name("note.md.vialo-tmp").exists());
+    }
+
+    #[test]
+    fn search_notes_finds_matching_lines() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("notes");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".git").join("secret.md"), "needle hidden").unwrap();
+        fs::write(root.join("a.md"), "hello\nfind me here\nbye").unwrap();
+        fs::write(root.join("b.md"), "nothing").unwrap();
+        let hits = search_notes(&root, "FIND ME", 50).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].line, 2);
+        assert!(hits[0].text.contains("find me"));
     }
 }

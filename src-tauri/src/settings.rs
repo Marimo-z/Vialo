@@ -10,6 +10,8 @@ use crate::files::{self, path_string};
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: String,
+    #[serde(default = "default_locale")]
+    pub locale: String,
     pub sidebar_collapsed: bool,
     #[serde(default = "default_sidebar_width")]
     pub sidebar_width: u32,
@@ -19,6 +21,12 @@ pub struct Settings {
     pub focus_mode: bool,
     #[serde(default)]
     pub typewriter_mode: bool,
+    #[serde(default)]
+    pub auto_save: bool,
+    #[serde(default = "default_font_size")]
+    pub font_size: u32,
+    #[serde(default = "default_content_width")]
+    pub content_width: String,
     pub recent_roots: Vec<String>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
@@ -29,15 +37,31 @@ fn default_sidebar_width() -> u32 {
     260
 }
 
+fn default_font_size() -> u32 {
+    19
+}
+
+fn default_content_width() -> String {
+    "normal".into()
+}
+
+fn default_locale() -> String {
+    "system".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "system".into(),
+            locale: default_locale(),
             sidebar_collapsed: false,
             sidebar_width: default_sidebar_width(),
             toolbar_visible: false,
             focus_mode: false,
             typewriter_mode: false,
+            auto_save: false,
+            font_size: default_font_size(),
+            content_width: default_content_width(),
             recent_roots: Vec::new(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -50,11 +74,15 @@ impl Default for Settings {
 #[serde(rename_all = "camelCase")]
 pub struct SessionPatch {
     pub theme: String,
+    pub locale: String,
     pub sidebar_collapsed: bool,
     pub sidebar_width: u32,
     pub toolbar_visible: bool,
     pub focus_mode: bool,
     pub typewriter_mode: bool,
+    pub auto_save: bool,
+    pub font_size: u32,
+    pub content_width: String,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
@@ -111,11 +139,24 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         "light" | "dark" | "system" => patch.theme,
         _ => "system".into(),
     };
+    settings.locale = match patch.locale.as_str() {
+        "zh" | "en" | "system" => patch.locale,
+        _ => default_locale(),
+    };
     settings.sidebar_collapsed = patch.sidebar_collapsed;
     settings.sidebar_width = patch.sidebar_width.clamp(180, 480);
     settings.toolbar_visible = patch.toolbar_visible;
     settings.focus_mode = patch.focus_mode;
     settings.typewriter_mode = patch.typewriter_mode;
+    settings.auto_save = patch.auto_save;
+    settings.font_size = match patch.font_size {
+        16 | 18 | 19 | 21 | 24 => patch.font_size,
+        _ => default_font_size(),
+    };
+    settings.content_width = match patch.content_width.as_str() {
+        "narrow" | "normal" | "wide" => patch.content_width,
+        _ => default_content_width(),
+    };
     if let Some(root) = patch.last_root.as_deref() {
         if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
             settings.last_root = Some(root.to_string());

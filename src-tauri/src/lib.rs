@@ -27,6 +27,7 @@ pub fn run() {
             commands::read_bytes,
             commands::save_note_as,
             commands::export_html,
+            commands::search_notes,
             commands::load_settings,
             commands::save_session,
         ])

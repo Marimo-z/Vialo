@@ -5,6 +5,7 @@ import { openUrl } from "@tauri-apps/plugin-opener"
 
 export type LineEnding = "lf" | "crlf"
 export type ThemeChoice = "system" | "light" | "dark"
+export type LocaleChoice = "system" | "zh" | "en"
 
 export type DirEntry = {
   name: string
@@ -17,13 +18,19 @@ export type NoteFile = {
   lineEnding: LineEnding
 }
 
+export type ContentWidth = "narrow" | "normal" | "wide"
+
 export type Settings = {
   theme: ThemeChoice
+  locale: LocaleChoice
   sidebarCollapsed: boolean
   sidebarWidth: number
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
+  autoSave: boolean
+  fontSize: number
+  contentWidth: ContentWidth
   recentRoots: string[]
   lastRoot: string | null
   openTabs: string[]
@@ -50,13 +57,23 @@ export type FileBytes = {
   bytes: number
 }
 
+export type SearchHit = {
+  path: string
+  line: number
+  text: string
+}
+
 export type SessionPatch = {
   theme: ThemeChoice
+  locale: LocaleChoice
   sidebarCollapsed: boolean
   sidebarWidth: number
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
+  autoSave: boolean
+  fontSize: number
+  contentWidth: ContentWidth
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null
@@ -83,6 +100,7 @@ export const api = {
     invoke<SavedNote | null>("save_note_as", { title, text, lineEnding, suggestedName, currentRoot }),
   exportHtml: (title: string, html: string, suggestedName: string, copies: { source: string; fileName: string }[]) =>
     invoke<string | null>("export_html", { title, html, suggestedName, copies }),
+  searchNotes: (root: string, query: string) => invoke<SearchHit[]>("search_notes", { root, query }),
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
   imageSrc: (path: string) => convertFileSrc(path),

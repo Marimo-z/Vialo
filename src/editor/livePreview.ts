@@ -122,6 +122,8 @@ class TableWidget extends WidgetType {
       return wrap
     }
     const table = document.createElement("table")
+    const head = document.createElement("thead")
+    const body = document.createElement("tbody")
     rows.forEach((cells, index) => {
       const row = document.createElement("tr")
       for (const cell of cells) {
@@ -129,8 +131,10 @@ class TableWidget extends WidgetType {
         element.textContent = cell
         row.appendChild(element)
       }
-      table.appendChild(row)
+      ;(index === 0 ? head : body).appendChild(row)
     })
+    table.appendChild(head)
+    if (body.childNodes.length) table.appendChild(body)
     wrap.appendChild(table)
     return wrap
   }
