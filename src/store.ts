@@ -1,0 +1,140 @@
+import { create } from "zustand"
+import type { ThemeChoice } from "./api"
+
+export type TabInfo = {
+  id: string
+  path: string | null
+  lineEnding: "lf" | "crlf"
+  sourceMode: boolean
+}
+
+export type TreeNode = {
+  name: string
+  path: string
+  isDir: boolean
+  children: TreeNode[] | null
+}
+
+export type DialogAction = {
+  id: string
+  label: string
+  tone?: "primary" | "danger" | "ghost"
+}
+
+export type DialogRequest = {
+  title: string
+  body?: string
+  value?: string
+  placeholder?: string
+  actions: DialogAction[]
+  resolve: (result: { action: string; value: string }) => void
+}
+
+type WorkspaceState = {
+  ready: boolean
+  theme: ThemeChoice
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  sidebarMode: "files" | "outline"
+  toolbarVisible: boolean
+  focusMode: boolean
+  typewriterMode: boolean
+  root: string | null
+  recentRoots: string[]
+  tree: TreeNode | null
+  expanded: Record<string, boolean>
+  tabs: TabInfo[]
+  activeId: string | null
+  dirty: Record<string, boolean>
+  docGen: Record<string, number>
+  findOpen: boolean
+  replaceOpen: boolean
+  status: string
+  toast: string | null
+  dialog: DialogRequest | null
+  setReady: (ready: boolean) => void
+  setTheme: (theme: ThemeChoice) => void
+  setSidebarCollapsed: (collapsed: boolean) => void
+  setSidebarWidth: (width: number) => void
+  setSidebarMode: (mode: "files" | "outline") => void
+  setToolbarVisible: (visible: boolean) => void
+  setFocusMode: (on: boolean) => void
+  setTypewriterMode: (on: boolean) => void
+  setRoot: (root: string | null) => void
+  setRecent: (roots: string[]) => void
+  setTree: (tree: TreeNode | null) => void
+  setExpanded: (path: string, expanded: boolean) => void
+  updateChildren: (path: string, children: TreeNode[]) => void
+  setTabs: (tabs: TabInfo[]) => void
+  setActive: (id: string | null) => void
+  setDirty: (id: string, dirty: boolean) => void
+  bumpDoc: (id: string) => void
+  setFind: (open: boolean, replace?: boolean) => void
+  setStatus: (status: string) => void
+  setToast: (toast: string | null) => void
+  setDialog: (dialog: DialogRequest | null) => void
+}
+
+function mapChildren(node: TreeNode, path: string, children: TreeNode[]): TreeNode {
+  if (node.path === path) return { ...node, children }
+  if (!node.children) return node
+  return { ...node, children: node.children.map((child) => mapChildren(child, path, children)) }
+}
+
+export const useWorkspace = create<WorkspaceState>((set) => ({
+  ready: false,
+  theme: "system",
+  sidebarCollapsed: false,
+  sidebarWidth: 260,
+  sidebarMode: "files",
+  toolbarVisible: false,
+  focusMode: false,
+  typewriterMode: false,
+  root: null,
+  recentRoots: [],
+  tree: null,
+  expanded: {},
+  tabs: [],
+  activeId: null,
+  dirty: {},
+  docGen: {},
+  findOpen: false,
+  replaceOpen: false,
+  status: "",
+  toast: null,
+  dialog: null,
+  setReady: (ready) => set({ ready }),
+  setTheme: (theme) => set({ theme }),
+  setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+  setSidebarWidth: (sidebarWidth) => set({ sidebarWidth: Math.min(480, Math.max(180, Math.round(sidebarWidth))) }),
+  setSidebarMode: (sidebarMode) => set({ sidebarMode }),
+  setToolbarVisible: (toolbarVisible) => set({ toolbarVisible }),
+  setFocusMode: (focusMode) => set({ focusMode }),
+  setTypewriterMode: (typewriterMode) => set({ typewriterMode }),
+  setRoot: (root) => set({ root }),
+  setRecent: (recentRoots) => set({ recentRoots }),
+  setTree: (tree) => set({ tree }),
+  setExpanded: (path, expanded) => set((state) => ({ expanded: { ...state.expanded, [path]: expanded } })),
+  updateChildren: (path, children) =>
+    set((state) => ({
+      tree: state.tree && (state.tree.path === path ? { ...state.tree, children } : mapChildren(state.tree, path, children)),
+    })),
+  setTabs: (tabs) => set({ tabs }),
+  setActive: (activeId) => set({ activeId }),
+  setDirty: (id, dirty) => set((state) => ({ dirty: { ...state.dirty, [id]: dirty } })),
+  bumpDoc: (id) => set((state) => ({ docGen: { ...state.docGen, [id]: (state.docGen[id] ?? 0) + 1 } })),
+  setFind: (findOpen, replace) => set((state) => ({ findOpen, replaceOpen: replace ?? state.replaceOpen })),
+  setStatus: (status) => set({ status }),
+  setToast: (toast) => set({ toast }),
+  setDialog: (dialog) => set({ dialog }),
+}))
+
+export function askDialog(request: Omit<DialogRequest, "resolve">): Promise<{ action: string; value: string }> {
+  return new Promise((resolve) => {
+    useWorkspace.getState().setDialog({ ...request, resolve })
+  })
+}
+
+if (import.meta.hot) {
+  ;(window as unknown as { __vialoStore?: typeof useWorkspace }).__vialoStore = useWorkspace
+}

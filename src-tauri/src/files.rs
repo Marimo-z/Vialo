@@ -1,0 +1,411 @@
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use base64::Engine;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineEnding {
+    Lf,
+    Crlf,
+}
+
+impl LineEnding {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lf => "lf",
+            Self::Crlf => "crlf",
+        }
+    }
+
+    pub fn parse(value: &str) -> Self {
+        if value == "crlf" {
+            Self::Crlf
+        } else {
+            Self::Lf
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirEntryDto {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteDto {
+    pub text: String,
+    pub line_ending: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BytesDto {
+    pub base64: String,
+    pub mime: String,
+    pub bytes: u64,
+}
+
+pub fn path_string(path: &Path) -> String {
+    dunce::simplified(path).to_string_lossy().into_owned()
+}
+
+pub fn decode_utf8(bytes: &[u8]) -> Result<String, String> {
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) || bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+        return Err("not-utf8".into());
+    }
+    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    String::from_utf8(bytes.to_vec()).map_err(|_| "not-utf8".into())
+}
+
+pub fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+pub fn detect_line_ending(raw: &str) -> LineEnding {
+    if raw.contains("\r\n") {
+        LineEnding::Crlf
+    } else {
+        LineEnding::Lf
+    }
+}
+
+pub fn normalize_to_lf(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+pub fn encode_newlines(text_lf: &str, ending: LineEnding) -> String {
+    let lf = normalize_to_lf(text_lf);
+    match ending {
+        LineEnding::Lf => lf,
+        LineEnding::Crlf => lf.replace('\n', "\r\n"),
+    }
+}
+
+pub fn validate_name(name: &str) -> Result<(), String> {
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
+        return Err("bad-name".into());
+    }
+    Ok(())
+}
+
+pub fn ensure_markdown_name(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".md") || lower.ends_with(".markdown") {
+        name.to_string()
+    } else {
+        format!("{name}.md")
+    }
+}
+
+fn peel_existing(path: &Path) -> Result<(PathBuf, Vec<std::ffi::OsString>), String> {
+    let mut tail = Vec::new();
+    let mut current = path.to_path_buf();
+    for _ in 0..64 {
+        if current.exists() {
+            tail.reverse();
+            return Ok((current, tail));
+        }
+        let Some(name) = current.file_name() else {
+            return Err("bad-path".into());
+        };
+        tail.push(name.to_os_string());
+        let Some(parent) = current.parent() else {
+            return Err("bad-path".into());
+        };
+        if parent == current {
+            return Err("bad-path".into());
+        }
+        current = parent.to_path_buf();
+    }
+    Err("bad-path".into())
+}
+
+pub fn resolve_under_root(root: &Path, candidate: &Path) -> Result<PathBuf, String> {
+    let root_canon = dunce::canonicalize(root).map_err(|error| error.to_string())?;
+    if !candidate.is_absolute() {
+        return Err("absolute-path".into());
+    }
+    let full = if candidate.exists() {
+        dunce::canonicalize(candidate).map_err(|error| error.to_string())?
+    } else {
+        let (existing, tail) = peel_existing(candidate)?;
+        let base = dunce::canonicalize(&existing).map_err(|error| error.to_string())?;
+        tail.into_iter().fold(base, |path, segment| path.join(segment))
+    };
+    if !full.starts_with(&root_canon) {
+        return Err("outside".into());
+    }
+    Ok(full)
+}
+
+pub fn resolve_allowed(roots: &[PathBuf], candidate: &Path) -> Result<PathBuf, String> {
+    if roots.is_empty() {
+        return Err("no-root".into());
+    }
+    for root in roots {
+        if let Ok(resolved) = resolve_under_root(root, candidate) {
+            return Ok(resolved);
+        }
+    }
+    Err("outside".into())
+}
+
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or_else(|| "bad-path".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let mut temporary_name = path
+        .file_name()
+        .ok_or_else(|| "bad-path".to_string())?
+        .to_os_string();
+    temporary_name.push(".vialo-tmp");
+    let temporary = path.with_file_name(temporary_name);
+    let result = (|| -> Result<(), String> {
+        let mut file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&temporary)
+            .map_err(|error| error.to_string())?;
+        file.write_all(bytes).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+        drop(file);
+        replace_file(&temporary, path).map_err(|error| error.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+#[cfg(windows)]
+fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+        fn GetLastError() -> u32;
+    }
+    const MOVEFILE_REPLACE_EXISTING: u32 = 1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 8;
+    fn wide(path: &Path) -> Vec<u16> {
+        path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    }
+    let from_wide = wide(from);
+    let to_wide = wide(to);
+    let ok = unsafe {
+        MoveFileExW(
+            from_wide.as_ptr(),
+            to_wide.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        Err(io::Error::from_raw_os_error(unsafe { GetLastError() } as i32))
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
+pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "node_modules" {
+            continue;
+        }
+        let file_type = entry.file_type().map_err(|error| error.to_string())?;
+        let is_dir = file_type.is_dir();
+        if !is_dir {
+            let lower = name.to_ascii_lowercase();
+            if !lower.ends_with(".md") && !lower.ends_with(".markdown") {
+                continue;
+            }
+        }
+        let path = dunce::canonicalize(entry.path()).unwrap_or_else(|_| entry.path());
+        entries.push(DirEntryDto {
+            name,
+            path: path_string(&path),
+            is_dir,
+        });
+    }
+    entries.sort_by(|left, right| {
+        right
+            .is_dir
+            .cmp(&left.is_dir)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+    Ok(entries)
+}
+
+pub fn read_note_at(path: &Path) -> Result<NoteDto, String> {
+    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+    let decoded = decode_utf8(&bytes)?;
+    let ending = detect_line_ending(&decoded);
+    Ok(NoteDto {
+        text: normalize_to_lf(strip_bom(&decoded)),
+        line_ending: ending.as_str().into(),
+    })
+}
+
+pub fn write_note_at(path: &Path, text: &str, ending: LineEnding) -> Result<(), String> {
+    let encoded = encode_newlines(text, ending);
+    atomic_write(path, encoded.as_bytes())
+}
+
+pub fn mime_for(path: &Path) -> String {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "html" | "htm" => "text/html",
+        _ => "application/octet-stream",
+    }
+    .into()
+}
+
+pub fn clean_image_ext(ext: &str) -> String {
+    match ext.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "jpg".into(),
+        "gif" => "gif".into(),
+        "webp" => "webp".into(),
+        "bmp" => "bmp".into(),
+        _ => "png".into(),
+    }
+}
+
+pub fn encode_base64(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+pub fn decode_base64(value: &str) -> Result<Vec<u8>, String> {
+    base64::engine::general_purpose::STANDARD
+        .decode(value.trim())
+        .map_err(|_| "bad-image".into())
+}
+
+pub fn read_bytes_at(path: &Path) -> Result<BytesDto, String> {
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    if metadata.len() > 20 * 1024 * 1024 {
+        return Err("too-large".into());
+    }
+    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+    Ok(BytesDto {
+        base64: encode_base64(&bytes),
+        mime: mime_for(path),
+        bytes: metadata.len(),
+    })
+}
+
+pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let argument = format!("/select,{}", path.display());
+        std::process::Command::new("explorer")
+            .raw_arg(argument)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = path;
+        Err("unsupported".into())
+    }
+}
+
+pub fn sanitize_file_name(name: &str) -> Result<String, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || trimmed == "."
+        || trimmed == ".."
+    {
+        return Err("bad-name".into());
+    }
+    Ok(trimmed.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn rejects_paths_that_escape_the_root() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("notes");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("a.md"), "hi").unwrap();
+        fs::write(directory.path().join("secret.md"), "no").unwrap();
+
+        let inside = resolve_under_root(&root, &root.join("a.md")).unwrap();
+        assert!(inside.ends_with("a.md"));
+
+        let sneaky = root.join("..").join("secret.md");
+        assert!(resolve_under_root(&root, &sneaky).is_err());
+    }
+
+    #[test]
+    fn allows_a_new_file_inside_the_root() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("notes");
+        fs::create_dir(&root).unwrap();
+        let destination = root.join("assets").join("new.md");
+        let resolved = resolve_under_root(&root, &destination).unwrap();
+        assert!(resolved.ends_with(Path::new("assets").join("new.md")));
+    }
+
+    #[test]
+    fn preserves_crlf_and_strips_bom() {
+        assert_eq!(detect_line_ending("a\r\nb\n"), LineEnding::Crlf);
+        assert_eq!(detect_line_ending("a\nb"), LineEnding::Lf);
+        assert_eq!(encode_newlines("a\nb\n", LineEnding::Crlf), "a\r\nb\r\n");
+        assert_eq!(normalize_to_lf("a\r\nb\r\n"), "a\nb\n");
+        assert_eq!(strip_bom("\u{feff}hello"), "hello");
+        assert!(decode_utf8(&[0xFF, 0xFE, 0x61, 0x00]).is_err());
+        assert_eq!(decode_utf8(&[0xEF, 0xBB, 0xBF, b'h', b'i']).unwrap(), "hi");
+    }
+
+    #[test]
+    fn atomic_write_replaces_existing_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("note.md");
+        atomic_write(&path, b"one").unwrap();
+        atomic_write(&path, b"two").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert!(!path.with_file_name("note.md.vialo-tmp").exists());
+    }
+}

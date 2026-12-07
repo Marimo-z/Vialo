@@ -1,0 +1,404 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::{DialogExt, FilePath};
+
+use crate::files::{self, BytesDto, DirEntryDto, LineEnding, NoteDto};
+use crate::settings::{self, SessionPatch, Settings};
+use crate::state::AppState;
+use crate::watcher;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedNote {
+    pub path: String,
+    pub root: String,
+    pub root_changed: bool,
+    pub text: String,
+    pub line_ending: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedNote {
+    pub path: String,
+    pub root: String,
+    pub root_changed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportCopy {
+    pub source: String,
+    pub file_name: String,
+}
+
+fn file_path(file: FilePath) -> Result<PathBuf, String> {
+    match file {
+        FilePath::Path(path) => Ok(path),
+        FilePath::Url(url) => url.to_file_path().map_err(|_| "bad-path".to_string()),
+    }
+}
+
+fn allow_assets(app: &AppHandle, directory: &Path) -> Result<(), String> {
+    app.asset_protocol_scope()
+        .allow_directory(directory, true)
+        .map_err(|error| error.to_string())
+}
+
+fn owning_root(state: &AppState, path: &Path) -> Result<Option<PathBuf>, String> {
+    let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+    Ok(roots
+        .iter()
+        .filter(|root| path.starts_with(root))
+        .max_by_key(|root| root.components().count())
+        .cloned())
+}
+
+fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Result<PathBuf, String> {
+    let canonical = dunce::canonicalize(root).map_err(|error| error.to_string())?;
+    if !canonical.is_dir() {
+        return Err("not-folder".into());
+    }
+    {
+        let mut roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        if !roots.iter().any(|item| item == &canonical) {
+            roots.push(canonical.clone());
+        }
+    }
+    allow_assets(app, &canonical)?;
+    let roots = state.roots.lock().map_err(|_| "lock".to_string())?.clone();
+    watcher::watch_roots(app, state, &roots)?;
+    settings::remember_root(app, &canonical)?;
+    Ok(canonical)
+}
+
+fn place_note(app: &AppHandle, state: &AppState, path: &Path) -> Result<(PathBuf, PathBuf), String> {
+    let resolved = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, path).ok()
+    };
+    if let Some(resolved) = resolved {
+        let root = owning_root(state, &resolved)?.ok_or_else(|| "outside".to_string())?;
+        return Ok((resolved, root));
+    }
+    let parent = path.parent().ok_or_else(|| "bad-path".to_string())?;
+    let root = authorize(app, state, parent)?;
+    let name = path.file_name().ok_or_else(|| "bad-path".to_string())?;
+    Ok((root.join(name), root))
+}
+
+fn root_changed(current_root: Option<&str>, root: &Path) -> bool {
+    match current_root {
+        Some(current) if !current.is_empty() => !settings::paths_equal(current, root),
+        _ => true,
+    }
+}
+
+#[tauri::command]
+pub fn pick_folder(app: AppHandle, state: State<AppState>, title: String) -> Result<Option<String>, String> {
+    let picked = app.dialog().file().set_title(title).blocking_pick_folder();
+    let Some(file) = picked else {
+        return Ok(None);
+    };
+    let path = file_path(file)?;
+    let root = authorize(&app, &state, &path)?;
+    Ok(Some(files::path_string(&root)))
+}
+
+#[tauri::command]
+pub fn open_known_root(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
+    let candidate = PathBuf::from(&path);
+    if !candidate.exists() {
+        return Err("missing-folder".into());
+    }
+    let canonical = dunce::canonicalize(&candidate).map_err(|error| error.to_string())?;
+    let settings = settings::load(&app)?;
+    let already = state
+        .roots
+        .lock()
+        .map_err(|_| "lock".to_string())?
+        .iter()
+        .any(|root| root == &canonical);
+    if !already && !settings::is_known_root(&settings, &canonical) {
+        return Err("unknown-root".into());
+    }
+    let root = authorize(&app, &state, &canonical)?;
+    Ok(files::path_string(&root))
+}
+
+#[tauri::command]
+pub fn pick_markdown_file(
+    app: AppHandle,
+    state: State<AppState>,
+    title: String,
+    current_root: Option<String>,
+) -> Result<Option<OpenedNote>, String> {
+    let mut dialog = app.dialog().file().set_title(title).add_filter("Markdown", &["md", "markdown"]);
+    if let Some(root) = current_root.as_ref().filter(|root| !root.is_empty()) {
+        dialog = dialog.set_directory(PathBuf::from(root));
+    }
+    let Some(file) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let picked = file_path(file)?;
+    let (path, root) = place_note(&app, &state, &picked)?;
+    let note = files::read_note_at(&path)?;
+    Ok(Some(OpenedNote {
+        path: files::path_string(&path),
+        root_changed: root_changed(current_root.as_deref(), &root),
+        root: files::path_string(&root),
+        text: note.text,
+        line_ending: note.line_ending,
+    }))
+}
+
+#[tauri::command]
+pub fn list_dir(state: State<AppState>, path: String) -> Result<Vec<DirEntryDto>, String> {
+    let directory = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    files::list_children(&directory)
+}
+
+#[tauri::command]
+pub fn read_note(state: State<AppState>, path: String) -> Result<NoteDto, String> {
+    let file = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    files::read_note_at(&file)
+}
+
+#[tauri::command]
+pub fn write_note(state: State<AppState>, path: String, text: String, line_ending: String) -> Result<(), String> {
+    let file = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    files::write_note_at(&file, &text, LineEnding::parse(&line_ending))
+}
+
+#[tauri::command]
+pub fn create_entry(state: State<AppState>, parent: String, name: String, is_dir: bool) -> Result<String, String> {
+    files::validate_name(&name)?;
+    let parent = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&parent))?
+    };
+    let file_name = if is_dir {
+        name
+    } else {
+        files::ensure_markdown_name(&name)
+    };
+    let destination = parent.join(&file_name);
+    if destination.exists() {
+        return Err("exists".into());
+    }
+    let destination = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, &destination)?
+    };
+    if is_dir {
+        fs::create_dir(&destination).map_err(|error| error.to_string())?;
+    } else {
+        files::atomic_write(&destination, b"")?;
+    }
+    Ok(files::path_string(&destination))
+}
+
+#[tauri::command]
+pub fn rename_path(state: State<AppState>, path: String, new_name: String) -> Result<String, String> {
+    files::validate_name(&new_name)?;
+    let source = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    if owning_root(&state, &source)?.as_deref() == Some(source.as_path()) {
+        return Err("bad-name".into());
+    }
+    let parent = source.parent().ok_or_else(|| "bad-path".to_string())?;
+    let file_name = if source.is_dir() {
+        new_name
+    } else {
+        files::ensure_markdown_name(&new_name)
+    };
+    let destination = parent.join(file_name);
+    if destination.exists() {
+        return Err("exists".into());
+    }
+    let destination = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, &destination)?
+    };
+    fs::rename(&source, &destination).map_err(|error| error.to_string())?;
+    Ok(files::path_string(&destination))
+}
+
+#[tauri::command]
+pub fn delete_path(state: State<AppState>, path: String) -> Result<(), String> {
+    let target = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    if owning_root(&state, &target)?.as_deref() == Some(target.as_path()) {
+        return Err("bad-name".into());
+    }
+    if target.is_dir() {
+        fs::remove_dir_all(&target).map_err(|error| error.to_string())?;
+    } else {
+        fs::remove_file(&target).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reveal_path(state: State<AppState>, path: String) -> Result<(), String> {
+    let target = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    files::reveal_in_file_manager(&target)
+}
+
+#[tauri::command]
+pub fn write_image(state: State<AppState>, note_path: String, bytes_b64: String, ext: String) -> Result<String, String> {
+    let note = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&note_path))?
+    };
+    let bytes = files::decode_base64(&bytes_b64)?;
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("too-large".into());
+    }
+    let parent = note.parent().ok_or_else(|| "bad-path".to_string())?;
+    let extension = files::clean_image_ext(&ext);
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let name = format!("img-{millis}.{extension}");
+    let destination = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, &parent.join("assets").join(&name))?
+    };
+    files::atomic_write(&destination, &bytes)?;
+    Ok(format!("assets/{name}"))
+}
+
+#[tauri::command]
+pub fn read_bytes(state: State<AppState>, path: String) -> Result<BytesDto, String> {
+    let file = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_allowed(&roots, Path::new(&path))?
+    };
+    files::read_bytes_at(&file)
+}
+
+#[tauri::command]
+pub fn save_note_as(
+    app: AppHandle,
+    state: State<AppState>,
+    title: String,
+    text: String,
+    line_ending: String,
+    suggested_name: String,
+    current_root: Option<String>,
+) -> Result<Option<SavedNote>, String> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .add_filter("Markdown", &["md"])
+        .set_file_name(if suggested_name.is_empty() {
+            "untitled.md".into()
+        } else {
+            files::ensure_markdown_name(&suggested_name)
+        });
+    if let Some(root) = current_root.as_ref().filter(|root| !root.is_empty()) {
+        dialog = dialog.set_directory(PathBuf::from(root));
+    }
+    let Some(file) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let picked = file_path(file)?;
+    let picked = if picked
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown"))
+        .unwrap_or(false)
+    {
+        picked
+    } else {
+        let name = picked
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("untitled.md");
+        picked.with_file_name(files::ensure_markdown_name(name))
+    };
+    let (path, root) = place_note(&app, &state, &picked)?;
+    files::write_note_at(&path, &text, LineEnding::parse(&line_ending))?;
+    Ok(Some(SavedNote {
+        path: files::path_string(&path),
+        root_changed: root_changed(current_root.as_deref(), &root),
+        root: files::path_string(&root),
+    }))
+}
+
+#[tauri::command]
+pub fn export_html(
+    app: AppHandle,
+    state: State<AppState>,
+    title: String,
+    html: String,
+    suggested_name: String,
+    copies: Vec<ExportCopy>,
+) -> Result<Option<String>, String> {
+    let name = if suggested_name.to_ascii_lowercase().ends_with(".html") {
+        suggested_name
+    } else {
+        format!("{suggested_name}.html")
+    };
+    let Some(file) = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .add_filter("HTML", &["html"])
+        .set_file_name(name)
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let destination = file_path(file)?;
+    files::atomic_write(&destination, html.as_bytes())?;
+    if !copies.is_empty() {
+        let assets = destination
+            .parent()
+            .ok_or_else(|| "bad-path".to_string())?
+            .join("assets");
+        fs::create_dir_all(&assets).map_err(|error| error.to_string())?;
+        for copy in copies {
+            let source = {
+                let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+                files::resolve_allowed(&roots, Path::new(&copy.source))?
+            };
+            let file_name = files::sanitize_file_name(&copy.file_name)?;
+            fs::copy(&source, assets.join(file_name)).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(Some(files::path_string(&destination)))
+}
+
+#[tauri::command]
+pub fn load_settings(app: AppHandle) -> Result<Settings, String> {
+    settings::load(&app)
+}
+
+#[tauri::command]
+pub fn save_session(app: AppHandle, patch: SessionPatch) -> Result<(), String> {
+    settings::save_session(&app, patch).map(|_| ())
+}

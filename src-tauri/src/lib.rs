@@ -1,0 +1,35 @@
+mod commands;
+mod files;
+mod settings;
+mod state;
+mod watcher;
+
+use state::AppState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::pick_folder,
+            commands::open_known_root,
+            commands::pick_markdown_file,
+            commands::list_dir,
+            commands::read_note,
+            commands::write_note,
+            commands::create_entry,
+            commands::rename_path,
+            commands::delete_path,
+            commands::reveal_path,
+            commands::write_image,
+            commands::read_bytes,
+            commands::save_note_as,
+            commands::export_html,
+            commands::load_settings,
+            commands::save_session,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Vialo");
+}

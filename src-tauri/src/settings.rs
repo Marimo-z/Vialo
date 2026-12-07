@@ -1,0 +1,143 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use crate::files::{self, path_string};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub theme: String,
+    pub sidebar_collapsed: bool,
+    #[serde(default = "default_sidebar_width")]
+    pub sidebar_width: u32,
+    #[serde(default)]
+    pub toolbar_visible: bool,
+    #[serde(default)]
+    pub focus_mode: bool,
+    #[serde(default)]
+    pub typewriter_mode: bool,
+    pub recent_roots: Vec<String>,
+    pub last_root: Option<String>,
+    pub open_tabs: Vec<String>,
+    pub active_tab: Option<String>,
+}
+
+fn default_sidebar_width() -> u32 {
+    260
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: "system".into(),
+            sidebar_collapsed: false,
+            sidebar_width: default_sidebar_width(),
+            toolbar_visible: false,
+            focus_mode: false,
+            typewriter_mode: false,
+            recent_roots: Vec::new(),
+            last_root: None,
+            open_tabs: Vec::new(),
+            active_tab: None,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionPatch {
+    pub theme: String,
+    pub sidebar_collapsed: bool,
+    pub sidebar_width: u32,
+    pub toolbar_visible: bool,
+    pub focus_mode: bool,
+    pub typewriter_mode: bool,
+    pub last_root: Option<String>,
+    pub open_tabs: Vec<String>,
+    pub active_tab: Option<String>,
+}
+
+fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let directory = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    Ok(directory.join("settings.json"))
+}
+
+pub fn load(app: &AppHandle) -> Result<Settings, String> {
+    let path = settings_path(app)?;
+    if !path.exists() {
+        return Ok(Settings::default());
+    }
+    let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+    Ok(serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+pub fn store(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let path = settings_path(app)?;
+    let json = serde_json::to_vec_pretty(settings).map_err(|error| error.to_string())?;
+    files::atomic_write(&path, &json)
+}
+
+pub fn remember_root(app: &AppHandle, root: &Path) -> Result<(), String> {
+    let mut settings = load(app)?;
+    let value = path_string(root);
+    settings.recent_roots.retain(|item| !paths_equal(item, root));
+    settings.recent_roots.insert(0, value.clone());
+    settings.recent_roots.truncate(12);
+    settings.last_root = Some(value);
+    store(app, &settings)
+}
+
+pub fn paths_equal(stored: &str, candidate: &Path) -> bool {
+    let Ok(stored_path) = dunce::canonicalize(Path::new(stored)) else {
+        return stored.replace('/', "\\").eq_ignore_ascii_case(&path_string(candidate).replace('/', "\\"));
+    };
+    let Ok(candidate_path) = dunce::canonicalize(candidate) else {
+        return false;
+    };
+    stored_path == candidate_path
+}
+
+pub fn is_known_root(settings: &Settings, candidate: &Path) -> bool {
+    settings.recent_roots.iter().any(|root| paths_equal(root, candidate))
+}
+
+pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, String> {
+    let mut settings = load(app)?;
+    settings.theme = match patch.theme.as_str() {
+        "light" | "dark" | "system" => patch.theme,
+        _ => "system".into(),
+    };
+    settings.sidebar_collapsed = patch.sidebar_collapsed;
+    settings.sidebar_width = patch.sidebar_width.clamp(180, 480);
+    settings.toolbar_visible = patch.toolbar_visible;
+    settings.focus_mode = patch.focus_mode;
+    settings.typewriter_mode = patch.typewriter_mode;
+    if let Some(root) = patch.last_root.as_deref() {
+        if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
+            settings.last_root = Some(root.to_string());
+        }
+    }
+    settings.open_tabs = patch
+        .open_tabs
+        .into_iter()
+        .filter(|path| {
+            settings
+                .recent_roots
+                .iter()
+                .any(|root| path_starts_with(path, root))
+        })
+        .collect();
+    settings.active_tab = patch.active_tab.filter(|path| settings.open_tabs.iter().any(|tab| tab == path));
+    store(app, &settings)?;
+    Ok(settings)
+}
+
+fn path_starts_with(path: &str, root: &str) -> bool {
+    let path = path.replace('\\', "/").trim_end_matches('/').to_ascii_lowercase();
+    let root = root.replace('\\', "/").trim_end_matches('/').to_ascii_lowercase();
+    path == root || path.starts_with(&(root + "/"))
+}

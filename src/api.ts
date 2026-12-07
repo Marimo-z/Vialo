@@ -1,0 +1,101 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+import { getCurrentWindow } from "@tauri-apps/api/window"
+import { openUrl } from "@tauri-apps/plugin-opener"
+
+export type LineEnding = "lf" | "crlf"
+export type ThemeChoice = "system" | "light" | "dark"
+
+export type DirEntry = {
+  name: string
+  path: string
+  isDir: boolean
+}
+
+export type NoteFile = {
+  text: string
+  lineEnding: LineEnding
+}
+
+export type Settings = {
+  theme: ThemeChoice
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  toolbarVisible: boolean
+  focusMode: boolean
+  typewriterMode: boolean
+  recentRoots: string[]
+  lastRoot: string | null
+  openTabs: string[]
+  activeTab: string | null
+}
+
+export type OpenedNote = {
+  path: string
+  root: string
+  rootChanged: boolean
+  text: string
+  lineEnding: LineEnding
+}
+
+export type SavedNote = {
+  path: string
+  root: string
+  rootChanged: boolean
+}
+
+export type FileBytes = {
+  base64: string
+  mime: string
+  bytes: number
+}
+
+export type SessionPatch = {
+  theme: ThemeChoice
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  toolbarVisible: boolean
+  focusMode: boolean
+  typewriterMode: boolean
+  lastRoot: string | null
+  openTabs: string[]
+  activeTab: string | null
+}
+
+export const api = {
+  pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
+  openKnownRoot: (path: string) => invoke<string>("open_known_root", { path }),
+  pickMarkdownFile: (title: string, currentRoot: string | null) =>
+    invoke<OpenedNote | null>("pick_markdown_file", { title, currentRoot }),
+  listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
+  readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
+  writeNote: (path: string, text: string, lineEnding: LineEnding) =>
+    invoke<void>("write_note", { path, text, lineEnding }),
+  createEntry: (parent: string, name: string, isDir: boolean) =>
+    invoke<string>("create_entry", { parent, name, isDir }),
+  renamePath: (path: string, newName: string) => invoke<string>("rename_path", { path, newName }),
+  deletePath: (path: string) => invoke<void>("delete_path", { path }),
+  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  writeImage: (notePath: string, bytesB64: string, ext: string) =>
+    invoke<string>("write_image", { notePath, bytesB64, ext }),
+  readBytes: (path: string) => invoke<FileBytes>("read_bytes", { path }),
+  saveNoteAs: (title: string, text: string, lineEnding: LineEnding, suggestedName: string, currentRoot: string | null) =>
+    invoke<SavedNote | null>("save_note_as", { title, text, lineEnding, suggestedName, currentRoot }),
+  exportHtml: (title: string, html: string, suggestedName: string, copies: { source: string; fileName: string }[]) =>
+    invoke<string | null>("export_html", { title, html, suggestedName, copies }),
+  loadSettings: () => invoke<Settings>("load_settings"),
+  saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
+  imageSrc: (path: string) => convertFileSrc(path),
+  openExternal: (url: string) => openUrl(url),
+  onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),
+  setTitle: (title: string) => getCurrentWindow().setTitle(title),
+  onCloseRequested: (handler: (event: { preventDefault: () => void }) => void | Promise<void>) =>
+    getCurrentWindow().onCloseRequested(handler),
+  destroyWindow: () => getCurrentWindow().destroy(),
+}
+
+export function errorMessage(error: unknown): string {
+  if (typeof error === "string") return error
+  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message)
+  return String(error)
+}

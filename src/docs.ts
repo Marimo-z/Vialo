@@ -1,0 +1,70 @@
+import type { LineEnding } from "./api"
+
+export type Doc = {
+  text: string
+  savedText: string
+  lineEnding: LineEnding
+  cursorLine: number
+}
+
+const docs = new Map<string, Doc>()
+const listeners = new Set<() => void>()
+
+function emit() {
+  for (const listener of listeners) listener()
+}
+
+export const documents = {
+  subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  },
+  get(id: string | null): Doc | undefined {
+    if (!id) return undefined
+    return docs.get(id)
+  },
+  create(id: string, text: string, lineEnding: LineEnding) {
+    docs.set(id, { text, savedText: text, lineEnding, cursorLine: 1 })
+    emit()
+  },
+  setText(id: string, text: string) {
+    const doc = docs.get(id)
+    if (!doc || doc.text === text) return
+    doc.text = text
+    emit()
+  },
+  setCursor(id: string, line: number) {
+    const doc = docs.get(id)
+    if (!doc || doc.cursorLine === line) return
+    doc.cursorLine = line
+    emit()
+  },
+  markSaved(id: string, text: string) {
+    const doc = docs.get(id)
+    if (!doc) return
+    doc.text = text
+    doc.savedText = text
+    emit()
+  },
+  setLineEnding(id: string, lineEnding: LineEnding) {
+    const doc = docs.get(id)
+    if (!doc) return
+    doc.lineEnding = lineEnding
+  },
+  replace(id: string, text: string, lineEnding: LineEnding, saved: boolean) {
+    const doc = docs.get(id)
+    if (!doc) return
+    doc.text = text
+    if (saved) doc.savedText = text
+    doc.lineEnding = lineEnding
+    emit()
+  },
+  isDirty(id: string) {
+    const doc = docs.get(id)
+    return !!doc && doc.text !== doc.savedText
+  },
+  remove(id: string) {
+    docs.delete(id)
+    emit()
+  },
+}

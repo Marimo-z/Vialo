@@ -1,0 +1,13 @@
+{
+  "identifier": "default",
+  "description": "Vialo main window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-title",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
+    "dialog:default",
+    "opener:default"
+  ]
+}

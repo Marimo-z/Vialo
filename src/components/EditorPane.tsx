@@ -1,0 +1,161 @@
+import type { EditorState } from "@codemirror/state"
+import { EditorView } from "@codemirror/view"
+import { useEffect, useRef } from "react"
+import { documents } from "../docs"
+import { editorBridge, type EditorHandle } from "../editor/bridge"
+import {
+  insertHorizontalRule,
+  insertLink,
+  setHeading,
+  toggleBold,
+  toggleBullet,
+  toggleInlineCode,
+  toggleItalic,
+  toggleOrdered,
+  toggleQuote,
+  toggleStrike,
+  toggleTask,
+} from "../editor/format"
+import { createState, editorExtensions, modeEffects } from "../editor/setup"
+import { useWorkspace } from "../store"
+
+type OpenSpec = {
+  id: string
+  text: string
+  sourceMode: boolean
+  noteDir: string
+  generation: number
+  typewriter: boolean
+}
+
+function createHandle(parent: HTMLElement): EditorHandle {
+  const states = new Map<string, EditorState>()
+  const generations = new Map<string, number>()
+  let currentId: string | null = null
+  let sourceMode = false
+  let noteDir = ""
+  let typewriter = false
+  const listener = EditorView.updateListener.of((update) => {
+    if (!currentId) return
+    states.set(currentId, update.state)
+    const line = update.state.doc.lineAt(update.state.selection.main.head).number
+    editorBridge.onDoc(currentId, update.state.doc.toString(), line, update.docChanged)
+  })
+  const view = new EditorView({ parent, state: createState("", editorExtensions(listener)) })
+  return {
+    view,
+    open(spec: OpenSpec) {
+      if (generations.get(spec.id) !== spec.generation) {
+        states.delete(spec.id)
+        generations.set(spec.id, spec.generation)
+      }
+      let state = states.get(spec.id)
+      if (!state) {
+        state = createState(spec.text, editorExtensions(listener))
+        states.set(spec.id, state)
+      }
+      currentId = spec.id
+      sourceMode = spec.sourceMode
+      noteDir = spec.noteDir
+      typewriter = spec.typewriter
+      if (view.state !== state) view.setState(state)
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter) })
+      view.focus()
+    },
+    insert(text) {
+      const selection = view.state.selection.main
+      view.dispatch({
+        changes: { from: selection.from, to: selection.to, insert: text },
+        selection: { anchor: selection.from + text.length },
+      })
+      view.focus()
+    },
+    scrollTo(pos) {
+      const clamped = Math.max(0, Math.min(pos, view.state.doc.length))
+      view.dispatch({
+        selection: { anchor: clamped },
+        effects: EditorView.scrollIntoView(clamped, { y: "center" }),
+      })
+      view.focus()
+    },
+    bold() {
+      toggleBold(view)
+    },
+    italic() {
+      toggleItalic(view)
+    },
+    strike() {
+      toggleStrike(view)
+    },
+    code() {
+      toggleInlineCode(view)
+    },
+    link() {
+      insertLink(view)
+    },
+    heading(level) {
+      setHeading(view, level)
+    },
+    quote() {
+      toggleQuote(view)
+    },
+    bullet() {
+      toggleBullet(view)
+    },
+    ordered() {
+      toggleOrdered(view)
+    },
+    task() {
+      toggleTask(view)
+    },
+    rule() {
+      insertHorizontalRule(view)
+    },
+    setTypewriter(on) {
+      typewriter = on
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter) })
+    },
+    forget(id) {
+      states.delete(id)
+      generations.delete(id)
+    },
+    destroy() {
+      view.destroy()
+    },
+  }
+}
+
+export function EditorPane({
+  id,
+  sourceMode,
+  noteDir,
+  generation,
+}: {
+  id: string
+  sourceMode: boolean
+  noteDir: string
+  generation: number
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const handle = useRef<EditorHandle | null>(null)
+  const typewriter = useWorkspace((state) => state.typewriterMode)
+
+  useEffect(() => {
+    if (!host.current) return
+    const next = createHandle(host.current)
+    handle.current = next
+    editorBridge.current = next
+    return () => {
+      next.destroy()
+      if (editorBridge.current === next) editorBridge.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const doc = documents.get(id)
+    if (!doc) return
+    handle.current?.open({ id, text: doc.text, sourceMode, noteDir, generation, typewriter })
+  }, [generation, id, noteDir, sourceMode, typewriter])
+
+  return <div className="editor-host" ref={host} />
+}
