@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { ContentWidth, LocaleChoice, ThemeChoice } from "./api"
+import type { ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "./api"
 
 export type TabInfo = {
   id: string
@@ -50,8 +50,11 @@ type WorkspaceState = {
   mermaidDiagrams: boolean
   preferRelativeImages: boolean
   imageDotSlash: boolean
+  defaultLineEnding: LineEndingChoice
+  openExportFolder: boolean
+  exportBareHtml: boolean
   settingsOpen: boolean
-  settingsSection: "file" | "editor" | "image" | "markdown" | "appearance" | "general"
+  settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general"
   paletteOpen: boolean
   paletteMode: "files" | "commands"
   root: string | null
@@ -86,6 +89,9 @@ type WorkspaceState = {
   setMermaidDiagrams: (on: boolean) => void
   setPreferRelativeImages: (on: boolean) => void
   setImageDotSlash: (on: boolean) => void
+  setDefaultLineEnding: (ending: LineEndingChoice) => void
+  setOpenExportFolder: (on: boolean) => void
+  setExportBareHtml: (on: boolean) => void
   setSettingsOpen: (open: boolean) => void
   setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
   setPaletteOpen: (open: boolean, mode?: WorkspaceState["paletteMode"]) => void
@@ -130,6 +136,9 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   mermaidDiagrams: true,
   preferRelativeImages: true,
   imageDotSlash: false,
+  defaultLineEnding: "auto",
+  openExportFolder: true,
+  exportBareHtml: false,
   settingsOpen: false,
   settingsSection: "appearance",
   paletteOpen: false,
@@ -166,6 +175,9 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setMermaidDiagrams: (mermaidDiagrams) => set({ mermaidDiagrams }),
   setPreferRelativeImages: (preferRelativeImages) => set({ preferRelativeImages }),
   setImageDotSlash: (imageDotSlash) => set({ imageDotSlash }),
+  setDefaultLineEnding: (defaultLineEnding) => set({ defaultLineEnding }),
+  setOpenExportFolder: (openExportFolder) => set({ openExportFolder }),
+  setExportBareHtml: (exportBareHtml) => set({ exportBareHtml }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setSettingsSection: (settingsSection) => set({ settingsSection }),
   setPaletteOpen: (paletteOpen, mode) =>

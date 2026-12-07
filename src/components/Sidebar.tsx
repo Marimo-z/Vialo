@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
-import { extractOutline } from "../editor/outline"
+import { extractOutline, outlineHasChildren, outlineIsVisible } from "../editor/outline"
 import { t } from "../i18n"
 import { baseName, noteTitle, samePath } from "../lib/paths"
 import { rectFromEvent, type MenuAnchor } from "../lib/placeMenu"
@@ -106,6 +106,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
   const [footerMenu, setFooterMenu] = useState<MenuAnchor | null>(null)
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
   const [listBusy, setListBusy] = useState(false)
+  const [outlineCollapsed, setOutlineCollapsed] = useState<Record<number, boolean>>({})
 
   useEffect(() => {
     if (!root || mode !== "files" || filesView !== "list") {
@@ -166,17 +167,41 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           {headings.length === 0 ? (
             <p className="muted">{t("emptyOutline")}</p>
           ) : (
-            headings.map((heading) => (
-              <button
-                className={heading.pos === current ? "outline-item is-current" : "outline-item"}
-                key={`${heading.pos}-${heading.text}`}
-                onClick={() => onJump(heading.pos)}
-                style={{ paddingLeft: 12 + (heading.level - 1) * 14 }}
-                type="button"
-              >
-                {heading.text}
-              </button>
-            ))
+            headings.map((heading, index) => {
+              const collapsedSet = new Set(
+                Object.entries(outlineCollapsed)
+                  .filter(([, on]) => on)
+                  .map(([pos]) => Number(pos)),
+              )
+              if (!outlineIsVisible(headings, index, collapsedSet)) return null
+              const foldable = outlineHasChildren(headings, index)
+              const folded = !!outlineCollapsed[heading.pos]
+              return (
+                <div
+                  className={heading.pos === current ? "outline-row is-current" : "outline-row"}
+                  key={`${heading.pos}-${heading.text}`}
+                  style={{ paddingLeft: 4 + (heading.level - 1) * 12 }}
+                >
+                  {foldable ? (
+                    <button
+                      aria-label={folded ? t("outlineExpand") : t("outlineCollapse")}
+                      className={folded ? "outline-twist is-folded" : "outline-twist"}
+                      onClick={() =>
+                        setOutlineCollapsed((state) => ({ ...state, [heading.pos]: !state[heading.pos] }))
+                      }
+                      type="button"
+                    >
+                      ▸
+                    </button>
+                  ) : (
+                    <span className="outline-twist-spacer" />
+                  )}
+                  <button className="outline-item" onClick={() => onJump(heading.pos)} type="button">
+                    {heading.text}
+                  </button>
+                </div>
+              )
+            })
           )}
         </div>
       ) : (

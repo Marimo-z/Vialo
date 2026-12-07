@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { extractOutline } from "./outline"
+import { extractOutline, outlineHasChildren, outlineIsVisible } from "./outline"
 
 describe("extractOutline", () => {
   it("reads ATX and Setext headings with document offsets", () => {
@@ -22,5 +22,17 @@ describe("extractOutline", () => {
   it("ignores headings inside fences and a thematic break", () => {
     const markdown = "```md\n# Hidden\n```\n\n---\n\n# Shown\n"
     expect(extractOutline(markdown).map((heading) => heading.text)).toEqual(["Shown"])
+  })
+
+  it("supports outline folding visibility", () => {
+    const headings = extractOutline("# A\n\n## B\n\n### C\n\n## D\n\n# E\n")
+    expect(outlineHasChildren(headings, 0)).toBe(true)
+    expect(outlineHasChildren(headings, 4)).toBe(false)
+    const collapsed = new Set([headings[0].pos])
+    expect(outlineIsVisible(headings, 0, collapsed)).toBe(true)
+    expect(outlineIsVisible(headings, 1, collapsed)).toBe(false)
+    expect(outlineIsVisible(headings, 2, collapsed)).toBe(false)
+    expect(outlineIsVisible(headings, 3, collapsed)).toBe(false)
+    expect(outlineIsVisible(headings, 4, collapsed)).toBe(true)
   })
 })

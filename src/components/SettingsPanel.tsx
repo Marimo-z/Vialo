@@ -1,4 +1,4 @@
-import type { ContentWidth, LocaleChoice, ThemeChoice } from "../api"
+import type { ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "../api"
 import { editorBridge } from "../editor/bridge"
 import { t, type Key } from "../i18n"
 import { useWorkspace } from "../store"
@@ -8,22 +8,26 @@ import {
   setAutoSave,
   setBlockMath,
   setContentWidth,
+  setDefaultLineEnding,
+  setExportBareHtml,
   setFontSize,
+  setImageDotSlash,
   setInlineMath,
   setLocale,
-  setImageDotSlash,
   setMermaidDiagrams,
+  setOpenExportFolder,
   setPreferRelativeImages,
   setTheme,
 } from "../workspace"
 
-type Section = "file" | "editor" | "image" | "markdown" | "appearance" | "general"
+type Section = "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general"
 
 const SECTIONS: { id: Section; label: Key }[] = [
   { id: "file", label: "settingsFile" },
   { id: "editor", label: "settingsEditor" },
   { id: "image", label: "settingsImage" },
   { id: "markdown", label: "settingsMarkdown" },
+  { id: "export", label: "settingsExport" },
   { id: "appearance", label: "settingsAppearance" },
   { id: "general", label: "settingsGeneral" },
 ]
@@ -122,9 +126,20 @@ function EditorPaneSettings() {
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
   return (
     <>
       <h3>{t("settingsEditor")}</h3>
+      <ChoiceRow
+        label={t("lineEnding")}
+        onChange={(value) => void setDefaultLineEnding(value)}
+        options={[
+          { id: "auto" as LineEndingChoice, label: t("lineEndingAuto") },
+          { id: "lf" as LineEndingChoice, label: "LF" },
+          { id: "crlf" as LineEndingChoice, label: "CRLF" },
+        ]}
+        value={defaultLineEnding}
+      />
       <ToggleRow
         checked={toolbarVisible}
         label={t("toolbar")}
@@ -149,6 +164,26 @@ function EditorPaneSettings() {
           editorBridge.current?.setTypewriter(value)
           void persistPreference()
         }}
+      />
+    </>
+  )
+}
+
+function ExportPane() {
+  const openExportFolder = useWorkspace((state) => state.openExportFolder)
+  const exportBareHtml = useWorkspace((state) => state.exportBareHtml)
+  return (
+    <>
+      <h3>{t("settingsExport")}</h3>
+      <ToggleRow
+        checked={openExportFolder}
+        label={t("openExportFolder")}
+        onChange={(value) => void setOpenExportFolder(value)}
+      />
+      <ToggleRow
+        checked={exportBareHtml}
+        label={t("exportBareHtml")}
+        onChange={(value) => void setExportBareHtml(value)}
       />
     </>
   )
@@ -274,6 +309,8 @@ function SectionBody({ section }: { section: Section }) {
       return <ImagePane />
     case "markdown":
       return <MarkdownPane />
+    case "export":
+      return <ExportPane />
     case "appearance":
       return <AppearancePane />
     case "general":

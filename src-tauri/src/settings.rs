@@ -37,6 +37,12 @@ pub struct Settings {
     pub prefer_relative_images: bool,
     #[serde(default)]
     pub image_dot_slash: bool,
+    #[serde(default = "default_line_ending")]
+    pub default_line_ending: String,
+    #[serde(default = "default_true")]
+    pub open_export_folder: bool,
+    #[serde(default)]
+    pub export_bare_html: bool,
     pub recent_roots: Vec<String>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
@@ -63,6 +69,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_line_ending() -> String {
+    "auto".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -81,6 +91,9 @@ impl Default for Settings {
             mermaid_diagrams: true,
             prefer_relative_images: true,
             image_dot_slash: false,
+            default_line_ending: default_line_ending(),
+            open_export_folder: true,
+            export_bare_html: false,
             recent_roots: Vec::new(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -107,6 +120,9 @@ pub struct SessionPatch {
     pub mermaid_diagrams: bool,
     pub prefer_relative_images: bool,
     pub image_dot_slash: bool,
+    pub default_line_ending: String,
+    pub open_export_folder: bool,
+    pub export_bare_html: bool,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
@@ -186,6 +202,12 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     settings.mermaid_diagrams = patch.mermaid_diagrams;
     settings.prefer_relative_images = patch.prefer_relative_images;
     settings.image_dot_slash = patch.image_dot_slash;
+    settings.default_line_ending = match patch.default_line_ending.as_str() {
+        "lf" | "crlf" | "auto" => patch.default_line_ending,
+        _ => default_line_ending(),
+    };
+    settings.open_export_folder = patch.open_export_folder;
+    settings.export_bare_html = patch.export_bare_html;
     if let Some(root) = patch.last_root.as_deref() {
         if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
             settings.last_root = Some(root.to_string());

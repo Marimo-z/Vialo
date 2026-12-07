@@ -352,6 +352,39 @@ body.is-resizing {
 }
 .tree-row:hover .row-more,
 .row-more:focus { opacity: 1; }
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.outline-row.is-current {
+  background: var(--accent-soft);
+}
+.outline-twist,
+.outline-twist-spacer {
+  width: 18px;
+  height: 28px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.outline-twist {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 4px;
+  transform: rotate(90deg);
+  transition: transform 0.12s ease;
+}
+.outline-twist.is-folded {
+  transform: rotate(0deg);
+}
+.outline-twist:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
 .outline-item,
 .recent-item {
   display: block;
@@ -360,12 +393,14 @@ body.is-resizing {
   border: 0;
   background: transparent;
   border-radius: 6px;
-  padding: 7px 10px;
+  padding: 7px 8px;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 .outline-item:hover,
 .recent-item:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-.outline-item.is-current { background: var(--accent-soft); }
+.outline-row.is-current .outline-item:hover {
+  background: transparent;
+}
 .recent-item { display: flex; flex-direction: column; gap: 2px; }
 .recent-item span {
   color: var(--muted);

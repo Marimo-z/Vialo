@@ -3,7 +3,14 @@ import { documents } from "../docs"
 import { countText } from "../editor/words"
 import { t } from "../i18n"
 import { useWorkspace } from "../store"
-import { toggleAutoSave, toggleFocusMode, toggleSidebar, toggleSource, toggleTypewriterMode } from "../workspace"
+import {
+  cycleLineEnding,
+  toggleAutoSave,
+  toggleFocusMode,
+  toggleSidebar,
+  toggleSource,
+  toggleTypewriterMode,
+} from "../workspace"
 import { TipButton } from "./Tip"
 
 function IconSidebar({ collapsed }: { collapsed: boolean }) {
@@ -85,7 +92,9 @@ export function StatusBar() {
         <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
           {autoSave ? t("autoSave") : t("manualSave")}
         </TipButton>
-        <span>{ending === "crlf" ? "CRLF" : "LF"}</span>
+        <TipButton className="status-chip" onClick={cycleLineEnding} tip={t("lineEnding")}>
+          {ending === "crlf" ? "CRLF" : "LF"}
+        </TipButton>
         <span>
           {format.format(counts.words)} {t("words")}
         </span>

@@ -66,6 +66,7 @@ export async function buildExportDocument(options: {
   markdown: string
   title: string
   resolveImage: (src: string) => Promise<ResolvedImage>
+  bare?: boolean
 }): Promise<{ html: string; copies: ExportCopy[] }> {
   const body = renderMarkdown(options.markdown)
   const copies: ExportCopy[] = []
@@ -76,14 +77,14 @@ export async function buildExportDocument(options: {
     if (resolved.copy) copies.push(resolved.copy)
   }
   const language = currentLang() === "zh" ? "zh-CN" : "en"
+  const style = options.bare ? "" : `<style>${exportCss}</style>\n`
   const html = `<!DOCTYPE html>
 <html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.title)}</title>
-<style>${exportCss}</style>
-</head>
+${style}</head>
 <body>
 <article>
 ${replaceImages(body, map)}

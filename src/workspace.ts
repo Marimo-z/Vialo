@@ -1,4 +1,13 @@
-import { api, errorMessage, type ContentWidth, type LineEnding, type LocaleChoice, type NoteFile, type ThemeChoice } from "./api"
+import {
+  api,
+  errorMessage,
+  type ContentWidth,
+  type LineEnding,
+  type LineEndingChoice,
+  type LocaleChoice,
+  type NoteFile,
+  type ThemeChoice,
+} from "./api"
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { buildExportDocument, INLINE_LIMIT } from "./export/html"
@@ -40,8 +49,14 @@ function nextId() {
   return `note-${Date.now().toString(36)}-${tabCount}`
 }
 
-export function defaultEnding(): LineEnding {
+export function platformEnding(): LineEnding {
   return typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent) ? "crlf" : "lf"
+}
+
+export function defaultEnding(): LineEnding {
+  const choice = useWorkspace.getState().defaultLineEnding
+  if (choice === "lf" || choice === "crlf") return choice
+  return platformEnding()
 }
 
 export function explain(error: unknown) {
@@ -527,6 +542,7 @@ export async function exportActive() {
     const built = await buildExportDocument({
       markdown: doc.text,
       title,
+      bare: useWorkspace.getState().exportBareHtml,
       resolveImage: async (src) => {
         if (/^(https?:|data:)/i.test(src)) return { src }
         const absolute = noteDir ? resolveNoteUrl(noteDir, src) : null
@@ -544,10 +560,25 @@ export async function exportActive() {
       },
     })
     const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, built.copies)
-    if (destination) toast(t("exportDone"))
+    if (destination) {
+      toast(t("exportDone"))
+      if (useWorkspace.getState().openExportFolder) await reveal(destination)
+    }
   } catch (error) {
     toast(explain(error))
   }
+}
+
+export function cycleLineEnding() {
+  const tab = activeTab()
+  if (!tab) return
+  const next = tab.lineEnding === "lf" ? "crlf" : "lf"
+  documents.setLineEnding(tab.id, next)
+  useWorkspace.getState().setTabs(
+    useWorkspace.getState().tabs.map((item) => (item.id === tab.id ? { ...item, lineEnding: next } : item)),
+  )
+  useWorkspace.getState().setDirty(tab.id, documents.isDirty(tab.id))
+  if (useWorkspace.getState().autoSave && tab.path) scheduleSave(tab.id)
 }
 
 async function insertImage(file: File) {
@@ -671,6 +702,9 @@ async function persistSession() {
     mermaidDiagrams: state.mermaidDiagrams,
     preferRelativeImages: state.preferRelativeImages,
     imageDotSlash: state.imageDotSlash,
+    defaultLineEnding: state.defaultLineEnding,
+    openExportFolder: state.openExportFolder,
+    exportBareHtml: state.exportBareHtml,
     lastRoot: state.root,
     openTabs,
     activeTab: active,
@@ -929,6 +963,11 @@ export function startWorkspace() {
       useWorkspace.getState().setMermaidDiagrams(settings.mermaidDiagrams !== false)
       useWorkspace.getState().setPreferRelativeImages(settings.preferRelativeImages !== false)
       useWorkspace.getState().setImageDotSlash(!!settings.imageDotSlash)
+      useWorkspace.getState().setDefaultLineEnding(
+        settings.defaultLineEnding === "lf" || settings.defaultLineEnding === "crlf" ? settings.defaultLineEnding : "auto",
+      )
+      useWorkspace.getState().setOpenExportFolder(settings.openExportFolder !== false)
+      useWorkspace.getState().setExportBareHtml(!!settings.exportBareHtml)
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
       applyTypography()
@@ -1041,6 +1080,33 @@ export async function setPreferRelativeImages(on: boolean) {
 
 export async function setImageDotSlash(on: boolean) {
   useWorkspace.getState().setImageDotSlash(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setDefaultLineEnding(ending: LineEndingChoice) {
+  useWorkspace.getState().setDefaultLineEnding(ending)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setOpenExportFolder(on: boolean) {
+  useWorkspace.getState().setOpenExportFolder(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setExportBareHtml(on: boolean) {
+  useWorkspace.getState().setExportBareHtml(on)
   try {
     await persistSession()
   } catch {

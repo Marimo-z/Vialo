@@ -69,3 +69,24 @@ export function extractOutline(markdown: string): Heading[] {
 
   return headings
 }
+
+export function outlineHasChildren(headings: Heading[], index: number): boolean {
+  const current = headings[index]
+  const next = headings[index + 1]
+  return !!current && !!next && next.level > current.level
+}
+
+/** A heading is hidden when any stricter ancestor is collapsed. */
+export function outlineIsVisible(headings: Heading[], index: number, collapsed: ReadonlySet<number>): boolean {
+  const current = headings[index]
+  if (!current) return false
+  let floor = current.level
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const parent = headings[cursor]
+    if (parent.level >= floor) continue
+    if (collapsed.has(parent.pos)) return false
+    floor = parent.level
+    if (floor <= 1) break
+  }
+  return true
+}

@@ -37,4 +37,15 @@ describe("buildExportDocument", () => {
     expect(document.html).toContain('src="assets/big.png"')
     expect(document.copies).toEqual([{ source: "C:/notes/assets/big.png", fileName: "big.png" }])
   })
+
+  it("can export bare HTML without embedded styles", async () => {
+    const document = await buildExportDocument({
+      markdown: "# Hello\n",
+      title: "Bare",
+      bare: true,
+      resolveImage: async (src) => ({ src }),
+    })
+    expect(document.html).toContain("<h1>Hello</h1>")
+    expect(document.html).not.toContain("<style>")
+  })
 })

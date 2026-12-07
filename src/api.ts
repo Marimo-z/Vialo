@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window"
 import { openUrl } from "@tauri-apps/plugin-opener"
 
 export type LineEnding = "lf" | "crlf"
+export type LineEndingChoice = "auto" | LineEnding
 export type ThemeChoice = "system" | "light" | "dark"
 export type LocaleChoice = "system" | "zh" | "en"
 
@@ -36,6 +37,9 @@ export type Settings = {
   mermaidDiagrams: boolean
   preferRelativeImages: boolean
   imageDotSlash: boolean
+  defaultLineEnding: LineEndingChoice
+  openExportFolder: boolean
+  exportBareHtml: boolean
   recentRoots: string[]
   lastRoot: string | null
   openTabs: string[]
@@ -84,6 +88,9 @@ export type SessionPatch = {
   mermaidDiagrams: boolean
   preferRelativeImages: boolean
   imageDotSlash: boolean
+  defaultLineEnding: LineEndingChoice
+  openExportFolder: boolean
+  exportBareHtml: boolean
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null

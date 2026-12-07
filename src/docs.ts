@@ -4,6 +4,7 @@ export type Doc = {
   text: string
   savedText: string
   lineEnding: LineEnding
+  savedLineEnding: LineEnding
   cursorLine: number
 }
 
@@ -24,7 +25,7 @@ export const documents = {
     return docs.get(id)
   },
   create(id: string, text: string, lineEnding: LineEnding) {
-    docs.set(id, { text, savedText: text, lineEnding, cursorLine: 1 })
+    docs.set(id, { text, savedText: text, lineEnding, savedLineEnding: lineEnding, cursorLine: 1 })
     emit()
   },
   setText(id: string, text: string) {
@@ -44,24 +45,29 @@ export const documents = {
     if (!doc) return
     doc.text = text
     doc.savedText = text
+    doc.savedLineEnding = doc.lineEnding
     emit()
   },
   setLineEnding(id: string, lineEnding: LineEnding) {
     const doc = docs.get(id)
-    if (!doc) return
+    if (!doc || doc.lineEnding === lineEnding) return
     doc.lineEnding = lineEnding
+    emit()
   },
   replace(id: string, text: string, lineEnding: LineEnding, saved: boolean) {
     const doc = docs.get(id)
     if (!doc) return
     doc.text = text
-    if (saved) doc.savedText = text
+    if (saved) {
+      doc.savedText = text
+      doc.savedLineEnding = lineEnding
+    }
     doc.lineEnding = lineEnding
     emit()
   },
   isDirty(id: string) {
     const doc = docs.get(id)
-    return !!doc && doc.text !== doc.savedText
+    return !!doc && (doc.text !== doc.savedText || doc.lineEnding !== doc.savedLineEnding)
   },
   remove(id: string) {
     docs.delete(id)
