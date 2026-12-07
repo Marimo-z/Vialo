@@ -651,6 +651,9 @@ async function persistSession() {
     autoSave: state.autoSave,
     fontSize: state.fontSize,
     contentWidth: state.contentWidth,
+    inlineMath: state.inlineMath,
+    blockMath: state.blockMath,
+    mermaidDiagrams: state.mermaidDiagrams,
     lastRoot: state.root,
     openTabs,
     activeTab: active,
@@ -678,6 +681,10 @@ export function toggleTypewriterMode() {
 function onKey(event: KeyboardEvent) {
   if (event.key === "Escape") {
     if (useWorkspace.getState().dialog) return
+    if (useWorkspace.getState().settingsOpen) {
+      useWorkspace.getState().setSettingsOpen(false)
+      return
+    }
     useWorkspace.getState().setFind(false)
     return
   }
@@ -685,6 +692,11 @@ function onKey(event: KeyboardEvent) {
   if (!mod) return
   const key = event.key.toLowerCase()
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+  if (key === "," || event.key === ",") {
+    event.preventDefault()
+    useWorkspace.getState().setSettingsOpen(true)
+    return
+  }
   if (key === "s" && event.shiftKey) {
     event.preventDefault()
     void saveActiveAs()
@@ -881,6 +893,9 @@ export function startWorkspace() {
       useWorkspace.getState().setContentWidth(
         settings.contentWidth === "narrow" || settings.contentWidth === "wide" ? settings.contentWidth : "normal",
       )
+      useWorkspace.getState().setInlineMath(settings.inlineMath !== false)
+      useWorkspace.getState().setBlockMath(settings.blockMath !== false)
+      useWorkspace.getState().setMermaidDiagrams(settings.mermaidDiagrams !== false)
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
       applyTypography()
@@ -952,5 +967,49 @@ export async function setContentWidth(width: ContentWidth) {
     await persistSession()
   } catch {
     /* Typography still applies locally when persistence fails. */
+  }
+}
+
+export async function setInlineMath(on: boolean) {
+  useWorkspace.getState().setInlineMath(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setBlockMath(on: boolean) {
+  useWorkspace.getState().setBlockMath(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setMermaidDiagrams(on: boolean) {
+  useWorkspace.getState().setMermaidDiagrams(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function clearRecentRoots() {
+  useWorkspace.getState().setRecent([])
+  try {
+    await api.clearRecentRoots()
+  } catch {
+    /* Local list is cleared even if disk write fails. */
+  }
+}
+
+export async function persistPreference() {
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
   }
 }

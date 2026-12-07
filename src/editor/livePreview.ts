@@ -2,9 +2,26 @@ import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
+import { fenceInfo, findMathRanges, renderKatex, renderMermaid } from "./diagrams"
 
 export const resolveImageFacet = Facet.define<(url: string) => string, (url: string) => string>({
   combine: (values) => (values.length ? values[values.length - 1] : (url) => url),
+})
+
+export type PreviewOptions = {
+  inlineMath: boolean
+  blockMath: boolean
+  mermaidDiagrams: boolean
+}
+
+export const defaultPreviewOptions: PreviewOptions = {
+  inlineMath: true,
+  blockMath: true,
+  mermaidDiagrams: true,
+}
+
+export const previewOptionsFacet = Facet.define<PreviewOptions, PreviewOptions>({
+  combine: (values) => (values.length ? values[values.length - 1] : defaultPreviewOptions),
 })
 
 class ImageWidget extends WidgetType {
@@ -143,6 +160,55 @@ class TableWidget extends WidgetType {
   }
 }
 
+class MathWidget extends WidgetType {
+  constructor(readonly tex: string, readonly display: boolean) {
+    super()
+  }
+  eq(other: MathWidget) {
+    return other.tex === this.tex && other.display === this.display
+  }
+  toDOM() {
+    return renderKatex(this.tex, this.display)
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+
+class MermaidWidget extends WidgetType {
+  constructor(readonly source: string) {
+    super()
+  }
+  eq(other: MermaidWidget) {
+    return other.source === this.source
+  }
+  toDOM() {
+    const host = document.createElement("div")
+    renderMermaid(this.source, host)
+    return host
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+
+function fenceBody(doc: EditorState["doc"], startLine: number, endLine: number): string {
+  if (endLine <= startLine + 1) return ""
+  const from = doc.line(startLine + 1).from
+  const to = doc.line(endLine - 1).to
+  return doc.sliceString(from, to)
+}
+
+function insideCode(state: EditorState, from: number, to: number): boolean {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1)
+  for (; node; node = node.parent) {
+    if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") {
+      if (from >= node.from && to <= node.to) return true
+    }
+  }
+  return false
+}
+
 type Range = { from: number; to: number }
 type StyleSpan = Range & { className: string }
 type ReplaceSpan = Range & { deco: Decoration }
@@ -273,6 +339,7 @@ function addLine(lines: Map<number, Set<string>>, pos: number, className: string
 function build(state: EditorState): DecorationSet {
   ensureSyntaxTree(state, state.doc.length, 80)
   const doc = state.doc
+  const preview = state.facet(previewOptionsFacet)
   const replaces: ReplaceSpan[] = []
   const styles: StyleSpan[] = []
   const lines = new Map<number, Set<string>>()
@@ -379,6 +446,26 @@ function build(state: EditorState): DecorationSet {
       if (node.name === "FencedCode") {
         const startLine = doc.lineAt(node.from)
         const endLine = doc.lineAt(Math.max(node.from, node.to - 1))
+        const info = fenceInfo(startLine.text)
+        if (!active && endLine.number > startLine.number) {
+          const body = fenceBody(doc, startLine.number, endLine.number)
+          if (info === "mermaid" && preview.mermaidDiagrams) {
+            replaces.push({
+              from: node.from,
+              to: node.to,
+              deco: Decoration.replace({ widget: new MermaidWidget(body), block: true }),
+            })
+            return false
+          }
+          if ((info === "math" || info === "katex" || info === "latex") && preview.blockMath) {
+            replaces.push({
+              from: node.from,
+              to: node.to,
+              deco: Decoration.replace({ widget: new MathWidget(body.trim(), true), block: true }),
+            })
+            return false
+          }
+        }
         const contentStart = active ? startLine.number : startLine.number + 1
         const contentEnd = active ? endLine.number : endLine.number - 1
         if (contentEnd >= contentStart) {
@@ -404,6 +491,23 @@ function build(state: EditorState): DecorationSet {
       return undefined
     },
   })
+
+  if (preview.inlineMath || preview.blockMath) {
+    for (const range of findMathRanges(doc.toString())) {
+      if (range.display ? !preview.blockMath : !preview.inlineMath) continue
+      if (selectionCovers(state, range.from, range.to)) continue
+      if (matter && range.from >= matter.from && range.to <= matter.to) continue
+      if (insideCode(state, range.from, range.to)) continue
+      replaces.push({
+        from: range.from,
+        to: range.to,
+        deco: Decoration.replace({
+          widget: new MathWidget(range.tex, range.display),
+          block: range.display,
+        }),
+      })
+    }
+  }
 
   const accepted = takeReplaces(replaces)
   const holes = accepted.map(({ from, to }) => ({ from, to }))

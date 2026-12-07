@@ -17,6 +17,7 @@ import {
   toggleTask,
 } from "../editor/format"
 import { createState, editorExtensions, modeEffects } from "../editor/setup"
+import type { PreviewOptions } from "../editor/livePreview"
 import { useWorkspace } from "../store"
 
 type OpenSpec = {
@@ -26,6 +27,7 @@ type OpenSpec = {
   noteDir: string
   generation: number
   typewriter: boolean
+  preview: PreviewOptions
 }
 
 function createHandle(parent: HTMLElement): EditorHandle {
@@ -35,6 +37,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
   let sourceMode = false
   let noteDir = ""
   let typewriter = false
+  let preview: PreviewOptions = { inlineMath: true, blockMath: true, mermaidDiagrams: true }
   const listener = EditorView.updateListener.of((update) => {
     if (!currentId) return
     states.set(currentId, update.state)
@@ -58,8 +61,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
       sourceMode = spec.sourceMode
       noteDir = spec.noteDir
       typewriter = spec.typewriter
+      preview = spec.preview
       if (view.state !== state) view.setState(state)
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview) })
       view.focus()
     },
     insert(text) {
@@ -113,7 +117,11 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     setTypewriter(on) {
       typewriter = on
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview) })
+    },
+    setPreviewOptions(options) {
+      preview = options
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview) })
     },
     forget(id) {
       states.delete(id)
@@ -139,6 +147,9 @@ export function EditorPane({
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<EditorHandle | null>(null)
   const typewriter = useWorkspace((state) => state.typewriterMode)
+  const inlineMath = useWorkspace((state) => state.inlineMath)
+  const blockMath = useWorkspace((state) => state.blockMath)
+  const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
 
   useEffect(() => {
     if (!host.current) return
@@ -154,8 +165,16 @@ export function EditorPane({
   useEffect(() => {
     const doc = documents.get(id)
     if (!doc) return
-    handle.current?.open({ id, text: doc.text, sourceMode, noteDir, generation, typewriter })
-  }, [generation, id, noteDir, sourceMode, typewriter])
+    handle.current?.open({
+      id,
+      text: doc.text,
+      sourceMode,
+      noteDir,
+      generation,
+      typewriter,
+      preview: { inlineMath, blockMath, mermaidDiagrams },
+    })
+  }, [generation, id, noteDir, sourceMode, typewriter, inlineMath, blockMath, mermaidDiagrams])
 
   return <div className="editor-host" ref={host} />
 }

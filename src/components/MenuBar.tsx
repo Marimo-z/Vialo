@@ -11,8 +11,6 @@ import {
   saveActive,
   saveActiveAs,
   setAutoSave,
-  setContentWidth,
-  setFontSize,
   setLocale,
   setTheme,
   toggleSidebar,
@@ -44,8 +42,6 @@ export function MenuBar() {
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
   const autoSave = useWorkspace((state) => state.autoSave)
   const locale = useWorkspace((state) => state.locale)
-  const fontSize = useWorkspace((state) => state.fontSize)
-  const contentWidth = useWorkspace((state) => state.contentWidth)
 
   useEffect(() => {
     if (!open) return
@@ -86,6 +82,12 @@ export function MenuBar() {
           action: () => void setAutoSave(true),
         },
         { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", action: () => void exportActive() },
+        {
+          id: "preferences",
+          label: t("preferences"),
+          shortcut: "Ctrl+,",
+          action: () => useWorkspace.getState().setSettingsOpen(true),
+        },
       ],
     },
     {
@@ -153,27 +155,11 @@ export function MenuBar() {
             editorBridge.current?.setTypewriter(next)
           },
         },
-        { id: "fs16", label: `${t("fontSize")} 16`, checked: fontSize === 16, action: () => void setFontSize(16) },
-        { id: "fs19", label: `${t("fontSize")} 19`, checked: fontSize === 19, action: () => void setFontSize(19) },
-        { id: "fs21", label: `${t("fontSize")} 21`, checked: fontSize === 21, action: () => void setFontSize(21) },
-        { id: "fs24", label: `${t("fontSize")} 24`, checked: fontSize === 24, action: () => void setFontSize(24) },
         {
-          id: "w-narrow",
-          label: `${t("contentWidth")} · ${t("widthNarrow")}`,
-          checked: contentWidth === "narrow",
-          action: () => void setContentWidth("narrow"),
-        },
-        {
-          id: "w-normal",
-          label: `${t("contentWidth")} · ${t("widthNormal")}`,
-          checked: contentWidth === "normal",
-          action: () => void setContentWidth("normal"),
-        },
-        {
-          id: "w-wide",
-          label: `${t("contentWidth")} · ${t("widthWide")}`,
-          checked: contentWidth === "wide",
-          action: () => void setContentWidth("wide"),
+          id: "preferences",
+          label: t("preferences"),
+          shortcut: "Ctrl+,",
+          action: () => useWorkspace.getState().setSettingsOpen(true),
         },
       ],
     },

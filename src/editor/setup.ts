@@ -11,7 +11,13 @@ import { t } from "../i18n"
 import { resolveNoteUrl } from "../lib/paths"
 import { api } from "../api"
 import { editorBridge } from "./bridge"
-import { livePreview, resolveImageFacet } from "./livePreview"
+import {
+  defaultPreviewOptions,
+  livePreview,
+  previewOptionsFacet,
+  resolveImageFacet,
+  type PreviewOptions,
+} from "./livePreview"
 import { typewriterExtension } from "./typewriter"
 
 export const liveCompartment = new Compartment()
@@ -19,6 +25,7 @@ export const imageCompartment = new Compartment()
 export const gutterCompartment = new Compartment()
 export const appearanceCompartment = new Compartment()
 export const typewriterCompartment = new Compartment()
+export const previewOptionsCompartment = new Compartment()
 
 export function imageResolver(noteDir: string) {
   return (url: string) => {
@@ -34,13 +41,19 @@ export function imageResolver(noteDir: string) {
   }
 }
 
-export function modeEffects(sourceMode: boolean, noteDir: string, typewriter = false) {
+export function modeEffects(
+  sourceMode: boolean,
+  noteDir: string,
+  typewriter = false,
+  preview: PreviewOptions = defaultPreviewOptions,
+) {
   return [
     liveCompartment.reconfigure(sourceMode ? [] : livePreview()),
     imageCompartment.reconfigure(resolveImageFacet.of(imageResolver(noteDir))),
     gutterCompartment.reconfigure(sourceMode ? lineNumbers() : []),
     appearanceCompartment.reconfigure(EditorView.editorAttributes.of({ class: sourceMode ? "is-source" : "is-live" })),
     typewriterCompartment.reconfigure(typewriter ? typewriterExtension() : []),
+    previewOptionsCompartment.reconfigure(previewOptionsFacet.of(preview)),
   ]
 }
 
@@ -65,6 +78,7 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     gutterCompartment.of([]),
     appearanceCompartment.of(EditorView.editorAttributes.of({ class: "is-live" })),
     typewriterCompartment.of([]),
+    previewOptionsCompartment.of(previewOptionsFacet.of(defaultPreviewOptions)),
     markdown({
       codeLanguages: languages,
       extensions: GFM,

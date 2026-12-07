@@ -2,7 +2,8 @@
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
-import { editorExtensions } from "./setup"
+import { previewOptionsFacet } from "./livePreview"
+import { editorExtensions, previewOptionsCompartment } from "./setup"
 
 let view: EditorView | null = null
 
@@ -40,5 +41,25 @@ describe("live preview", () => {
     const editor = mount("# Title\n\n**bold**")
     editor.dispatch({ selection: { anchor: editor.state.doc.line(3).from } })
     expect(editor.dom.textContent).toContain("**")
+  })
+
+  it("renders math and mermaid fences when inactive", () => {
+    const editor = mount("$$E=mc^2$$\n\n```math\nx^2\n```\n\n```mermaid\nflowchart LR\nA-->B\n```\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-math")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("```math")
+  })
+
+  it("skips math and mermaid widgets when preview options are off", () => {
+    const editor = mount("$$E=mc^2$$\n\n```mermaid\nflowchart LR\nA-->B\n```\n\n")
+    editor.dispatch({
+      selection: { anchor: editor.state.doc.length },
+      effects: previewOptionsCompartment.reconfigure(
+        previewOptionsFacet.of({ inlineMath: false, blockMath: false, mermaidDiagrams: false }),
+      ),
+    })
+    expect(editor.dom.querySelector(".vp-math")).toBeFalsy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeFalsy()
   })
 })

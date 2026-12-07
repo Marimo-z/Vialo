@@ -30,6 +30,7 @@ pub fn run() {
             commands::search_notes,
             commands::load_settings,
             commands::save_session,
+            commands::clear_recent_roots,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vialo");

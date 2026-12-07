@@ -5,6 +5,7 @@ import { FindBar } from "./components/FindBar"
 import { FormatToolbar } from "./components/FormatToolbar"
 import { MenuBar } from "./components/MenuBar"
 import { Prompt, Toast } from "./components/Prompt"
+import { SettingsPanel } from "./components/SettingsPanel"
 import { Sidebar } from "./components/Sidebar"
 import { StatusBar } from "./components/StatusBar"
 import { TabStrip } from "./components/TabStrip"
@@ -122,6 +123,7 @@ export function App() {
         </div>
       </div>
       <Prompt />
+      <SettingsPanel />
       <Toast />
     </div>
   )

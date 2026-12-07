@@ -412,3 +412,8 @@ pub fn load_settings(app: AppHandle) -> Result<Settings, String> {
 pub fn save_session(app: AppHandle, patch: SessionPatch) -> Result<(), String> {
     settings::save_session(&app, patch).map(|_| ())
 }
+
+#[tauri::command]
+pub fn clear_recent_roots(app: AppHandle) -> Result<(), String> {
+    settings::clear_recent_roots(&app).map(|_| ())
+}

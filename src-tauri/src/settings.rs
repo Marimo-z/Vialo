@@ -27,6 +27,12 @@ pub struct Settings {
     pub font_size: u32,
     #[serde(default = "default_content_width")]
     pub content_width: String,
+    #[serde(default = "default_true")]
+    pub inline_math: bool,
+    #[serde(default = "default_true")]
+    pub block_math: bool,
+    #[serde(default = "default_true")]
+    pub mermaid_diagrams: bool,
     pub recent_roots: Vec<String>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
@@ -49,6 +55,10 @@ fn default_locale() -> String {
     "system".into()
 }
 
+fn default_true() -> bool {
+    true
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -62,6 +72,9 @@ impl Default for Settings {
             auto_save: false,
             font_size: default_font_size(),
             content_width: default_content_width(),
+            inline_math: true,
+            block_math: true,
+            mermaid_diagrams: true,
             recent_roots: Vec::new(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -83,6 +96,9 @@ pub struct SessionPatch {
     pub auto_save: bool,
     pub font_size: u32,
     pub content_width: String,
+    pub inline_math: bool,
+    pub block_math: bool,
+    pub mermaid_diagrams: bool,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
@@ -157,6 +173,9 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         "narrow" | "normal" | "wide" => patch.content_width,
         _ => default_content_width(),
     };
+    settings.inline_math = patch.inline_math;
+    settings.block_math = patch.block_math;
+    settings.mermaid_diagrams = patch.mermaid_diagrams;
     if let Some(root) = patch.last_root.as_deref() {
         if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
             settings.last_root = Some(root.to_string());
@@ -173,6 +192,13 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         })
         .collect();
     settings.active_tab = patch.active_tab.filter(|path| settings.open_tabs.iter().any(|tab| tab == path));
+    store(app, &settings)?;
+    Ok(settings)
+}
+
+pub fn clear_recent_roots(app: &AppHandle) -> Result<Settings, String> {
+    let mut settings = load(app)?;
+    settings.recent_roots.clear();
     store(app, &settings)?;
     Ok(settings)
 }

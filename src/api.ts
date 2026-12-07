@@ -31,6 +31,9 @@ export type Settings = {
   autoSave: boolean
   fontSize: number
   contentWidth: ContentWidth
+  inlineMath: boolean
+  blockMath: boolean
+  mermaidDiagrams: boolean
   recentRoots: string[]
   lastRoot: string | null
   openTabs: string[]
@@ -74,6 +77,9 @@ export type SessionPatch = {
   autoSave: boolean
   fontSize: number
   contentWidth: ContentWidth
+  inlineMath: boolean
+  blockMath: boolean
+  mermaidDiagrams: boolean
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null
@@ -103,6 +109,7 @@ export const api = {
   searchNotes: (root: string, query: string) => invoke<SearchHit[]>("search_notes", { root, query }),
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
+  clearRecentRoots: () => invoke<void>("clear_recent_roots"),
   imageSrc: (path: string) => convertFileSrc(path),
   openExternal: (url: string) => openUrl(url),
   onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),

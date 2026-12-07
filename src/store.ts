@@ -45,6 +45,11 @@ type WorkspaceState = {
   autoSave: boolean
   fontSize: number
   contentWidth: ContentWidth
+  inlineMath: boolean
+  blockMath: boolean
+  mermaidDiagrams: boolean
+  settingsOpen: boolean
+  settingsSection: "file" | "editor" | "markdown" | "appearance" | "general"
   root: string | null
   recentRoots: string[]
   tree: TreeNode | null
@@ -72,6 +77,11 @@ type WorkspaceState = {
   setAutoSave: (on: boolean) => void
   setFontSize: (size: number) => void
   setContentWidth: (width: ContentWidth) => void
+  setInlineMath: (on: boolean) => void
+  setBlockMath: (on: boolean) => void
+  setMermaidDiagrams: (on: boolean) => void
+  setSettingsOpen: (open: boolean) => void
+  setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
   setRoot: (root: string | null) => void
   setRecent: (roots: string[]) => void
   setTree: (tree: TreeNode | null) => void
@@ -108,6 +118,11 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   autoSave: false,
   fontSize: 19,
   contentWidth: "normal",
+  inlineMath: true,
+  blockMath: true,
+  mermaidDiagrams: true,
+  settingsOpen: false,
+  settingsSection: "appearance",
   root: null,
   recentRoots: [],
   tree: null,
@@ -135,6 +150,11 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setAutoSave: (autoSave) => set({ autoSave }),
   setFontSize: (fontSize) => set({ fontSize }),
   setContentWidth: (contentWidth) => set({ contentWidth }),
+  setInlineMath: (inlineMath) => set({ inlineMath }),
+  setBlockMath: (blockMath) => set({ blockMath }),
+  setMermaidDiagrams: (mermaidDiagrams) => set({ mermaidDiagrams }),
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setSettingsSection: (settingsSection) => set({ settingsSection }),
   setRoot: (root) => set({ root }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),

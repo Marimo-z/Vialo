@@ -2,7 +2,15 @@ import type { EditorView } from "@codemirror/view"
 
 export type EditorHandle = {
   view: EditorView | null
-  open(spec: { id: string; text: string; sourceMode: boolean; noteDir: string; generation: number; typewriter: boolean }): void
+  open(spec: {
+    id: string
+    text: string
+    sourceMode: boolean
+    noteDir: string
+    generation: number
+    typewriter: boolean
+    preview: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }
+  }): void
   insert(text: string): void
   scrollTo(pos: number): void
   bold(): void
@@ -17,6 +25,7 @@ export type EditorHandle = {
   task(): void
   rule(): void
   setTypewriter(on: boolean): void
+  setPreviewOptions(options: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }): void
   forget(id: string): void
   destroy(): void
 }
