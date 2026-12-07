@@ -34,6 +34,8 @@ export type Settings = {
   inlineMath: boolean
   blockMath: boolean
   mermaidDiagrams: boolean
+  preferRelativeImages: boolean
+  imageDotSlash: boolean
   recentRoots: string[]
   lastRoot: string | null
   openTabs: string[]
@@ -80,6 +82,8 @@ export type SessionPatch = {
   inlineMath: boolean
   blockMath: boolean
   mermaidDiagrams: boolean
+  preferRelativeImages: boolean
+  imageDotSlash: boolean
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null

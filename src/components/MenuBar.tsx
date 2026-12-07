@@ -8,6 +8,7 @@ import {
   openFile,
   openFolder,
   openGlobalSearch,
+  openPalette,
   saveActive,
   saveActiveAs,
   setAutoSave,
@@ -97,6 +98,8 @@ export function MenuBar() {
         { id: "find", label: t("find"), shortcut: "Ctrl+F", action: () => useWorkspace.getState().setFind(true, false) },
         { id: "replace", label: t("replace"), shortcut: "Ctrl+H", action: () => useWorkspace.getState().setFind(true, true) },
         { id: "global", label: t("globalSearch"), shortcut: "Ctrl+Shift+F", action: openGlobalSearch },
+        { id: "quickOpen", label: t("quickOpen"), shortcut: "Ctrl+P", action: () => openPalette("files") },
+        { id: "commands", label: t("commandPalette"), shortcut: "Ctrl+Shift+P", action: () => openPalette("commands") },
       ],
     },
     {

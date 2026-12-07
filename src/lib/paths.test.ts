@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { joinUnder, pathStartsWith, resolveNoteUrl, samePath } from "./paths"
+import { formatImageSrc, joinUnder, pathStartsWith, resolveNoteUrl, samePath } from "./paths"
 
 describe("paths", () => {
+  it("formats image markdown sources from preferences", () => {
+    expect(formatImageSrc("assets/a.png", "C:\\notes\\post.md", { preferRelative: true, dotSlash: false })).toBe("assets/a.png")
+    expect(formatImageSrc("assets/a.png", "C:\\notes\\post.md", { preferRelative: true, dotSlash: true })).toBe("./assets/a.png")
+    expect(formatImageSrc("assets/a.png", "C:\\notes\\post.md", { preferRelative: false, dotSlash: true })).toBe("C:/notes/assets/a.png")
+  })
+
   it("joins a relative asset under the note directory", () => {
     expect(joinUnder("C:\\notes\\sub", "assets/a.png")).toBe("C:\\notes\\sub\\assets\\a.png")
   })

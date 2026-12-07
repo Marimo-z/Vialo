@@ -48,8 +48,12 @@ type WorkspaceState = {
   inlineMath: boolean
   blockMath: boolean
   mermaidDiagrams: boolean
+  preferRelativeImages: boolean
+  imageDotSlash: boolean
   settingsOpen: boolean
-  settingsSection: "file" | "editor" | "markdown" | "appearance" | "general"
+  settingsSection: "file" | "editor" | "image" | "markdown" | "appearance" | "general"
+  paletteOpen: boolean
+  paletteMode: "files" | "commands"
   root: string | null
   recentRoots: string[]
   tree: TreeNode | null
@@ -80,8 +84,11 @@ type WorkspaceState = {
   setInlineMath: (on: boolean) => void
   setBlockMath: (on: boolean) => void
   setMermaidDiagrams: (on: boolean) => void
+  setPreferRelativeImages: (on: boolean) => void
+  setImageDotSlash: (on: boolean) => void
   setSettingsOpen: (open: boolean) => void
   setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
+  setPaletteOpen: (open: boolean, mode?: WorkspaceState["paletteMode"]) => void
   setRoot: (root: string | null) => void
   setRecent: (roots: string[]) => void
   setTree: (tree: TreeNode | null) => void
@@ -121,8 +128,12 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   inlineMath: true,
   blockMath: true,
   mermaidDiagrams: true,
+  preferRelativeImages: true,
+  imageDotSlash: false,
   settingsOpen: false,
   settingsSection: "appearance",
+  paletteOpen: false,
+  paletteMode: "files",
   root: null,
   recentRoots: [],
   tree: null,
@@ -153,8 +164,12 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setInlineMath: (inlineMath) => set({ inlineMath }),
   setBlockMath: (blockMath) => set({ blockMath }),
   setMermaidDiagrams: (mermaidDiagrams) => set({ mermaidDiagrams }),
+  setPreferRelativeImages: (preferRelativeImages) => set({ preferRelativeImages }),
+  setImageDotSlash: (imageDotSlash) => set({ imageDotSlash }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setSettingsSection: (settingsSection) => set({ settingsSection }),
+  setPaletteOpen: (paletteOpen, mode) =>
+    set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
   setRoot: (root) => set({ root }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),

@@ -60,6 +60,21 @@ export function resolveNoteUrl(noteDir: string, url: string): string | null {
   return joinUnder(noteDir, decoded)
 }
 
+/** Format a backend-relative image path for Markdown insertion. */
+export function formatImageSrc(
+  relative: string,
+  notePath: string,
+  options: { preferRelative: boolean; dotSlash: boolean },
+): string {
+  const normalized = relative.replace(/\\/g, "/").replace(/^\.\//, "")
+  if (!options.preferRelative) {
+    const absolute = joinUnder(parentDir(notePath), normalized)
+    return (absolute ?? normalized).replace(/\\/g, "/")
+  }
+  if (options.dotSlash) return `./${normalized}`
+  return normalized
+}
+
 export function bytesToBase64(bytes: Uint8Array): string {
   let binary = ""
   const chunk = 0x8000

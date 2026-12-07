@@ -33,6 +33,10 @@ pub struct Settings {
     pub block_math: bool,
     #[serde(default = "default_true")]
     pub mermaid_diagrams: bool,
+    #[serde(default = "default_true")]
+    pub prefer_relative_images: bool,
+    #[serde(default)]
+    pub image_dot_slash: bool,
     pub recent_roots: Vec<String>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
@@ -75,6 +79,8 @@ impl Default for Settings {
             inline_math: true,
             block_math: true,
             mermaid_diagrams: true,
+            prefer_relative_images: true,
+            image_dot_slash: false,
             recent_roots: Vec::new(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -99,6 +105,8 @@ pub struct SessionPatch {
     pub inline_math: bool,
     pub block_math: bool,
     pub mermaid_diagrams: bool,
+    pub prefer_relative_images: bool,
+    pub image_dot_slash: bool,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
@@ -176,6 +184,8 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     settings.inline_math = patch.inline_math;
     settings.block_math = patch.block_math;
     settings.mermaid_diagrams = patch.mermaid_diagrams;
+    settings.prefer_relative_images = patch.prefer_relative_images;
+    settings.image_dot_slash = patch.image_dot_slash;
     if let Some(root) = patch.last_root.as_deref() {
         if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
             settings.last_root = Some(root.to_string());

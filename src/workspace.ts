@@ -3,7 +3,17 @@ import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { buildExportDocument, INLINE_LIMIT } from "./export/html"
 import { bindLocaleReader, currentLang, explainError, t } from "./i18n"
-import { baseName, bytesToBase64, extensionForMime, noteTitle, parentDir, pathStartsWith, resolveNoteUrl, samePath } from "./lib/paths"
+import {
+  baseName,
+  bytesToBase64,
+  extensionForMime,
+  formatImageSrc,
+  noteTitle,
+  parentDir,
+  pathStartsWith,
+  resolveNoteUrl,
+  samePath,
+} from "./lib/paths"
 import { askDialog, useWorkspace, type TreeNode } from "./store"
 
 bindLocaleReader(() => useWorkspace.getState().locale)
@@ -549,7 +559,12 @@ async function insertImage(file: File) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer())
     const relative = await api.writeImage(tab.path, bytesToBase64(bytes), extensionForMime(file.type))
-    editorBridge.current?.insert(`![](${relative})`)
+    const state = useWorkspace.getState()
+    const src = formatImageSrc(relative, tab.path, {
+      preferRelative: state.preferRelativeImages,
+      dotSlash: state.imageDotSlash,
+    })
+    editorBridge.current?.insert(`![](${src})`)
   } catch (error) {
     toast(explain(error))
   }
@@ -654,6 +669,8 @@ async function persistSession() {
     inlineMath: state.inlineMath,
     blockMath: state.blockMath,
     mermaidDiagrams: state.mermaidDiagrams,
+    preferRelativeImages: state.preferRelativeImages,
+    imageDotSlash: state.imageDotSlash,
     lastRoot: state.root,
     openTabs,
     activeTab: active,
@@ -681,6 +698,10 @@ export function toggleTypewriterMode() {
 function onKey(event: KeyboardEvent) {
   if (event.key === "Escape") {
     if (useWorkspace.getState().dialog) return
+    if (useWorkspace.getState().paletteOpen) {
+      useWorkspace.getState().setPaletteOpen(false)
+      return
+    }
     if (useWorkspace.getState().settingsOpen) {
       useWorkspace.getState().setSettingsOpen(false)
       return
@@ -695,6 +716,16 @@ function onKey(event: KeyboardEvent) {
   if (key === "," || event.key === ",") {
     event.preventDefault()
     useWorkspace.getState().setSettingsOpen(true)
+    return
+  }
+  if (key === "p" && event.shiftKey) {
+    event.preventDefault()
+    useWorkspace.getState().setPaletteOpen(true, "commands")
+    return
+  }
+  if (key === "p") {
+    event.preventDefault()
+    useWorkspace.getState().setPaletteOpen(true, "files")
     return
   }
   if (key === "s" && event.shiftKey) {
@@ -896,6 +927,8 @@ export function startWorkspace() {
       useWorkspace.getState().setInlineMath(settings.inlineMath !== false)
       useWorkspace.getState().setBlockMath(settings.blockMath !== false)
       useWorkspace.getState().setMermaidDiagrams(settings.mermaidDiagrams !== false)
+      useWorkspace.getState().setPreferRelativeImages(settings.preferRelativeImages !== false)
+      useWorkspace.getState().setImageDotSlash(!!settings.imageDotSlash)
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
       applyTypography()
@@ -995,6 +1028,28 @@ export async function setMermaidDiagrams(on: boolean) {
   } catch {
     /* Preference still applies locally when persistence fails. */
   }
+}
+
+export async function setPreferRelativeImages(on: boolean) {
+  useWorkspace.getState().setPreferRelativeImages(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export async function setImageDotSlash(on: boolean) {
+  useWorkspace.getState().setImageDotSlash(on)
+  try {
+    await persistSession()
+  } catch {
+    /* Preference still applies locally when persistence fails. */
+  }
+}
+
+export function openPalette(mode: "files" | "commands" = "files") {
+  useWorkspace.getState().setPaletteOpen(true, mode)
 }
 
 export async function clearRecentRoots() {

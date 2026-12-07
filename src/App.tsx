@@ -3,6 +3,7 @@ import logo from "../logo.svg"
 import { EditorPane } from "./components/EditorPane"
 import { FindBar } from "./components/FindBar"
 import { FormatToolbar } from "./components/FormatToolbar"
+import { CommandPalette } from "./components/CommandPalette"
 import { MenuBar } from "./components/MenuBar"
 import { Prompt, Toast } from "./components/Prompt"
 import { SettingsPanel } from "./components/SettingsPanel"
@@ -124,6 +125,7 @@ export function App() {
       </div>
       <Prompt />
       <SettingsPanel />
+      <CommandPalette />
       <Toast />
     </div>
   )

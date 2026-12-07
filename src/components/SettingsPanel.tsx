@@ -11,15 +11,18 @@ import {
   setFontSize,
   setInlineMath,
   setLocale,
+  setImageDotSlash,
   setMermaidDiagrams,
+  setPreferRelativeImages,
   setTheme,
 } from "../workspace"
 
-type Section = "file" | "editor" | "markdown" | "appearance" | "general"
+type Section = "file" | "editor" | "image" | "markdown" | "appearance" | "general"
 
 const SECTIONS: { id: Section; label: Key }[] = [
   { id: "file", label: "settingsFile" },
   { id: "editor", label: "settingsEditor" },
+  { id: "image", label: "settingsImage" },
   { id: "markdown", label: "settingsMarkdown" },
   { id: "appearance", label: "settingsAppearance" },
   { id: "general", label: "settingsGeneral" },
@@ -151,6 +154,26 @@ function EditorPaneSettings() {
   )
 }
 
+function ImagePane() {
+  const preferRelativeImages = useWorkspace((state) => state.preferRelativeImages)
+  const imageDotSlash = useWorkspace((state) => state.imageDotSlash)
+  return (
+    <>
+      <h3>{t("settingsImage")}</h3>
+      <ToggleRow
+        checked={preferRelativeImages}
+        label={t("preferRelativeImages")}
+        onChange={(value) => void setPreferRelativeImages(value)}
+      />
+      <ToggleRow
+        checked={imageDotSlash}
+        label={t("imageDotSlash")}
+        onChange={(value) => void setImageDotSlash(value)}
+      />
+    </>
+  )
+}
+
 function MarkdownPane() {
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
@@ -247,6 +270,8 @@ function SectionBody({ section }: { section: Section }) {
       return <FilePane />
     case "editor":
       return <EditorPaneSettings />
+    case "image":
+      return <ImagePane />
     case "markdown":
       return <MarkdownPane />
     case "appearance":
