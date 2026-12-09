@@ -573,6 +573,7 @@ function AiModelDialog({
         </div>
         <footer>
           <button
+            className="ghost"
             disabled={testing}
             onClick={() => {
               setTesting(true)
@@ -583,7 +584,7 @@ function AiModelDialog({
             {t("aiTestConnection")}
           </button>
           <div className="settings-ai-dialog-actions">
-            <button onClick={onClose} type="button">
+            <button className="ghost" onClick={onClose} type="button">
               {t("cancel")}
             </button>
             <button className="primary" onClick={onSave} type="button">

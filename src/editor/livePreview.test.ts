@@ -56,6 +56,63 @@ describe("live preview", () => {
     } finally { open.mockRestore() }
   })
 
+  it("marks list and quote lines for reading chrome", () => {
+    const editor = mount("- alpha\n  - nested\n\n> quote line\n\n## Section\n\nbody\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".cm-line.vp-list")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-list-d1")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-quote")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-before-heading")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-h2 .vp-heading-face")?.textContent).toContain("Section")
+  })
+
+  it("renders ordered list markers as compact number widgets", () => {
+    const editor = mount("1. first\n2. second\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const numbers = [...editor.dom.querySelectorAll(".vp-number")].map((node) => node.textContent)
+    expect(numbers).toEqual(["1.", "2."])
+    expect(editor.dom.querySelectorAll(".cm-line.vp-list-ol")).toHaveLength(2)
+  })
+
+  it("keeps ordered list mark styling when the caret sits on the number", () => {
+    const editor = mount("1. first\n2. second\n")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.querySelector(".vp-number-source")).toBeTruthy()
+    expect(editor.dom.textContent).toContain("1.")
+    expect(editor.dom.querySelectorAll(".vp-number").length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("styles a revealed quote mark without dropping the quote line class", () => {
+    const editor = mount("> quoted\n")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.querySelector(".cm-line.vp-quote")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-quote-mark")).toBeTruthy()
+    expect(editor.dom.textContent).toContain(">")
+  })
+
+  it("expands vp-active across a fenced code block for focus-mode brightness", () => {
+    const editor = mount("intro\n\n```js\nconst a = 1\nconst b = 2\n```\n\nafter\n")
+    const body = editor.state.doc.toString().indexOf("const b")
+    editor.dispatch({ selection: { anchor: body } })
+    const activeCode = [...editor.dom.querySelectorAll(".cm-line.vp-code-line.vp-active")]
+    expect(activeCode.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("tags mermaid and HTML media widgets with source ranges", () => {
+    const editor = mount("before\n\n```mermaid\ngraph TD\nA-->B\n```\n\n<div>hi</div>\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const mermaid = editor.dom.querySelector(".vp-mermaid") as HTMLElement | null
+    expect(mermaid).toBeTruthy()
+    expect(Number(mermaid?.dataset.mediaFrom ?? -1)).toBeGreaterThan(0)
+    expect(Number(mermaid?.dataset.mediaTo ?? -1)).toBeGreaterThan(Number(mermaid?.dataset.mediaFrom ?? 0))
+    const html = editor.dom.querySelector(".vp-html[data-media-from]") as HTMLElement | null
+    expect(html).toBeTruthy()
+    editor.dispatch({ selection: { anchor: Number(html!.dataset.mediaFrom) } })
+    // HTML stays rendered until click-to-edit; caret on the block lights media focus.
+    const lit = editor.dom.querySelector(".vp-html.is-media-on")
+    expect(lit).toBeTruthy()
+  })
+
   it("styles a heading, emphasis, task, and table without throwing", () => {
     const editor = mount("# Title\n\n**bold** text\n\n- [ ] task\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })
@@ -116,6 +173,29 @@ describe("live preview", () => {
     expect(editor.dom.textContent).not.toContain("# Title")
     expect(editor.dom.textContent).not.toContain("**")
     expect(editor.dom.querySelector(".vp-h1")).toBeTruthy()
+  })
+
+  it("keeps distant media widgets when a word selection is elsewhere", () => {
+    const editor = mount("![logo](a.png)\n\nhello world here\n\n```mermaid\nflowchart LR\nA-->B\n```\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-figure")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    // Double-click equivalent: select the word "world" far from the widgets.
+    const start = editor.state.doc.toString().indexOf("world")
+    editor.dispatch({ selection: { anchor: start, head: start + 5 } })
+    expect(editor.dom.querySelector(".vp-figure")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+  })
+
+  it("reveals only the media block overlapped by a range selection", () => {
+    const editor = mount("before\n\n```mermaid\nflowchart LR\nA-->B\n```\n\nafter word\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    const from = editor.state.doc.toString().indexOf("```mermaid")
+    const to = editor.state.doc.toString().indexOf("after")
+    editor.dispatch({ selection: { anchor: from, head: to } })
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeFalsy()
+    expect(editor.dom.textContent).toContain("```mermaid")
   })
 
   it("renders math and mermaid fences when inactive", () => {
@@ -250,6 +330,20 @@ describe("live preview", () => {
     expect(parseTableSource(editor.state.doc.toString())?.rows[0]?.[0]).toBe("one")
     expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
     expect(editor.dom.textContent).not.toContain("| ---")
+  })
+
+  it("keeps the same table DOM node when entering cell edit", () => {
+    const editor = mount("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const before = editor.dom.querySelector(".vp-table-wrap")
+    expect(before).toBeTruthy()
+    const cell = before!.querySelector("td") as HTMLTableCellElement
+    const top = editor.scrollDOM.scrollTop
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    const after = editor.dom.querySelector(".vp-table-wrap")
+    expect(after).toBe(before)
+    expect(after?.querySelector("td.is-editing")).toBeTruthy()
+    expect(Math.abs(editor.scrollDOM.scrollTop - top)).toBeLessThan(2)
   })
 
   it("renders bold and code markup inside live tables", () => {

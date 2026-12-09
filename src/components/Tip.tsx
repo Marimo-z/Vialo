@@ -19,13 +19,20 @@ type TipButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode
 }
 
-type BubblePos = { left: number; top: number }
+type BubblePos = { left: number; top: number; shiftX: number }
 
-function placeBubble(rect: DOMRect, placement: TipPlacement): BubblePos {
+/** Place by left edge (not centered `left`) so fixed layout width isn’t clipped at the viewport edge. */
+function placeBubble(rect: DOMRect, placement: TipPlacement, bubbleWidth = 0): BubblePos {
   const gap = 8
-  const left = rect.left + rect.width / 2
+  const pad = 8
+  const center = rect.left + rect.width / 2
   const top = placement === "bottom" ? rect.bottom + gap : rect.top - gap
-  return { left, top }
+  // Optimistic width on first paint — real width is applied after mount remasure.
+  const width = bubbleWidth > 0 ? bubbleWidth : 160
+  let left = center - width / 2
+  left = Math.min(window.innerWidth - pad - width, Math.max(pad, left))
+  const shiftX = center - (left + width / 2)
+  return { left, top, shiftX }
 }
 
 /** Accessible button with a styled hover tip (replaces native title tooltips). */
@@ -44,6 +51,7 @@ export function TipButton({
 }: TipButtonProps) {
   const tipId = useId()
   const hostRef = useRef<HTMLButtonElement>(null)
+  const bubbleRef = useRef<HTMLSpanElement>(null)
   const delayRef = useRef<number | null>(null)
   const [open, setOpen] = useState(false)
   const [instant, setInstant] = useState(false)
@@ -59,16 +67,18 @@ export function TipButton({
   const updatePos = useCallback(() => {
     const node = hostRef.current
     if (!node) return
-    setPos(placeBubble(node.getBoundingClientRect(), placement))
+    const width = bubbleRef.current?.offsetWidth ?? 0
+    setPos(placeBubble(node.getBoundingClientRect(), placement, width))
   }, [placement])
 
   const reveal = useCallback(() => {
     const nextInstant = tipIsInstant()
     tipMarkShown(nextInstant)
     setInstant(nextInstant)
-    updatePos()
+    const node = hostRef.current
+    if (node) setPos(placeBubble(node.getBoundingClientRect(), placement, 0))
     setOpen(true)
-  }, [updatePos])
+  }, [placement])
 
   const show = useCallback(() => {
     clearDelay()
@@ -91,6 +101,12 @@ export function TipButton({
 
   useEffect(() => () => clearDelay(), [clearDelay])
 
+  // Remeasure after mount so edge clamping uses the real bubble width.
+  useEffect(() => {
+    if (!open) return
+    updatePos()
+  }, [open, tip, updatePos])
+
   useEffect(() => {
     if (!open) return
     const onScroll = () => updatePos()
@@ -106,7 +122,9 @@ export function TipButton({
     ? {
         left: pos.left,
         top: pos.top,
-        transform: placement === "bottom" ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+        // Arrow tracks the trigger when the bubble is shifted to stay on-screen.
+        ["--tip-shift" as string]: `${pos.shiftX}px`,
+        transform: placement === "bottom" ? undefined : "translateY(-100%)",
       }
     : undefined
 
@@ -144,6 +162,7 @@ export function TipButton({
                 .filter(Boolean)
                 .join(" ")}
               id={tipId}
+              ref={bubbleRef}
               style={style}
             >
               {tip}

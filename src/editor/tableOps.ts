@@ -250,10 +250,13 @@ function applyTable(view: EditorView, table: MdTable, header: string[], aligns: 
     offset = line.indexOf("|", offset) + 1
   }
   while (offset < line.length && line[offset] === " ") offset += 1
+  const top = view.scrollDOM.scrollTop
   view.dispatch({
     changes: { from: table.from, to: table.to, insert: text },
     selection: { anchor: anchor + Math.min(offset, line.length) },
+    scrollIntoView: false,
   })
+  if (Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top
   view.focus()
 }
 

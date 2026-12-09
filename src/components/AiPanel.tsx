@@ -344,11 +344,11 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 value={input}
               />
               <div className="ai-composer-actions">
-                <button onClick={() => useAiSession.getState().clearChat()} type="button">
+                <button className="ghost" onClick={() => useAiSession.getState().clearChat()} type="button">
                   {t("aiClear")}
                 </button>
                 {busy ? (
-                  <button className="primary" onClick={() => void useAiSession.getState().stop()} type="button">
+                  <button className="ghost" onClick={() => void useAiSession.getState().stop()} type="button">
                     {t("aiStop")}
                   </button>
                 ) : (

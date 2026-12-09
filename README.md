@@ -5,7 +5,7 @@
 <h1 align="center">Vialo</h1>
 
 <p align="center">
-  <strong>轻量 · 专注 · 可开源的 Markdown 桌面编辑器</strong><br />
+  <strong>轻量 · 专注 · 开源的 Markdown 桌面编辑器</strong><br />
   <em>A lightweight, focused Markdown desktop editor — Typora-like, built from scratch.</em>
 </p>
 
