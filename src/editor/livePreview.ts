@@ -223,7 +223,7 @@ class HtmlWidget extends WidgetType {
     }
     if (!this.readOnly) {
       root.addEventListener("mousedown", (event) => {
-        if (event.button !== 0) return
+        if (!(event instanceof MouseEvent) || event.button !== 0) return
         if (event.target instanceof Element && event.target.closest("a")) return
         event.preventDefault()
         event.stopPropagation()
