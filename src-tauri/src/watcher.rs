@@ -43,9 +43,12 @@ fn debounce_loop(rx: mpsc::Receiver<notify::Result<Event>>, app: AppHandle) {
                 for path in event.paths {
                     let text = path.to_string_lossy();
                     if text.ends_with(".vialo-tmp")
-                        || path
-                            .components()
-                            .any(|component| component.as_os_str() == ".git")
+                        || path.components().any(|component| {
+                            matches!(
+                                component.as_os_str().to_string_lossy().as_ref(),
+                                ".git" | "node_modules" | "target" | "dist" | ".vialo" | ".trash"
+                            )
+                        })
                     {
                         continue;
                     }

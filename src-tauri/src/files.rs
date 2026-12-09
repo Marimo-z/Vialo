@@ -468,7 +468,12 @@ fn should_skip_dir(name: &str) -> bool {
     ) || name.starts_with('.')
 }
 
-pub fn search_notes(root: &Path, query: &str, limit: usize) -> Result<Vec<SearchHit>, String> {
+pub fn search_notes(
+    root: &Path,
+    query: &str,
+    limit: usize,
+    mut still_current: impl FnMut() -> bool,
+) -> Result<Vec<SearchHit>, String> {
     let needle = query.trim();
     if needle.is_empty() {
         return Ok(Vec::new());
@@ -476,9 +481,17 @@ pub fn search_notes(root: &Path, query: &str, limit: usize) -> Result<Vec<Search
     let needle_lower = needle.to_ascii_lowercase();
     let mut hits = Vec::new();
     let mut stack = vec![root.to_path_buf()];
+    let mut checked = 0usize;
     while let Some(dir) = stack.pop() {
+        if !still_current() {
+            return Ok(Vec::new());
+        }
         let entries = fs::read_dir(&dir).map_err(|error| error.to_string())?;
         for entry in entries.flatten() {
+            checked += 1;
+            if checked % 32 == 0 && !still_current() {
+                return Ok(Vec::new());
+            }
             let path = entry.path();
             let file_type = entry.file_type().map_err(|error| error.to_string())?;
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -579,9 +592,11 @@ mod tests {
         fs::write(root.join(".git").join("secret.md"), "needle hidden").unwrap();
         fs::write(root.join("a.md"), "hello\nfind me here\nbye").unwrap();
         fs::write(root.join("b.md"), "nothing").unwrap();
-        let hits = search_notes(&root, "FIND ME", 50).unwrap();
+        let hits = search_notes(&root, "FIND ME", 50, || true).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].line, 2);
+        let cancelled = search_notes(&root, "FIND ME", 50, || false).unwrap();
+        assert!(cancelled.is_empty());
         assert!(hits[0].text.contains("find me"));
     }
 }

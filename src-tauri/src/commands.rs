@@ -454,12 +454,19 @@ pub fn search_notes(
     root: String,
     query: String,
 ) -> Result<Vec<files::SearchHit>, String> {
+    use std::sync::atomic::Ordering;
+
     let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
     let path = files::resolve_allowed(&roots, Path::new(&root))?;
     if !path.is_dir() {
         return Err("not-folder".into());
     }
-    files::search_notes(&path, &query, 200)
+    let generation = state.search_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let path = path.clone();
+    drop(roots);
+    files::search_notes(&path, &query, 200, || {
+        state.search_generation.load(Ordering::SeqCst) == generation
+    })
 }
 
 #[tauri::command]

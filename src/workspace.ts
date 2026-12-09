@@ -30,7 +30,36 @@ bindLocaleReader(() => useWorkspace.getState().locale)
 let tabCount = 0
 const saveTimers = new Map<string, number>()
 const saveInFlight = new Set<string>()
+/** Paths we just wrote ourselves; suppress echo fs-changed refresh/conflict for a short window. */
+const recentSelfWrites = new Map<string, number>()
+const SELF_WRITE_TTL_MS = 2000
 let statusClearTimer = 0
+
+function normalizeWatchPath(path: string): string {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
+}
+
+function rememberSelfWrite(path: string) {
+  recentSelfWrites.set(normalizeWatchPath(path), Date.now() + SELF_WRITE_TTL_MS)
+}
+
+function isRecentSelfWrite(path: string): boolean {
+  const key = normalizeWatchPath(path)
+  const until = recentSelfWrites.get(key)
+  if (!until) return false
+  if (Date.now() > until) {
+    recentSelfWrites.delete(key)
+    return false
+  }
+  return true
+}
+
+function pruneSelfWrites() {
+  const now = Date.now()
+  for (const [path, until] of recentSelfWrites) {
+    if (until <= now) recentSelfWrites.delete(path)
+  }
+}
 
 function setSaveStatus(message: string, clearAfterMs = 0) {
   useWorkspace.getState().setStatus(message)
@@ -275,6 +304,7 @@ async function saveTab(id: string) {
   setSaveStatus(t("saving"))
   try {
     await api.writeNote(path, text, ending)
+    rememberSelfWrite(path)
     const current = documents.get(id)
     if (!current) return
     if (current.text === text) {
@@ -366,6 +396,7 @@ async function saveAs(id: string) {
   try {
     const saved = await api.saveNoteAs(t("saveAs"), doc.text, doc.lineEnding, tab.path ? baseName(tab.path) : t("untitled"), useWorkspace.getState().root)
     if (!saved) return false
+    rememberSelfWrite(saved.path)
     documents.markSaved(id, doc.text)
     useWorkspace.getState().setDirty(id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === id ? { ...item, path: saved.path } : item))
@@ -585,6 +616,7 @@ export async function duplicateEntry(path: string) {
     }
     if (!created) throw new Error("duplicate failed")
     await api.writeNote(created, note.text, note.lineEnding)
+    rememberSelfWrite(created)
     await refreshTree()
     openTabFromNote(created, note, true)
   } catch (error) {
@@ -716,15 +748,19 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
 }
 
 async function onFilesChanged(paths: string[]) {
+  pruneSelfWrites()
+  const external = paths.filter((path) => !isRecentSelfWrite(path))
+  if (!external.length) return
+
   const root = useWorkspace.getState().root
-  if (root && paths.some((path) => pathStartsWith(path, root) || samePath(parentDir(path), root))) {
+  if (root && external.some((path) => pathStartsWith(path, root) || samePath(parentDir(path), root))) {
     try {
       await refreshTree()
     } catch {
       /* The tree can be refreshed on the next explicit action. */
     }
   }
-  for (const path of paths) {
+  for (const path of external) {
     const tab = useWorkspace.getState().tabs.find((item) => item.path && samePath(item.path, path))
     if (!tab) continue
     let note: NoteFile
