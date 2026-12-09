@@ -51,6 +51,17 @@ const zh = {
   badName: "这个名字不能使用。",
   unknownRoot: "这个文件夹不在最近打开的列表里。",
   missingFolder: "文件夹不存在或已被移动。",
+  missingFile: "文件不存在或已被移动。",
+  missingFileTitle: "文件已删除",
+  missingFileBody: "磁盘上的文件已不存在。这篇笔记还有未保存的更改，要保留为未命名笔记吗？",
+  keepUntitled: "保留为未命名",
+  closeMissing: "关闭笔记",
+  missingRootTitle: "文件夹已失效",
+  missingRootBody: "当前打开的文件夹不存在或已被移动，已关闭该文件夹。",
+  closeOthers: "关闭其他",
+  closeToRight: "关闭右侧",
+  closeSaved: "关闭已保存",
+  closeAll: "关闭所有",
   noRoot: "先打开一个文件夹。",
   saveBeforeImage: "先把笔记保存到文件夹，再插入图片。",
   tooLarge: "文件太大。",
@@ -420,6 +431,17 @@ const en: { [K in keyof typeof zh]: string } = {
   badName: "That name cannot be used.",
   unknownRoot: "That folder is not in your recent list.",
   missingFolder: "That folder is missing or was moved.",
+  missingFile: "That file is missing or was moved.",
+  missingFileTitle: "File deleted",
+  missingFileBody: "This file no longer exists on disk. Keep the unsaved changes as an untitled note?",
+  keepUntitled: "Keep as Untitled",
+  closeMissing: "Close Note",
+  missingRootTitle: "Folder unavailable",
+  missingRootBody: "The open folder is missing or was moved, so it has been closed.",
+  closeOthers: "Close Others",
+  closeToRight: "Close to the Right",
+  closeSaved: "Close Saved",
+  closeAll: "Close All",
   noRoot: "Open a folder first.",
   saveBeforeImage: "Save the note into a folder before inserting images.",
   tooLarge: "That file is too large.",
@@ -781,6 +803,8 @@ export function explainError(code: string): string {
       return t("unknownRoot")
     case "missing-folder":
       return t("missingFolder")
+    case "missing":
+      return t("missingFile")
     case "no-root":
       return t("noRoot")
     case "too-large":

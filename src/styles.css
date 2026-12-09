@@ -2583,6 +2583,10 @@ body.is-resizing {
 .menu button:hover {
   background: var(--accent-soft);
 }
+.menu button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
 .folder-panel-backdrop {
   position: absolute;
   inset: 0;

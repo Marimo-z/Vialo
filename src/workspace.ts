@@ -160,7 +160,25 @@ export function defaultEnding(): LineEnding {
   return platformEnding()
 }
 
+function isLikelyMissing(error: unknown) {
+  const message = errorMessage(error).toLowerCase()
+  return (
+    message === "missing-folder" ||
+    message === "missing" ||
+    message.includes("os error 2") ||
+    message.includes("not found") ||
+    message.includes("cannot find the file") ||
+    message.includes("no such file") ||
+    message.includes("系统找不到")
+  )
+}
+
 export function explain(error: unknown) {
+  if (isLikelyMissing(error)) {
+    const message = errorMessage(error).toLowerCase()
+    if (message === "missing-folder") return t("missingFolder")
+    return t("missingFile")
+  }
   return explainError(errorMessage(error))
 }
 
@@ -215,7 +233,84 @@ export async function collectMarkdownFiles(rootPath: string) {
 export async function refreshTree() {
   const root = useWorkspace.getState().root
   if (!root) return
-  await reloadDirectory(root)
+  try {
+    await reloadDirectory(root)
+  } catch (error) {
+    if (isLikelyMissing(error)) {
+      await handleMissingRoot(root)
+      return
+    }
+    throw error
+  }
+}
+
+async function detachTabPath(id: string) {
+  clearSaveTimer(id)
+  useWorkspace.getState().setTabs(
+    useWorkspace.getState().tabs.map((tab) => (tab.id === id ? { ...tab, path: null } : tab)),
+  )
+  useWorkspace.getState().setDirty(id, true)
+  setSaveStatus(t("unsaved"))
+  syncWindowTitle()
+}
+
+async function handleMissingTab(id: string) {
+  if (!useWorkspace.getState().tabs.some((tab) => tab.id === id)) return
+  clearSaveTimer(id)
+  if (!documents.isDirty(id)) {
+    dropTab(id)
+    const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
+    useWorkspace.getState().setTabs(tabs)
+    if (useWorkspace.getState().activeId === id) {
+      useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+    }
+    toast(t("missingFile"))
+    syncWindowTitle()
+    return
+  }
+  const choice = await askDialog({
+    title: t("missingFileTitle"),
+    body: t("missingFileBody"),
+    actions: [
+      { id: "keep", label: t("keepUntitled"), tone: "primary" },
+      { id: "close", label: t("closeMissing"), tone: "danger" },
+    ],
+  })
+  if (choice.action === "close") {
+    dropTab(id)
+    const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
+    useWorkspace.getState().setTabs(tabs)
+    if (useWorkspace.getState().activeId === id) {
+      useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+    }
+    syncWindowTitle()
+    return
+  }
+  await detachTabPath(id)
+}
+
+async function handleMissingRoot(root: string) {
+  forgetRecentRoot(root)
+  const doomed = useWorkspace
+    .getState()
+    .tabs.filter((tab) => tab.path && (samePath(tab.path, root) || pathStartsWith(tab.path, root)))
+  for (const tab of doomed) {
+    if (documents.isDirty(tab.id)) await detachTabPath(tab.id)
+    else {
+      dropTab(tab.id)
+    }
+  }
+  const tabs = useWorkspace.getState().tabs.filter((tab) => !!documents.get(tab.id))
+  useWorkspace.getState().setTabs(tabs)
+  if (!tabs.some((tab) => tab.id === useWorkspace.getState().activeId)) {
+    useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+  }
+  useWorkspace.getState().setRoot(null)
+  useWorkspace.getState().setTree(null)
+  useWorkspace.getState().setExpanded(root, false)
+  toast(t("missingRootBody"))
+  syncWindowTitle()
+  void persistPreference()
 }
 
 async function reloadDirectory(path: string) {
@@ -278,11 +373,19 @@ export async function openFolder() {
   }
 }
 
+function forgetRecentRoot(path: string) {
+  const recent = useWorkspace.getState().recentRoots.filter((item) => !samePath(item, path))
+  useWorkspace.getState().setRecent(recent)
+  void persistPreference()
+}
+
+
 export async function openRecent(path: string) {
   try {
     const root = await api.openKnownRoot(path)
     await showRoot(root)
   } catch (error) {
+    if (isLikelyMissing(error)) forgetRecentRoot(path)
     toast(explain(error))
   }
 }
@@ -355,6 +458,12 @@ async function saveTab(id: string) {
     } else {
       setSaveStatus(t("unsaved"))
     }
+  } catch (error) {
+    if (isLikelyMissing(error)) {
+      await handleMissingTab(id)
+      return
+    }
+    throw error
   } finally {
     saveInFlight.delete(id)
   }
@@ -486,17 +595,49 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
   }
 }
 
-export async function closeTab(id: string) {
-  if (!(await confirmCloseDirty(id))) return
+function dropTab(id: string) {
   window.clearTimeout(saveTimers.get(id))
   documents.remove(id)
   editorBridge.current?.forget(id)
+}
+
+export async function closeTab(id: string) {
+  if (!(await confirmCloseDirty(id))) return
+  dropTab(id)
   const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
   useWorkspace.getState().setTabs(tabs)
   if (useWorkspace.getState().activeId === id) {
     useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
   }
   syncWindowTitle()
+}
+
+export async function closeOtherTabs(id: string) {
+  for (const tab of [...useWorkspace.getState().tabs]) {
+    if (tab.id === id) continue
+    await closeTab(tab.id)
+  }
+}
+
+export async function closeTabsToRight(id: string) {
+  const index = useWorkspace.getState().tabs.findIndex((tab) => tab.id === id)
+  if (index < 0) return
+  for (const tab of [...useWorkspace.getState().tabs].slice(index + 1)) {
+    await closeTab(tab.id)
+  }
+}
+
+export async function closeSavedTabs() {
+  for (const tab of [...useWorkspace.getState().tabs]) {
+    if (documents.isDirty(tab.id)) continue
+    await closeTab(tab.id)
+  }
+}
+
+export async function closeAllTabs() {
+  for (const tab of [...useWorkspace.getState().tabs]) {
+    await closeTab(tab.id)
+  }
 }
 
 export async function activateTab(id: string) {
@@ -760,6 +901,10 @@ async function onFilesChanged(paths: string[]) {
   if (!external.length) return
 
   const root = useWorkspace.getState().root
+  if (root && external.some((path) => samePath(path, root))) {
+    await handleMissingRoot(root)
+    return
+  }
   if (root && external.some((path) => pathStartsWith(path, root) || samePath(parentDir(path), root))) {
     try {
       await refreshTree()
@@ -767,13 +912,25 @@ async function onFilesChanged(paths: string[]) {
       /* The tree can be refreshed on the next explicit action. */
     }
   }
+
+  const affected = new Map<string, string>()
   for (const path of external) {
-    const tab = useWorkspace.getState().tabs.find((item) => item.path && samePath(item.path, path))
-    if (!tab) continue
+    for (const tab of useWorkspace.getState().tabs) {
+      if (!tab.path) continue
+      if (samePath(tab.path, path) || pathStartsWith(tab.path, path)) {
+        affected.set(tab.id, tab.path)
+      }
+    }
+  }
+
+  for (const id of affected.keys()) {
+    const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
+    if (!tab?.path) continue
     let note: NoteFile
     try {
-      note = await api.readNote(path)
-    } catch {
+      note = await api.readNote(tab.path)
+    } catch (error) {
+      if (isLikelyMissing(error)) await handleMissingTab(id)
       continue
     }
     const doc = documents.get(tab.id)
@@ -1181,3 +1338,4 @@ export function startWorkspace() {
     for (const cleanup of cleanups) cleanup()
   }
 }
+

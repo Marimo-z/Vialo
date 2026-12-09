@@ -54,6 +54,7 @@ type OpenSpec = {
 function createHandle(parent: HTMLElement): EditorHandle {
   const states = new Map<string, EditorState>()
   const generations = new Map<string, number>()
+  const scrolls = new Map<string, number>()
   let currentId: string | null = null
   let sourceMode = false
   let noteDir = ""
@@ -74,8 +75,12 @@ function createHandle(parent: HTMLElement): EditorHandle {
   return {
     view,
     open(spec: OpenSpec) {
+      if (currentId && currentId !== spec.id) {
+        scrolls.set(currentId, view.scrollDOM.scrollTop)
+      }
       if (generations.get(spec.id) !== spec.generation) {
         states.delete(spec.id)
+        scrolls.delete(spec.id)
         generations.set(spec.id, spec.generation)
       }
       let state = states.get(spec.id)
@@ -102,6 +107,11 @@ function createHandle(parent: HTMLElement): EditorHandle {
         const cursor = Math.max(0, Math.min(spec.viewState.cursor, view.state.doc.length))
         view.dispatch({ selection: { anchor: cursor } })
         view.scrollDOM.scrollTop = spec.viewState.scrollTop
+        scrolls.set(spec.id, spec.viewState.scrollTop)
+      } else {
+        // New notes (and tabs without a remembered view) must start at the top;
+        // CodeMirror keeps the previous scrollDOM position across setState.
+        view.scrollDOM.scrollTop = scrolls.get(spec.id) ?? 0
       }
       view.focus()
     },
@@ -242,6 +252,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
     forget(id) {
       states.delete(id)
       generations.delete(id)
+      scrolls.delete(id)
     },
     destroy() {
       view.destroy()
