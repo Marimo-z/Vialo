@@ -13,6 +13,7 @@ import {
   saveActiveAs,
   setAutoSave,
   setLocale,
+  setSidebarMode,
   setTheme,
   toggleFocusMode,
   toggleSidebar,
@@ -42,6 +43,7 @@ export function MenuBar() {
   const root = useRef<HTMLElement>(null)
   const theme = useWorkspace((state) => state.theme)
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
+  const sidebarMode = useWorkspace((state) => state.sidebarMode)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
@@ -151,6 +153,11 @@ export function MenuBar() {
         { id: "h1", label: t("heading1"), shortcut: "Ctrl+1", action: () => editorBridge.current?.heading(1) },
         { id: "h2", label: t("heading2"), shortcut: "Ctrl+2", action: () => editorBridge.current?.heading(2) },
         { id: "h3", label: t("heading3"), shortcut: "Ctrl+3", action: () => editorBridge.current?.heading(3) },
+        { id: "h4", label: t("heading4"), shortcut: "Ctrl+4", action: () => editorBridge.current?.heading(4) },
+        { id: "h5", label: t("heading5"), shortcut: "Ctrl+5", action: () => editorBridge.current?.heading(5) },
+        { id: "h6", label: t("heading6"), shortcut: "Ctrl+6", action: () => editorBridge.current?.heading(6) },
+        { id: "paragraph", label: t("paragraph"), action: () => editorBridge.current?.clearHeading() },
+        { id: "sep-block", sep: true },
         { id: "quote", label: t("quote"), action: () => editorBridge.current?.quote() },
         { id: "bullet", label: t("bulletList"), action: () => editorBridge.current?.bullet() },
         { id: "ordered", label: t("orderedList"), action: () => editorBridge.current?.ordered() },
@@ -167,6 +174,36 @@ export function MenuBar() {
         { id: "strike", label: t("strike"), action: () => editorBridge.current?.strike() },
         { id: "code", label: t("inlineCode"), action: () => editorBridge.current?.code() },
         { id: "link", label: t("insertLink"), shortcut: "Ctrl+K", action: () => editorBridge.current?.link() },
+        {
+          id: "clearMarks",
+          label: t("clearMarks"),
+          action: () => editorBridge.current?.clearInlineMarks(),
+        },
+        { id: "sep-insert", sep: true },
+        {
+          id: "image",
+          label: t("insertImage"),
+          shortcut: "Ctrl+Shift+I",
+          action: () => editorBridge.current?.pickImage(),
+        },
+        {
+          id: "table",
+          label: t("insertTable"),
+          shortcut: "Ctrl+T",
+          action: () => editorBridge.current?.insertTable(),
+        },
+        {
+          id: "codeBlock",
+          label: t("insertCodeBlock"),
+          shortcut: "Ctrl+Shift+K",
+          action: () => editorBridge.current?.insertCodeBlock(),
+        },
+        {
+          id: "mathBlock",
+          label: t("insertMathBlock"),
+          shortcut: "Ctrl+Shift+M",
+          action: () => editorBridge.current?.insertMathBlock(),
+        },
       ],
     },
     {
@@ -174,6 +211,27 @@ export function MenuBar() {
       label: menuLabel(t("menuView"), "V"),
       items: [
         { id: "sidebar", label: t("sidebar"), shortcut: "Ctrl+Shift+B", checked: !collapsed, action: toggleSidebar },
+        {
+          id: "filesMode",
+          label: t("filesMode"),
+          shortcut: "Ctrl+Shift+1",
+          checked: !collapsed && sidebarMode === "files",
+          action: () => setSidebarMode("files"),
+        },
+        {
+          id: "outlineMode",
+          label: t("outlineMode"),
+          shortcut: "Ctrl+Shift+2",
+          checked: !collapsed && sidebarMode === "outline",
+          action: () => setSidebarMode("outline"),
+        },
+        {
+          id: "searchMode",
+          label: t("searchMode"),
+          shortcut: "Ctrl+Shift+3",
+          checked: !collapsed && sidebarMode === "search",
+          action: () => setSidebarMode("search"),
+        },
         {
           id: "toolbar",
           label: t("toolbar"),

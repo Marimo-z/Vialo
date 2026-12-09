@@ -703,7 +703,8 @@ async function openLink(url: string) {
 }
 
 function onDoc(id: string, text: string, line: number, docChanged: boolean) {
-  documents.setCursor(id, line)
+  const head = editorBridge.current?.view?.state.selection.main.head ?? 0
+  documents.setCursor(id, line, head)
   if (!docChanged) return
   const doc = documents.get(id)
   if (!doc || doc.text === text) return
@@ -877,6 +878,12 @@ function onKey(event: KeyboardEvent) {
   if (key === "b" && event.shiftKey) {
     event.preventDefault()
     toggleSidebar()
+    return
+  }
+  if (event.shiftKey && key >= "1" && key <= "3") {
+    event.preventDefault()
+    const modes = ["files", "outline", "search"] as const
+    setSidebarMode(modes[Number(key) - 1])
     return
   }
   if (key === "t" && event.shiftKey) {

@@ -46,6 +46,7 @@ export type EditorHandle = {
   insertCodeBlock(language?: string): void
   insertMathBlock(): void
   clearHeading(): void
+  clearInlineMarks(): void
   bold(): void
   italic(): void
   strike(): void

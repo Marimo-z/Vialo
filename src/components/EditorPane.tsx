@@ -16,6 +16,7 @@ import {
 } from "../editor/clipboard"
 import {
   clearHeading,
+  clearInlineMarks,
   insertCodeBlock,
   insertHorizontalRule,
   insertLink,
@@ -167,6 +168,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     clearHeading() {
       clearHeading(view)
+    },
+    clearInlineMarks() {
+      clearInlineMarks(view)
     },
     bold() {
       toggleBold(view)

@@ -6,6 +6,8 @@ export type Doc = {
   lineEnding: LineEnding
   savedLineEnding: LineEnding
   cursorLine: number
+  /** Character offset of the main caret; drives format-toolbar active state. */
+  cursorHead: number
 }
 
 const docs = new Map<string, Doc>()
@@ -25,7 +27,14 @@ export const documents = {
     return docs.get(id)
   },
   create(id: string, text: string, lineEnding: LineEnding) {
-    docs.set(id, { text, savedText: text, lineEnding, savedLineEnding: lineEnding, cursorLine: 1 })
+    docs.set(id, {
+      text,
+      savedText: text,
+      lineEnding,
+      savedLineEnding: lineEnding,
+      cursorLine: 1,
+      cursorHead: 0,
+    })
     emit()
   },
   setText(id: string, text: string) {
@@ -34,10 +43,12 @@ export const documents = {
     doc.text = text
     emit()
   },
-  setCursor(id: string, line: number) {
+  setCursor(id: string, line: number, head = 0) {
     const doc = docs.get(id)
-    if (!doc || doc.cursorLine === line) return
+    if (!doc) return
+    if (doc.cursorLine === line && doc.cursorHead === head) return
     doc.cursorLine = line
+    doc.cursorHead = head
     emit()
   },
   markSaved(id: string, text: string) {

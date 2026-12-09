@@ -374,3 +374,52 @@ export function currentHeadingLevel(view: EditorView): number {
   const match = /^(#{1,6})[ \t]+/.exec(line.text)
   return match ? match[1].length : 0
 }
+
+export type ActiveMarks = {
+  bold: boolean
+  italic: boolean
+  strike: boolean
+  code: boolean
+  heading: number
+}
+
+/** Lightweight mark detection around the caret for toolbar pressed state. */
+export function activeMarks(view: EditorView): ActiveMarks {
+  const head = view.state.selection.main.head
+  const names = new Set<string>()
+  let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(head, 1)
+  for (; node; node = node.parent) names.add(node.name)
+  return {
+    bold: names.has("StrongEmphasis"),
+    italic: names.has("Emphasis"),
+    strike: names.has("Strikethrough"),
+    code: names.has("InlineCode"),
+    heading: currentHeadingLevel(view),
+  }
+}
+
+/** Strip common inline wrappers from the selection (or unwrap caret neighbors). */
+export function clearInlineMarks(view: EditorView): boolean {
+  const selection = view.state.selection.main
+  if (!selection.empty) {
+    const text = view.state.doc.sliceString(selection.from, selection.to)
+    const next = text
+      .replace(/^\*\*(.+)\*\*$/s, "$1")
+      .replace(/^\*(.+)\*$/s, "$1")
+      .replace(/^~~(.+)~~$/s, "$1")
+      .replace(/^`(.+)`$/s, "$1")
+    if (next === text) return false
+    view.dispatch({
+      changes: { from: selection.from, to: selection.to, insert: next },
+      selection: { anchor: selection.from, head: selection.from + next.length },
+    })
+    return true
+  }
+  // Empty selection: peel one wrap layer if the caret sits inside marks.
+  const marks = activeMarks(view)
+  if (marks.bold) return toggleBold(view)
+  if (marks.italic) return toggleItalic(view)
+  if (marks.strike) return toggleStrike(view)
+  if (marks.code) return toggleInlineCode(view)
+  return false
+}

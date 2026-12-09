@@ -656,7 +656,8 @@ body.is-resizing {
   font-size: 12px;
   font-weight: 650;
 }
-.format-toolbar button:hover {
+.format-toolbar button:hover,
+.format-toolbar button.is-on {
   background: var(--accent-soft);
   color: var(--ink);
 }

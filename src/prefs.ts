@@ -30,7 +30,9 @@ export function toggleFilesView() {
 }
 
 export function setSidebarMode(mode: "files" | "outline" | "search") {
-  useWorkspace.getState().setSidebarMode(mode)
+  const state = useWorkspace.getState()
+  state.setSidebarMode(mode)
+  if (state.sidebarCollapsed) state.setSidebarCollapsed(false)
   persistPreference()
 }
 
