@@ -45,6 +45,11 @@ export type Settings = {
   smartPaste: boolean
   splitPreview: boolean
   customTheme: boolean
+  sidebarMode?: "files" | "outline" | "search"
+  filesView?: "tree" | "list"
+  foldersFirst?: boolean
+  fileSortKey?: "name" | "title"
+  fileSortReverse?: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
   recentRoots: string[]
   lastRoot: string | null
@@ -101,6 +106,11 @@ export type SessionPatch = {
   smartPaste: boolean
   splitPreview: boolean
   customTheme: boolean
+  sidebarMode: "files" | "outline" | "search"
+  filesView: "tree" | "list"
+  foldersFirst: boolean
+  fileSortKey: "name" | "title"
+  fileSortReverse: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
   lastRoot: string | null
   openTabs: string[]

@@ -1,11 +1,17 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::files::{self, path_string};
+
+fn settings_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +67,16 @@ pub struct Settings {
     pub split_preview: bool,
     #[serde(default = "default_true")]
     pub custom_theme: bool,
+    #[serde(default = "default_sidebar_mode")]
+    pub sidebar_mode: String,
+    #[serde(default = "default_files_view")]
+    pub files_view: String,
+    #[serde(default = "default_true")]
+    pub folders_first: bool,
+    #[serde(default = "default_file_sort_key")]
+    pub file_sort_key: String,
+    #[serde(default)]
+    pub file_sort_reverse: bool,
     #[serde(default)]
     pub tab_views: HashMap<String, TabView>,
     pub recent_roots: Vec<String>,
@@ -93,6 +109,18 @@ fn default_line_ending() -> String {
     "auto".into()
 }
 
+fn default_sidebar_mode() -> String {
+    "files".into()
+}
+
+fn default_files_view() -> String {
+    "tree".into()
+}
+
+fn default_file_sort_key() -> String {
+    "name".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -118,6 +146,11 @@ impl Default for Settings {
             smart_paste: true,
             split_preview: false,
             custom_theme: true,
+            sidebar_mode: default_sidebar_mode(),
+            files_view: default_files_view(),
+            folders_first: true,
+            file_sort_key: default_file_sort_key(),
+            file_sort_reverse: false,
             tab_views: HashMap::new(),
             recent_roots: Vec::new(),
             last_root: None,
@@ -152,6 +185,11 @@ pub struct SessionPatch {
     pub smart_paste: bool,
     pub split_preview: bool,
     pub custom_theme: bool,
+    pub sidebar_mode: String,
+    pub files_view: String,
+    pub folders_first: bool,
+    pub file_sort_key: String,
+    pub file_sort_reverse: bool,
     pub tab_views: HashMap<String, TabView>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
@@ -183,6 +221,7 @@ pub fn store(app: &AppHandle, settings: &Settings) -> Result<(), String> {
 }
 
 pub fn remember_root(app: &AppHandle, root: &Path) -> Result<(), String> {
+    let _guard = settings_lock().lock().map_err(|_| "lock".to_string())?;
     let mut settings = load(app)?;
     let value = path_string(root);
     settings
@@ -214,6 +253,7 @@ pub fn is_known_root(settings: &Settings, candidate: &Path) -> bool {
 }
 
 pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, String> {
+    let _guard = settings_lock().lock().map_err(|_| "lock".to_string())?;
     let mut settings = load(app)?;
     settings.theme = match patch.theme.as_str() {
         "light" | "dark" | "system" => patch.theme,
@@ -252,6 +292,20 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     settings.smart_paste = patch.smart_paste;
     settings.split_preview = patch.split_preview;
     settings.custom_theme = patch.custom_theme;
+    settings.sidebar_mode = match patch.sidebar_mode.as_str() {
+        "files" | "outline" | "search" => patch.sidebar_mode,
+        _ => default_sidebar_mode(),
+    };
+    settings.files_view = match patch.files_view.as_str() {
+        "tree" | "list" => patch.files_view,
+        _ => default_files_view(),
+    };
+    settings.folders_first = patch.folders_first;
+    settings.file_sort_key = match patch.file_sort_key.as_str() {
+        "name" | "title" => patch.file_sort_key,
+        _ => default_file_sort_key(),
+    };
+    settings.file_sort_reverse = patch.file_sort_reverse;
     settings.tab_views = patch
         .tab_views
         .into_iter()
@@ -289,6 +343,7 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
 }
 
 pub fn clear_recent_roots(app: &AppHandle) -> Result<Settings, String> {
+    let _guard = settings_lock().lock().map_err(|_| "lock".to_string())?;
     let mut settings = load(app)?;
     settings.recent_roots.clear();
     store(app, &settings)?;

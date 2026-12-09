@@ -18,9 +18,11 @@ import {
   refreshTree,
   renameEntry,
   reveal,
+  setSidebarMode,
   showProperties,
   toggleDirectory,
   toggleFilesView,
+  updateFileSort,
 } from "../workspace"
 import { FloatingMenu } from "./FloatingMenu"
 import { SearchPanel } from "./SearchPanel"
@@ -244,21 +246,21 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
       <div className="sidebar-tabs">
         <button
           className={mode === "files" ? "is-on" : ""}
-          onClick={() => useWorkspace.getState().setSidebarMode("files")}
+          onClick={() => setSidebarMode("files")}
           type="button"
         >
           {t("files")}
         </button>
         <button
           className={mode === "search" ? "is-on" : ""}
-          onClick={() => useWorkspace.getState().setSidebarMode("search")}
+          onClick={() => setSidebarMode("search")}
           type="button"
         >
           {t("search")}
         </button>
         <button
           className={mode === "outline" ? "is-on" : ""}
-          onClick={() => useWorkspace.getState().setSidebarMode("outline")}
+          onClick={() => setSidebarMode("outline")}
           type="button"
         >
           {t("outline")}
@@ -641,9 +643,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
               <div className="folder-panel-sort-icons">
                 <button
                   className={fileSort.foldersFirst ? "is-on" : undefined}
-                  onClick={() =>
-                    useWorkspace.getState().setFileSort((prev) => ({ ...prev, foldersFirst: !prev.foldersFirst }))
-                  }
+                  onClick={() => updateFileSort((prev) => ({ ...prev, foldersFirst: !prev.foldersFirst }))}
                   title={t("sortFoldersFirst")}
                   type="button"
                 >
@@ -651,7 +651,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
                 </button>
                 <button
                   className={fileSort.reverse ? "is-on" : undefined}
-                  onClick={() => useWorkspace.getState().setFileSort((prev) => ({ ...prev, reverse: !prev.reverse }))}
+                  onClick={() => updateFileSort((prev) => ({ ...prev, reverse: !prev.reverse }))}
                   title={t("sortReverse")}
                   type="button"
                 >
@@ -659,7 +659,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
                 </button>
                 <button
                   className={fileSort.key === "name" ? "is-on" : undefined}
-                  onClick={() => useWorkspace.getState().setFileSort((prev) => ({ ...prev, key: "name" }))}
+                  onClick={() => updateFileSort((prev) => ({ ...prev, key: "name" }))}
                   title={t("sortByName")}
                   type="button"
                 >
@@ -667,7 +667,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
                 </button>
                 <button
                   className={fileSort.key === "title" ? "is-on" : undefined}
-                  onClick={() => useWorkspace.getState().setFileSort((prev) => ({ ...prev, key: "title" }))}
+                  onClick={() => updateFileSort((prev) => ({ ...prev, key: "title" }))}
                   title={t("sortByTitle")}
                   type="button"
                 >

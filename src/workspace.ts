@@ -23,7 +23,7 @@ import {
   resolveNoteUrl,
   samePath,
 } from "./lib/paths"
-import { askDialog, useWorkspace, type TreeNode } from "./store"
+import { askDialog, useWorkspace, type FileSort, type TreeNode } from "./store"
 
 bindLocaleReader(() => useWorkspace.getState().locale)
 
@@ -167,6 +167,17 @@ export async function collectMarkdownFiles(rootPath: string) {
 export function toggleFilesView() {
   const current = useWorkspace.getState().filesView
   useWorkspace.getState().setFilesView(current === "tree" ? "list" : "tree")
+  void persistPreference()
+}
+
+export function setSidebarMode(mode: "files" | "outline" | "search") {
+  useWorkspace.getState().setSidebarMode(mode)
+  void persistPreference()
+}
+
+export function updateFileSort(mutator: (prev: FileSort) => FileSort) {
+  useWorkspace.getState().setFileSort(mutator)
+  void persistPreference()
 }
 
 export async function refreshTree() {
@@ -286,7 +297,7 @@ export async function openPathAtLine(path: string, line: number) {
 
 export function openGlobalSearch() {
   if (useWorkspace.getState().sidebarCollapsed) useWorkspace.getState().setSidebarCollapsed(false)
-  useWorkspace.getState().setSidebarMode("search")
+  setSidebarMode("search")
 }
 
 async function saveTab(id: string) {
@@ -357,11 +368,7 @@ export async function setAutoSave(on: boolean) {
       if (tab.path && documents.isDirty(tab.id)) scheduleSave(tab.id)
     }
   }
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export function toggleAutoSave() {
@@ -505,6 +512,7 @@ export function toggleSplitPreview() {
 
 export function toggleSidebar() {
   useWorkspace.getState().setSidebarCollapsed(!useWorkspace.getState().sidebarCollapsed)
+  void persistPreference()
 }
 
 export async function createEntry(parent: string, isDir: boolean) {
@@ -803,6 +811,10 @@ function captureActiveView() {
   return { ...state.tabViews, [tab.path]: view }
 }
 
+let persistTimer = 0
+let persistChain: Promise<void> = Promise.resolve()
+let persistDirty = false
+
 async function persistSession() {
   const tabViews = captureActiveView()
   useWorkspace.getState().setTabViews(tabViews)
@@ -832,11 +844,35 @@ async function persistSession() {
     smartPaste: state.smartPaste,
     splitPreview: state.splitPreview,
     customTheme: state.customTheme,
+    sidebarMode: state.sidebarMode,
+    filesView: state.filesView,
+    foldersFirst: state.fileSort.foldersFirst,
+    fileSortKey: state.fileSort.key,
+    fileSortReverse: state.fileSort.reverse,
     tabViews,
     lastRoot: state.root,
     openTabs,
     activeTab: active,
   })
+  persistDirty = false
+}
+
+function queuePersistSession() {
+  persistDirty = true
+  window.clearTimeout(persistTimer)
+  persistTimer = window.setTimeout(() => {
+    persistChain = persistChain
+      .catch(() => undefined)
+      .then(() => persistSession())
+      .catch(() => undefined)
+  }, 450)
+}
+
+async function flushPersistSession() {
+  window.clearTimeout(persistTimer)
+  persistTimer = 0
+  persistChain = persistChain.catch(() => undefined).then(() => persistSession())
+  await persistChain
 }
 
 export async function applyCustomTheme(enabled = useWorkspace.getState().customTheme) {
@@ -869,16 +905,19 @@ export function syncWindowTitle() {
 
 export function toggleToolbar() {
   useWorkspace.getState().setToolbarVisible(!useWorkspace.getState().toolbarVisible)
+  void persistPreference()
 }
 
 export function toggleFocusMode() {
   useWorkspace.getState().setFocusMode(!useWorkspace.getState().focusMode)
+  void persistPreference()
 }
 
 export function toggleTypewriterMode() {
   const next = !useWorkspace.getState().typewriterMode
   useWorkspace.getState().setTypewriterMode(next)
   editorBridge.current?.setTypewriter(next)
+  void persistPreference()
 }
 
 function onKey(event: KeyboardEvent) {
@@ -1060,8 +1099,13 @@ export function startWorkspace() {
   }
   window.addEventListener("languagechange", onLanguage)
   cleanups.push(() => window.removeEventListener("languagechange", onLanguage))
-  const timer = window.setInterval(() => { void persistSession().catch(() => undefined) }, 4000)
-  cleanups.push(() => window.clearInterval(timer))
+  const timer = window.setInterval(() => {
+    if (persistDirty) void queuePersistSession()
+  }, 4000)
+  cleanups.push(() => {
+    window.clearInterval(timer)
+    window.clearTimeout(persistTimer)
+  })
 
   void api.onFilesChanged((paths) => { void onFilesChanged(paths) }).then((unlisten) => {
     if (cancelled) unlisten()
@@ -1085,7 +1129,7 @@ export function startWorkspace() {
         if (choice.action !== "quit") return
       }
       try {
-        await persistSession()
+        await flushPersistSession()
       } catch {
         /* Closing should still succeed if settings cannot be written. */
       }
@@ -1129,6 +1173,15 @@ export function startWorkspace() {
       useWorkspace.getState().setSmartPaste(settings.smartPaste !== false)
       useWorkspace.getState().setSplitPreview(!!settings.splitPreview)
       useWorkspace.getState().setCustomTheme(settings.customTheme !== false)
+      useWorkspace.getState().setSidebarMode(
+        settings.sidebarMode === "outline" || settings.sidebarMode === "search" ? settings.sidebarMode : "files",
+      )
+      useWorkspace.getState().setFilesView(settings.filesView === "list" ? "list" : "tree")
+      useWorkspace.getState().setFileSort({
+        foldersFirst: settings.foldersFirst !== false,
+        key: settings.fileSortKey === "title" ? "title" : "name",
+        reverse: !!settings.fileSortReverse,
+      })
       useWorkspace.getState().setTabViews(settings.tabViews ?? {})
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
@@ -1168,143 +1221,83 @@ export function startWorkspace() {
 export async function setTheme(theme: ThemeChoice) {
   useWorkspace.getState().setTheme(theme)
   applyTheme(theme)
-  try {
-    await persistSession()
-  } catch {
-    /* Theme still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setLocale(locale: LocaleChoice) {
   useWorkspace.getState().setLocale(locale)
   applyDocumentLang()
-  try {
-    await persistSession()
-  } catch {
-    /* Locale still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setFontSize(size: number) {
   useWorkspace.getState().setFontSize(size)
   applyTypography(size, useWorkspace.getState().contentWidth)
-  try {
-    await persistSession()
-  } catch {
-    /* Typography still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setContentWidth(width: ContentWidth) {
   useWorkspace.getState().setContentWidth(width)
   applyTypography(useWorkspace.getState().fontSize, width)
-  try {
-    await persistSession()
-  } catch {
-    /* Typography still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setInlineMath(on: boolean) {
   useWorkspace.getState().setInlineMath(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setBlockMath(on: boolean) {
   useWorkspace.getState().setBlockMath(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setMermaidDiagrams(on: boolean) {
   useWorkspace.getState().setMermaidDiagrams(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setPreferRelativeImages(on: boolean) {
   useWorkspace.getState().setPreferRelativeImages(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setImageDotSlash(on: boolean) {
   useWorkspace.getState().setImageDotSlash(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setDefaultLineEnding(ending: LineEndingChoice) {
   useWorkspace.getState().setDefaultLineEnding(ending)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setOpenExportFolder(on: boolean) {
   useWorkspace.getState().setOpenExportFolder(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setExportBareHtml(on: boolean) {
   useWorkspace.getState().setExportBareHtml(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setAutoPair(on: boolean) {
   useWorkspace.getState().setAutoPair(on)
   editorBridge.current?.setBehavior(on, useWorkspace.getState().smartPaste)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setSmartPaste(on: boolean) {
   useWorkspace.getState().setSmartPaste(on)
   editorBridge.current?.setBehavior(useWorkspace.getState().autoPair, on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function setCustomTheme(on: boolean) {
   useWorkspace.getState().setCustomTheme(on)
   await applyCustomTheme(on)
-  try {
-    await persistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
-  }
+  void persistPreference()
 }
 
 export async function openThemesFolder() {
@@ -1330,8 +1323,12 @@ export async function clearRecentRoots() {
 }
 
 export async function persistPreference() {
+  queuePersistSession()
+}
+
+export async function flushPreferences() {
   try {
-    await persistSession()
+    await flushPersistSession()
   } catch {
     /* Preference still applies locally when persistence fails. */
   }
