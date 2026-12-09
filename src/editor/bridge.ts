@@ -1,8 +1,15 @@
 import type { EditorView } from "@codemirror/view"
+import type { FenceInfo } from "./format"
 
 export type EditorViewState = {
   cursor: number
   scrollTop: number
+}
+
+export type ContextMenuInfo = {
+  x: number
+  y: number
+  fence: FenceInfo | null
 }
 
 export type EditorHandle = {
@@ -45,9 +52,11 @@ export const editorBridge: {
   onDoc: (id: string, text: string, line: number, docChanged: boolean) => void
   onImage: (file: File) => void
   onLink: (url: string) => void
+  onContextMenu: (info: ContextMenuInfo) => void
 } = {
   current: null,
   onDoc: () => undefined,
   onImage: () => undefined,
   onLink: () => undefined,
+  onContextMenu: () => undefined,
 }

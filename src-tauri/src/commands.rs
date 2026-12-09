@@ -76,7 +76,11 @@ fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Result<PathBuf, 
     Ok(canonical)
 }
 
-fn place_note(app: &AppHandle, state: &AppState, path: &Path) -> Result<(PathBuf, PathBuf), String> {
+fn place_note(
+    app: &AppHandle,
+    state: &AppState,
+    path: &Path,
+) -> Result<(PathBuf, PathBuf), String> {
     let resolved = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, path).ok()
@@ -99,7 +103,11 @@ fn root_changed(current_root: Option<&str>, root: &Path) -> bool {
 }
 
 #[tauri::command]
-pub fn pick_folder(app: AppHandle, state: State<AppState>, title: String) -> Result<Option<String>, String> {
+pub fn pick_folder(
+    app: AppHandle,
+    state: State<AppState>,
+    title: String,
+) -> Result<Option<String>, String> {
     let picked = app.dialog().file().set_title(title).blocking_pick_folder();
     let Some(file) = picked else {
         return Ok(None);
@@ -110,7 +118,11 @@ pub fn pick_folder(app: AppHandle, state: State<AppState>, title: String) -> Res
 }
 
 #[tauri::command]
-pub fn open_known_root(app: AppHandle, state: State<AppState>, path: String) -> Result<String, String> {
+pub fn open_known_root(
+    app: AppHandle,
+    state: State<AppState>,
+    path: String,
+) -> Result<String, String> {
     let candidate = PathBuf::from(&path);
     if !candidate.exists() {
         return Err("missing-folder".into());
@@ -137,7 +149,11 @@ pub fn pick_markdown_file(
     title: String,
     current_root: Option<String>,
 ) -> Result<Option<OpenedNote>, String> {
-    let mut dialog = app.dialog().file().set_title(title).add_filter("Markdown", &["md", "markdown"]);
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .add_filter("Markdown", &["md", "markdown"]);
     if let Some(root) = current_root.as_ref().filter(|root| !root.is_empty()) {
         dialog = dialog.set_directory(PathBuf::from(root));
     }
@@ -175,7 +191,12 @@ pub fn read_note(state: State<AppState>, path: String) -> Result<NoteDto, String
 }
 
 #[tauri::command]
-pub fn write_note(state: State<AppState>, path: String, text: String, line_ending: String) -> Result<(), String> {
+pub fn write_note(
+    state: State<AppState>,
+    path: String,
+    text: String,
+    line_ending: String,
+) -> Result<(), String> {
     let file = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
@@ -184,7 +205,12 @@ pub fn write_note(state: State<AppState>, path: String, text: String, line_endin
 }
 
 #[tauri::command]
-pub fn create_entry(state: State<AppState>, parent: String, name: String, is_dir: bool) -> Result<String, String> {
+pub fn create_entry(
+    state: State<AppState>,
+    parent: String,
+    name: String,
+    is_dir: bool,
+) -> Result<String, String> {
     files::validate_name(&name)?;
     let parent = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
@@ -212,7 +238,11 @@ pub fn create_entry(state: State<AppState>, parent: String, name: String, is_dir
 }
 
 #[tauri::command]
-pub fn rename_path(state: State<AppState>, path: String, new_name: String) -> Result<String, String> {
+pub fn rename_path(
+    state: State<AppState>,
+    path: String,
+    new_name: String,
+) -> Result<String, String> {
     files::validate_name(&new_name)?;
     let source = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
@@ -266,7 +296,12 @@ pub fn reveal_path(state: State<AppState>, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn write_image(state: State<AppState>, note_path: String, bytes_b64: String, ext: String) -> Result<String, String> {
+pub fn write_image(
+    state: State<AppState>,
+    note_path: String,
+    bytes_b64: String,
+    ext: String,
+) -> Result<String, String> {
     let note = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&note_path))?
@@ -290,11 +325,29 @@ pub fn write_image(state: State<AppState>, note_path: String, bytes_b64: String,
     Ok(format!("assets/{name}"))
 }
 
+/// Canonicalize a local image and open it for the asset protocol so the webview can load it.
+#[tauri::command]
+pub fn expose_image(
+    app: AppHandle,
+    state: State<AppState>,
+    path: String,
+) -> Result<String, String> {
+    let file = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_image_file(&roots, Path::new(&path))?
+    };
+    app.asset_protocol_scope()
+        .allow_file(&file)
+        .map_err(|error| error.to_string())?;
+    Ok(files::path_string(&file))
+}
+
 #[tauri::command]
 pub fn read_bytes(state: State<AppState>, path: String) -> Result<BytesDto, String> {
     let file = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
-        files::resolve_allowed(&roots, Path::new(&path))?
+        files::resolve_image_file(&roots, Path::new(&path))
+            .or_else(|_| files::resolve_allowed(&roots, Path::new(&path)))?
     };
     files::read_bytes_at(&file)
 }
@@ -329,7 +382,9 @@ pub fn save_note_as(
     let picked = if picked
         .extension()
         .and_then(|extension| extension.to_str())
-        .map(|extension| extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown"))
+        .map(|extension| {
+            extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
+        })
         .unwrap_or(false)
     {
         picked
@@ -384,7 +439,7 @@ pub fn export_html(
         for copy in copies {
             let source = {
                 let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
-                files::resolve_allowed(&roots, Path::new(&copy.source))?
+                files::resolve_image_file(&roots, Path::new(&copy.source))?
             };
             let file_name = files::sanitize_file_name(&copy.file_name)?;
             fs::copy(&source, assets.join(file_name)).map_err(|error| error.to_string())?;
@@ -394,7 +449,11 @@ pub fn export_html(
 }
 
 #[tauri::command]
-pub fn search_notes(state: State<AppState>, root: String, query: String) -> Result<Vec<files::SearchHit>, String> {
+pub fn search_notes(
+    state: State<AppState>,
+    root: String,
+    query: String,
+) -> Result<Vec<files::SearchHit>, String> {
     let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
     let path = files::resolve_allowed(&roots, Path::new(&root))?;
     if !path.is_dir() {

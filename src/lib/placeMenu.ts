@@ -46,3 +46,28 @@ export function rectFromEvent(target: HTMLElement): MenuAnchor {
     height: rect.height,
   }
 }
+
+export function anchorFromPoint(x: number, y: number): MenuAnchor {
+  return { left: x, top: y, right: x, bottom: y, width: 0, height: 0 }
+}
+
+/** Place a flyout beside a trigger, flipping/clamping so it stays in the viewport. */
+export function placeFlyout(
+  trigger: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
+  width: number,
+  height: number,
+  gap = 4,
+): { left: number; top: number } {
+  const vw = globalThis.innerWidth
+  const vh = globalThis.innerHeight
+  let left = trigger.right + gap
+  if (left + width > vw - PAD) {
+    left = Math.max(PAD, trigger.left - gap - width)
+  }
+  let top = trigger.top
+  if (top + height > vh - PAD) {
+    top = Math.max(PAD, vh - height - PAD)
+  }
+  if (top < PAD) top = PAD
+  return { left, top }
+}

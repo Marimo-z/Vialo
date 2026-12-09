@@ -1,22 +1,25 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language"
-import { languages } from "@codemirror/language-data"
 import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
-import { classHighlighter } from "@lezer/highlight"
+import { codeHighlighter, preloadFenceLanguages, resolveCodeLanguage } from "./codeHighlight"
 import { GFM } from "@lezer/markdown"
 import { t } from "../i18n"
-import { resolveNoteUrl } from "../lib/paths"
-import { api } from "../api"
+import { resolveDisplayImageSrc, syncImageSrc } from "../lib/imageSrc"
 import { useWorkspace } from "../store"
 import { autoPair } from "./autoPair"
 import { editorBridge } from "./bridge"
+import { fenceLangPicker } from "./fenceLangPicker"
+import { fenceAt } from "./format"
+import { tableAction, tableEditField } from "./tableOps"
+import { tableToolbar } from "./tableToolbar"
 import {
   defaultPreviewOptions,
   livePreview,
   previewOptionsFacet,
+  resolveImageAsyncFacet,
   resolveImageFacet,
   type PreviewOptions,
 } from "./livePreview"
@@ -32,17 +35,18 @@ export const previewOptionsCompartment = new Compartment()
 export const behaviorCompartment = new Compartment()
 
 export function imageResolver(noteDir: string) {
-  return (url: string) => {
-    const trimmed = url.trim()
-    if (/^(https?:|data:|asset:)/i.test(trimmed)) return trimmed
-    const absolute = noteDir ? resolveNoteUrl(noteDir, trimmed) : null
-    if (!absolute) return trimmed
-    try {
-      return api.imageSrc(absolute)
-    } catch {
-      return trimmed
-    }
-  }
+  return (url: string) => syncImageSrc(noteDir, url)
+}
+
+export function imageAsyncResolver(noteDir: string) {
+  return (url: string) => resolveDisplayImageSrc(noteDir, url)
+}
+
+export function imageExtensions(noteDir: string): Extension[] {
+  return [
+    resolveImageFacet.of(imageResolver(noteDir)),
+    resolveImageAsyncFacet.of(imageAsyncResolver(noteDir)),
+  ]
 }
 
 export function behaviorExtensions(autoPairOn: boolean, smartPasteOn: boolean): Extension[] {
@@ -82,7 +86,7 @@ export function modeEffects(
 ) {
   return [
     liveCompartment.reconfigure(sourceMode ? [] : livePreview()),
-    imageCompartment.reconfigure(resolveImageFacet.of(imageResolver(noteDir))),
+    imageCompartment.reconfigure(imageExtensions(noteDir)),
     gutterCompartment.reconfigure(sourceMode ? lineNumbers() : []),
     appearanceCompartment.reconfigure(EditorView.editorAttributes.of({ class: sourceMode ? "is-source" : "is-live" })),
     typewriterCompartment.reconfigure(typewriter ? typewriterExtension() : []),
@@ -108,22 +112,27 @@ export function linkAt(view: EditorView, pos: number): string | null {
 export function editorExtensions(onUpdate: Extension): Extension[] {
   const autoPairOn = useWorkspace.getState().autoPair
   const smartPasteOn = useWorkspace.getState().smartPaste
+  preloadFenceLanguages()
   return [
+    // Must update before live preview so a cell-edit effect is visible while decorations rebuild.
+    tableEditField,
     liveCompartment.of(livePreview()),
-    imageCompartment.of(resolveImageFacet.of((url) => url)),
+    imageCompartment.of(imageExtensions("")),
     gutterCompartment.of([]),
     appearanceCompartment.of(EditorView.editorAttributes.of({ class: "is-live" })),
     typewriterCompartment.of([]),
     previewOptionsCompartment.of(previewOptionsFacet.of(defaultPreviewOptions)),
     behaviorCompartment.of(behaviorExtensions(autoPairOn, smartPasteOn)),
     markdown({
-      codeLanguages: languages,
+      codeLanguages: (info) => resolveCodeLanguage(info),
       extensions: GFM,
       addKeymap: true,
       completeHTMLTags: false,
       pasteURLAsLink: false,
     }),
-    syntaxHighlighting(classHighlighter),
+    fenceLangPicker,
+    tableToolbar,
+    syntaxHighlighting(codeHighlighter),
     history(),
     drawSelection(),
     highlightActiveLine(),
@@ -136,7 +145,31 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
       "&.cm-focused .cm-cursor": { borderLeftColor: "var(--caret) !important" },
     }),
     placeholder(t("startWriting")),
-    keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+    keymap.of([
+      {
+        key: "Ctrl-Enter",
+        run: (view) => tableAction(view, "rowBelow"),
+      },
+      {
+        key: "Alt-ArrowUp",
+        run: (view) => tableAction(view, "rowUp"),
+      },
+      {
+        key: "Alt-ArrowDown",
+        run: (view) => tableAction(view, "rowDown"),
+      },
+      {
+        key: "Alt-ArrowLeft",
+        run: (view) => tableAction(view, "colLeftMove"),
+      },
+      {
+        key: "Alt-ArrowRight",
+        run: (view) => tableAction(view, "colRightMove"),
+      },
+      ...defaultKeymap,
+      ...historyKeymap,
+      indentWithTab,
+    ]),
     onUpdate,
     EditorView.domEventHandlers({
       paste(event) {
@@ -161,6 +194,24 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
         if (!url) return false
         event.preventDefault()
         editorBridge.onLink(url)
+        return true
+      },
+      contextmenu(event, view) {
+        event.preventDefault()
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+        if (pos != null) {
+          const line = view.state.doc.lineAt(pos)
+          const selection = view.state.selection.main
+          if (selection.empty || pos < selection.from || pos > selection.to) {
+            view.dispatch({ selection: { anchor: Math.min(Math.max(pos, line.from), line.to) } })
+          }
+        }
+        const head = view.state.selection.main.head
+        editorBridge.onContextMenu({
+          x: event.clientX,
+          y: event.clientY,
+          fence: fenceAt(view, head),
+        })
         return true
       },
     }),

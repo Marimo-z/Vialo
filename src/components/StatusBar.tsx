@@ -16,9 +16,9 @@ import { TipButton } from "./Tip"
 
 function IconSidebar({ collapsed }: { collapsed: boolean }) {
   return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 16 16">
-      {collapsed ? <path d="M6 3.5 10.5 8 6 12.5" /> : <path d="M10 3.5 5.5 8 10 12.5" />}
-      <path d="M3 2.5h10v11H3z" opacity="0.35" />
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 16 16">
+      <rect height="11" rx="1.2" width="10" x="3" y="2.5" />
+      <path d={collapsed ? "M6.2 2.5v11" : "M7.8 2.5v11"} />
     </svg>
   )
 }

@@ -94,8 +94,13 @@ function toast(message: string) {
   }, 3200)
 }
 
-function toNode(entry: { name: string; path: string; isDir: boolean }): TreeNode {
-  return { name: entry.name, path: entry.path, isDir: entry.isDir, children: null }
+function toNode(entry: { name: string; path: string; isDir: boolean; hasChildren?: boolean }): TreeNode {
+  return {
+    name: entry.name,
+    path: entry.path,
+    isDir: entry.isDir,
+    children: entry.isDir ? (entry.hasChildren === false ? [] : null) : null,
+  }
 }
 
 function activeTab() {
@@ -222,6 +227,8 @@ export async function openFile() {
 }
 
 export async function openPath(path: string) {
+  const existing = useWorkspace.getState().tabs.find((tab) => tab.path && samePath(tab.path, path))
+  if (existing && existing.id === useWorkspace.getState().activeId) return
   try {
     const note = await api.readNote(path)
     openTabFromNote(path, note, true)
@@ -385,32 +392,37 @@ export async function flushAll() {
   }
 }
 
-export async function closeTab(id: string) {
+async function confirmCloseDirty(id: string): Promise<boolean> {
+  if (!documents.isDirty(id)) return true
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
-  const doc = documents.get(id)
-  if (tab && !tab.path && doc && doc.text !== doc.savedText && doc.text.trim()) {
-    const choice = await askDialog({
-      title: t("closeDirty"),
-      body: t("closeDirtyBody"),
-      actions: [
-        { id: "cancel", label: t("cancel"), tone: "ghost" },
-        { id: "discard", label: t("discard"), tone: "danger" },
-        { id: "save", label: t("saveAndClose"), tone: "primary" },
-      ],
-    })
-    if (choice.action === "cancel") return
-    if (choice.action === "save") {
-      const saved = await saveAs(id)
-      if (!saved) return
-    }
-  } else if (tab?.path) {
-    try {
-      await saveTab(id)
-    } catch (error) {
-      toast(explain(error))
-      return
-    }
+  if (!tab) return true
+  clearSaveTimer(id)
+  const choice = await askDialog({
+    title: t("save"),
+    body: t("unsavedConfirmBody"),
+    actions: [
+      { id: "save", label: t("save"), tone: "primary" },
+      { id: "discard", label: t("discard"), tone: "secondary" },
+      { id: "cancel", label: t("cancel"), tone: "ghost" },
+    ],
+  })
+  if (choice.action === "cancel") return false
+  if (choice.action === "discard") return true
+  if (!tab.path) {
+    const saved = await saveAs(id)
+    return saved
   }
+  try {
+    await saveTab(id)
+    return !documents.isDirty(id)
+  } catch (error) {
+    toast(explain(error))
+    return false
+  }
+}
+
+export async function closeTab(id: string) {
+  if (!(await confirmCloseDirty(id))) return
   window.clearTimeout(saveTimers.get(id))
   documents.remove(id)
   editorBridge.current?.forget(id)
@@ -422,7 +434,8 @@ export async function closeTab(id: string) {
   syncWindowTitle()
 }
 
-export function activateTab(id: string) {
+export async function activateTab(id: string) {
+  if (useWorkspace.getState().activeId === id) return
   useWorkspace.getState().setActive(id)
   syncWindowTitle()
 }
@@ -432,7 +445,7 @@ export function cycleTab(direction: number) {
   if (!state.tabs.length || !state.activeId) return
   const index = state.tabs.findIndex((tab) => tab.id === state.activeId)
   const next = (index + direction + state.tabs.length) % state.tabs.length
-  state.setActive(state.tabs[next].id)
+  void activateTab(state.tabs[next].id)
 }
 
 export function toggleSource() {
@@ -477,7 +490,9 @@ export async function createEntry(parent: string, isDir: boolean) {
   const name = choice.value.trim() || (isDir ? "notes" : "untitled")
   try {
     const path = await api.createEntry(parent, name, isDir)
-    if (!isDir) openTabFromNote(path, { text: "", lineEnding: defaultEnding() }, true)
+    if (!isDir) {
+      openTabFromNote(path, { text: "", lineEnding: defaultEnding() }, true)
+    }
     await reloadDirectory(parent)
   } catch (error) {
     toast(explain(error))
@@ -548,6 +563,50 @@ export async function reveal(path: string) {
   } catch (error) {
     toast(explain(error))
   }
+}
+
+export async function duplicateEntry(path: string) {
+  try {
+    const note = await api.readNote(path)
+    const parent = parentDir(path)
+    const name = baseName(path)
+    const match = /^(.*?)(\.[^.]+)?$/.exec(name)
+    const stem = match?.[1] || name
+    const ext = match?.[2] || ".md"
+    let nextName = `${stem} copy${ext}`
+    let created = ""
+    for (let attempt = 1; attempt <= 20; attempt += 1) {
+      try {
+        created = await api.createEntry(parent, nextName, false)
+        break
+      } catch {
+        nextName = `${stem} copy ${attempt + 1}${ext}`
+      }
+    }
+    if (!created) throw new Error("duplicate failed")
+    await api.writeNote(created, note.text, note.lineEnding)
+    await refreshTree()
+    openTabFromNote(created, note, true)
+  } catch (error) {
+    toast(explain(error))
+  }
+}
+
+export async function copyPath(path: string) {
+  try {
+    await navigator.clipboard.writeText(path)
+    toast(t("copiedPath"))
+  } catch (error) {
+    toast(explain(error))
+  }
+}
+
+export async function showProperties(path: string) {
+  await askDialog({
+    title: t("properties"),
+    body: path,
+    actions: [{ id: "ok", label: t("confirm"), tone: "primary" }],
+  })
 }
 
 export async function exportActive() {

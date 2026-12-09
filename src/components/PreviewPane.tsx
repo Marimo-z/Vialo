@@ -1,22 +1,24 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { renderMarkdown } from "../export/markdown"
-import { resolveNoteUrl } from "../lib/paths"
-import { api } from "../api"
+import { resolveDisplayImageSrc } from "../lib/imageSrc"
 import { useWorkspace } from "../store"
 
-function rewriteImages(html: string, noteDir: string): string {
-  return html.replace(/<img\b[^>]*>/g, (tag) =>
-    tag.replace(/\ssrc="([^"]*)"/, (_match, src: string) => {
-      if (/^(https?:|data:|asset:)/i.test(src)) return ` src="${src}"`
-      const absolute = noteDir ? resolveNoteUrl(noteDir, src) : null
-      if (!absolute) return ` src="${src}"`
-      try {
-        return ` src="${api.imageSrc(absolute)}"`
-      } catch {
-        return ` src="${src}"`
-      }
+async function rewriteImages(html: string, noteDir: string): Promise<string> {
+  const tags = html.match(/<img\b[^>]*>/g) ?? []
+  if (!tags.length) return html
+  const map = new Map<string, string>()
+  await Promise.all(
+    tags.map(async (tag) => {
+      const match = /\ssrc="([^"]*)"/.exec(tag)
+      if (!match) return
+      const src = match[1]
+      if (map.has(src)) return
+      map.set(src, await resolveDisplayImageSrc(noteDir, src))
     }),
+  )
+  return html.replace(/<img\b[^>]*>/g, (tag) =>
+    tag.replace(/\ssrc="([^"]*)"/, (_match, src: string) => ` src="${map.get(src) ?? src}"`),
   )
 }
 
@@ -27,7 +29,18 @@ export function PreviewPane({ id, noteDir }: { id: string; noteDir: string }) {
     () => "",
   )
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
-  const html = rewriteImages(renderMarkdown(text), noteDir)
+  const [html, setHtml] = useState("")
+
+  useEffect(() => {
+    let cancelled = false
+    const rendered = renderMarkdown(text)
+    void rewriteImages(rendered, noteDir).then((next) => {
+      if (!cancelled) setHtml(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [text, noteDir, localeEpoch])
 
   return (
     <div className="preview-pane" key={localeEpoch}>

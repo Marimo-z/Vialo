@@ -24,6 +24,7 @@ pub fn run() {
             commands::delete_path,
             commands::reveal_path,
             commands::write_image,
+            commands::expose_image,
             commands::read_bytes,
             commands::save_note_as,
             commands::export_html,

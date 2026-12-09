@@ -14,7 +14,7 @@ export function TabStrip() {
       <div className="tabs">
         {tabs.map((tab) => (
           <div className={tab.id === activeId ? "tab is-active" : "tab"} key={tab.id}>
-            <button className="tab-name" onClick={() => activateTab(tab.id)} type="button">
+            <button className="tab-name" onClick={() => void activateTab(tab.id)} type="button">
               {dirty[tab.id] ? <i /> : null}
               {noteTitle(tab.path, t("untitled"))}
             </button>

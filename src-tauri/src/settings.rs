@@ -159,7 +159,10 @@ pub struct SessionPatch {
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    let directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     Ok(directory.join("settings.json"))
 }
@@ -182,7 +185,9 @@ pub fn store(app: &AppHandle, settings: &Settings) -> Result<(), String> {
 pub fn remember_root(app: &AppHandle, root: &Path) -> Result<(), String> {
     let mut settings = load(app)?;
     let value = path_string(root);
-    settings.recent_roots.retain(|item| !paths_equal(item, root));
+    settings
+        .recent_roots
+        .retain(|item| !paths_equal(item, root));
     settings.recent_roots.insert(0, value.clone());
     settings.recent_roots.truncate(12);
     settings.last_root = Some(value);
@@ -191,7 +196,9 @@ pub fn remember_root(app: &AppHandle, root: &Path) -> Result<(), String> {
 
 pub fn paths_equal(stored: &str, candidate: &Path) -> bool {
     let Ok(stored_path) = dunce::canonicalize(Path::new(stored)) else {
-        return stored.replace('/', "\\").eq_ignore_ascii_case(&path_string(candidate).replace('/', "\\"));
+        return stored
+            .replace('/', "\\")
+            .eq_ignore_ascii_case(&path_string(candidate).replace('/', "\\"));
     };
     let Ok(candidate_path) = dunce::canonicalize(candidate) else {
         return false;
@@ -200,7 +207,10 @@ pub fn paths_equal(stored: &str, candidate: &Path) -> bool {
 }
 
 pub fn is_known_root(settings: &Settings, candidate: &Path) -> bool {
-    settings.recent_roots.iter().any(|root| paths_equal(root, candidate))
+    settings
+        .recent_roots
+        .iter()
+        .any(|root| paths_equal(root, candidate))
 }
 
 pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, String> {
@@ -253,7 +263,11 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         })
         .collect();
     if let Some(root) = patch.last_root.as_deref() {
-        if settings.recent_roots.iter().any(|item| item == root || paths_equal(item, Path::new(root))) {
+        if settings
+            .recent_roots
+            .iter()
+            .any(|item| item == root || paths_equal(item, Path::new(root)))
+        {
             settings.last_root = Some(root.to_string());
         }
     }
@@ -267,7 +281,9 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
                 .any(|root| path_starts_with(path, root))
         })
         .collect();
-    settings.active_tab = patch.active_tab.filter(|path| settings.open_tabs.iter().any(|tab| tab == path));
+    settings.active_tab = patch
+        .active_tab
+        .filter(|path| settings.open_tabs.iter().any(|tab| tab == path));
     store(app, &settings)?;
     Ok(settings)
 }
@@ -280,7 +296,10 @@ pub fn clear_recent_roots(app: &AppHandle) -> Result<Settings, String> {
 }
 
 pub fn themes_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    let directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
     let themes = directory.join("themes");
     fs::create_dir_all(&themes).map_err(|error| error.to_string())?;
     Ok(themes)
@@ -308,7 +327,13 @@ pub fn open_themes_folder(app: &AppHandle) -> Result<(), String> {
 }
 
 fn path_starts_with(path: &str, root: &str) -> bool {
-    let path = path.replace('\\', "/").trim_end_matches('/').to_ascii_lowercase();
-    let root = root.replace('\\', "/").trim_end_matches('/').to_ascii_lowercase();
+    let path = path
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+    let root = root
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
     path == root || path.starts_with(&(root + "/"))
 }

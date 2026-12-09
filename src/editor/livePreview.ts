@@ -3,9 +3,25 @@ import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/st
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { fenceInfo, findMathRanges, renderKatex, renderMermaid } from "./diagrams"
+import {
+  findTableAt,
+  parseTableSource,
+  positionForTableCell,
+  setCellValue,
+  tableEditEffect,
+  tableEditField,
+} from "./tableOps"
 
 export const resolveImageFacet = Facet.define<(url: string) => string, (url: string) => string>({
   combine: (values) => (values.length ? values[values.length - 1] : (url) => url),
+})
+
+export const resolveImageAsyncFacet = Facet.define<
+  (url: string) => Promise<string>,
+  (url: string) => Promise<string>
+>({
+  combine: (values) =>
+    values.length ? values[values.length - 1] : async (url) => url,
 })
 
 export type PreviewOptions = {
@@ -25,21 +41,51 @@ export const previewOptionsFacet = Facet.define<PreviewOptions, PreviewOptions>(
 })
 
 class ImageWidget extends WidgetType {
-  constructor(readonly src: string, readonly alt: string) {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+    readonly width?: number,
+    readonly center = false,
+    readonly caption = true,
+    readonly resolveAsync?: (url: string) => Promise<string>,
+    readonly rawSrc?: string,
+  ) {
     super()
   }
   eq(other: ImageWidget) {
-    return other.src === this.src && other.alt === this.alt
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.center === this.center &&
+      other.caption === this.caption &&
+      other.rawSrc === this.rawSrc
+    )
   }
   toDOM() {
     const figure = document.createElement("figure")
-    figure.className = "vp-figure"
+    figure.className = this.center ? "vp-figure is-center" : "vp-figure"
     const image = document.createElement("img")
-    image.src = this.src
     image.alt = this.alt
     image.draggable = false
+    if (this.width) image.width = this.width
+    image.addEventListener("error", () => {
+      figure.classList.add("is-broken")
+    })
+    image.addEventListener("load", () => {
+      figure.classList.remove("is-broken")
+    })
+    const pending = this.rawSrc && this.resolveAsync ? this.resolveAsync(this.rawSrc) : null
+    if (pending) {
+      // Assign src only after the file is exposed. A denied asset request is cached by the webview.
+      void pending.then((url) => {
+        if (image.isConnected) image.src = url || this.src
+      })
+    } else if (this.src) {
+      image.src = this.src
+    }
     figure.appendChild(image)
-    if (this.alt) {
+    if (this.caption && this.alt) {
       const caption = document.createElement("figcaption")
       caption.textContent = this.alt
       figure.appendChild(caption)
@@ -48,6 +94,30 @@ class ImageWidget extends WidgetType {
   }
   ignoreEvent() {
     return false
+  }
+}
+
+export function parseHtmlImage(html: string): {
+  src: string
+  alt: string
+  width?: number
+  center: boolean
+} | null {
+  const img = /<img\b[^>]*>/i.exec(html)
+  if (!img) return null
+  const tag = img[0]
+  const src = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)
+  const raw = (src?.[1] ?? src?.[2] ?? src?.[3] ?? "").trim()
+  if (!raw) return null
+  const altMatch = /\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag)
+  const widthMatch = /\bwidth\s*=\s*(?:"(\d+)"|'(\d+)'|(\d+))/i.exec(tag)
+  const width = Number(widthMatch?.[1] ?? widthMatch?.[2] ?? widthMatch?.[3] ?? 0) || undefined
+  const center = /\balign\s*=\s*(?:"center"|'center')/i.test(html) || /text-align\s*:\s*center/i.test(html)
+  return {
+    src: raw,
+    alt: altMatch?.[1] ?? altMatch?.[2] ?? "",
+    width,
+    center,
   }
 }
 
@@ -124,39 +194,180 @@ class FrontWidget extends WidgetType {
 }
 
 class TableWidget extends WidgetType {
-  constructor(readonly source: string) {
+  constructor(
+    readonly source: string,
+    readonly from: number,
+    readonly focus: { row: number; col: number } | null = null,
+    readonly editing: { row: number; col: number } | null = null,
+  ) {
     super()
   }
   eq(other: TableWidget) {
-    return other.source === this.source
+    return (
+      other.source === this.source &&
+      other.from === this.from &&
+      other.focus?.row === this.focus?.row &&
+      other.focus?.col === this.focus?.col &&
+      other.editing?.row === this.editing?.row &&
+      other.editing?.col === this.editing?.col
+    )
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const wrap = document.createElement("div")
-    wrap.className = "vp-table-wrap"
-    const rows = parsePipeTable(this.source)
-    if (!rows) {
+    wrap.className = this.focus ? "vp-table-wrap is-active" : "vp-table-wrap"
+    const parsed = parseTableSource(this.source)
+    if (!parsed) {
       wrap.textContent = this.source
       return wrap
     }
     const table = document.createElement("table")
     const head = document.createElement("thead")
     const body = document.createElement("tbody")
-    rows.forEach((cells, index) => {
+    const editingCell: { current: HTMLTableCellElement | null } = { current: null }
+    const paintRow = (cells: string[], rowIndex: number, section: HTMLElement) => {
       const row = document.createElement("tr")
-      for (const cell of cells) {
-        const element = document.createElement(index === 0 ? "th" : "td")
+      cells.forEach((cell, colIndex) => {
+        const element = document.createElement(rowIndex === 0 ? "th" : "td")
         element.textContent = cell
+        element.dataset.row = String(rowIndex)
+        element.dataset.col = String(colIndex)
+        const align = parsed.aligns[colIndex] ?? "none"
+        if (align !== "none") element.style.textAlign = align
+        if (this.focus && this.focus.row === rowIndex && this.focus.col === colIndex) {
+          element.classList.add("is-cell-on")
+        }
+        if (this.editing && this.editing.row === rowIndex && this.editing.col === colIndex) {
+          element.classList.add("is-editing")
+          element.setAttribute("contenteditable", "true")
+          element.spellcheck = false
+          editingCell.current = element
+        }
         row.appendChild(element)
-      }
-      ;(index === 0 ? head : body).appendChild(row)
-    })
+      })
+      section.appendChild(row)
+    }
+    paintRow(parsed.header, 0, head)
+    parsed.rows.forEach((cells, index) => paintRow(cells, index + 1, body))
     table.appendChild(head)
     if (body.childNodes.length) table.appendChild(body)
     wrap.appendChild(table)
+
+    const readCell = (cell: HTMLTableCellElement) => {
+      const row = Number(cell.dataset.row ?? "0")
+      const col = Number(cell.dataset.col ?? "0")
+      return { row, col }
+    }
+    const selectCell = (row: number, col: number, edit: boolean) => {
+      const pos = positionForTableCell(view.state.doc, this.from, row, col)
+      view.dispatch({
+        selection: { anchor: pos },
+        effects: edit ? tableEditEffect.of({ from: this.from, row, col }) : tableEditEffect.of(null),
+      })
+    }
+    const commitCell = (cell: HTMLTableCellElement, next: { row: number; col: number } | null = null) => {
+      if (cell.getAttribute("contenteditable") !== "true") return
+      const { row, col } = readCell(cell)
+      const text = (cell.textContent || "").replace(/\u00a0/g, " ").replace(/\r?\n/g, " ")
+      const original = row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? ""
+      cell.removeAttribute("contenteditable")
+      cell.classList.remove("is-editing")
+      if (text.trim() === original.trim()) {
+        if (next) selectCell(next.row, next.col, true)
+        else view.dispatch({ effects: tableEditEffect.of(null) })
+        return
+      }
+      setCellValue(view, this.from, row, col, text)
+      if (next) {
+        queueMicrotask(() => {
+          const table = findTableAt(view.state.doc, view.state.selection.main.head)
+          const from = table?.from ?? this.from
+          view.dispatch({ effects: tableEditEffect.of({ from, row: next.row, col: next.col }) })
+        })
+      } else {
+        view.dispatch({ effects: tableEditEffect.of(null) })
+      }
+    }
+    const maxCol = parsed.header.length - 1
+    const maxRow = parsed.rows.length
+    const stepCell = (row: number, col: number, delta: 1 | -1) => {
+      let nextCol = col + delta
+      let nextRow = row
+      if (nextCol > maxCol) {
+        nextCol = 0
+        nextRow += 1
+      } else if (nextCol < 0) {
+        nextCol = maxCol
+        nextRow -= 1
+      }
+      if (nextRow < 0 || nextRow > maxRow) return null
+      return { row: nextRow, col: nextCol }
+    }
+
+    wrap.addEventListener("mousedown", (event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const cell = target.closest("th, td")
+      if (!(cell instanceof HTMLTableCellElement) || !wrap.contains(cell)) return
+      if (cell.getAttribute("contenteditable") === "true") return
+      event.preventDefault()
+      event.stopPropagation()
+      const current = wrap.querySelector("th[contenteditable='true'], td[contenteditable='true']")
+      if (current instanceof HTMLTableCellElement) commitCell(current)
+      const { row, col } = readCell(cell)
+      selectCell(row, col, true)
+    })
+    wrap.addEventListener("keydown", (event) => {
+      const target = event.target
+      if (!(target instanceof HTMLTableCellElement) || target.getAttribute("contenteditable") !== "true") return
+      const { row, col } = readCell(target)
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault()
+        const next = row < maxRow ? { row: row + 1, col } : null
+        commitCell(target, next)
+        return
+      }
+      if (event.key === "Tab") {
+        event.preventDefault()
+        commitCell(target, stepCell(row, col, event.shiftKey ? -1 : 1))
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        target.textContent = row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? ""
+        target.removeAttribute("contenteditable")
+        target.classList.remove("is-editing")
+        view.dispatch({ effects: tableEditEffect.of(null) })
+        view.focus()
+      }
+    })
+    wrap.addEventListener("focusout", (event) => {
+      const cell = event.target
+      if (!(cell instanceof HTMLTableCellElement) || cell.getAttribute("contenteditable") !== "true") return
+      const next = event.relatedTarget
+      if (next instanceof Node && wrap.contains(next)) return
+      commitCell(cell)
+    })
+
+    const cell = editingCell.current
+    if (cell) {
+      queueMicrotask(() => {
+        if (!cell.isConnected) return
+        cell.focus()
+        const selection = window.getSelection()
+        if (!selection) return
+        const range = document.createRange()
+        range.selectNodeContents(cell)
+        range.collapse(false)
+        selection.removeAllRanges()
+        selection.addRange(range)
+      })
+    }
     return wrap
   }
-  ignoreEvent() {
-    return false
+  ignoreEvent(event: Event) {
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest?.("[contenteditable='true']")) return true
+    return event.type === "mousedown" || event.type === "click" || event.type === "mouseup"
   }
 }
 
@@ -213,21 +424,6 @@ type Range = { from: number; to: number }
 type StyleSpan = Range & { className: string }
 type ReplaceSpan = Range & { deco: Decoration }
 
-function parsePipeTable(source: string): string[][] | null {
-  const lines = source.split("\n").map((line) => line.trim()).filter(Boolean)
-  if (lines.length < 2 || !lines[0].includes("|")) return null
-  if (!/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[1])) return null
-  const rows = lines.filter((_, index) => index !== 1).map(splitRow).filter((row) => row.length > 0)
-  return rows.length ? rows : null
-}
-
-function splitRow(line: string): string[] {
-  let text = line.trim()
-  if (text.startsWith("|")) text = text.slice(1)
-  if (text.endsWith("|")) text = text.slice(0, -1)
-  return text.split("|").map((cell) => cell.trim())
-}
-
 function frontMatter(state: EditorState): { from: number; to: number; inner: string } | null {
   const doc = state.doc
   if (doc.lines < 3 || doc.line(1).text.trim() !== "---") return null
@@ -242,13 +438,16 @@ function frontMatter(state: EditorState): { from: number; to: number; inner: str
   return null
 }
 
+/** Reveal source marks only for an empty caret on the node's lines — never for range drags. */
 function selectionCovers(state: EditorState, from: number, to: number): boolean {
   const start = state.doc.lineAt(from).number
-  const end = state.doc.lineAt(Math.max(from, Math.min(state.doc.length, to - 1))).number
+  const end = state.doc.lineAt(Math.max(from, Math.min(state.doc.length, Math.max(from, to - 1)))).number
   for (const range of state.selection.ranges) {
-    const rangeStart = state.doc.lineAt(range.from).number
-    const rangeEnd = state.doc.lineAt(range.to).number
-    if (rangeStart <= end && rangeEnd >= start) return true
+    // Non-empty selections must keep live preview stable, or mid-drag DOM
+    // rebuilds jump the caret and the doc looks like source mode.
+    if (!range.empty) continue
+    const line = state.doc.lineAt(range.head).number
+    if (line >= start && line <= end) return true
   }
   return false
 }
@@ -343,8 +542,10 @@ function build(state: EditorState): DecorationSet {
   const replaces: ReplaceSpan[] = []
   const styles: StyleSpan[] = []
   const lines = new Map<number, Set<string>>()
+  // Range selections need real text under the caret path; keep block widgets collapsed only for carets.
+  const selecting = state.selection.ranges.some((range) => !range.empty)
   const matter = frontMatter(state)
-  const matterConcealed = !!matter && !selectionCovers(state, matter.from, matter.to)
+  const matterConcealed = !!matter && !selectionCovers(state, matter.from, matter.to) && !selecting
   if (matter) {
     const start = doc.lineAt(matter.from).number
     const end = doc.lineAt(Math.max(matter.from, matter.to - 1)).number
@@ -407,14 +608,36 @@ function build(state: EditorState): DecorationSet {
           }
         }
       }
-      if (node.name === "Image" && !active) {
+      if (node.name === "Image" && !active && !selecting) {
         const marks = node.getChildren("LinkMark")
         const url = node.getChild("URL")
         const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from).trim() : ""
         const raw = url ? doc.sliceString(url.from, url.to).trim() : ""
         const src = state.facet(resolveImageFacet)(raw)
-        replaces.push({ from: node.from, to: node.to, deco: Decoration.replace({ widget: new ImageWidget(src, alt) }) })
+        const resolveAsync = state.facet(resolveImageAsyncFacet)
+        replaces.push({
+          from: node.from,
+          to: node.to,
+          deco: Decoration.replace({ widget: new ImageWidget(src, alt, undefined, false, true, resolveAsync, raw) }),
+        })
         return false
+      }
+      if ((node.name === "HTMLBlock" || node.name === "HTMLTag") && !active && !selecting) {
+        const html = doc.sliceString(node.from, node.to)
+        const image = parseHtmlImage(html)
+        if (image) {
+          const src = state.facet(resolveImageFacet)(image.src)
+          const resolveAsync = state.facet(resolveImageAsyncFacet)
+          replaces.push({
+            from: node.from,
+            to: node.to,
+            deco: Decoration.replace({
+              widget: new ImageWidget(src, image.alt, image.width, image.center, false, resolveAsync, image.src),
+              block: node.name === "HTMLBlock",
+            }),
+          })
+          return false
+        }
       }
       if (node.name === "TaskMarker") {
         const marker = doc.sliceString(node.from, node.to)
@@ -438,7 +661,7 @@ function build(state: EditorState): DecorationSet {
         const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
         for (let line = start; line <= end; line += 1) addLine(lines, doc.line(line).from, "vp-quote")
       }
-      if (node.name === "HorizontalRule" && !concealedMatter && !active) {
+      if (node.name === "HorizontalRule" && !concealedMatter && !active && !selecting) {
         const line = doc.lineAt(node.from)
         replaces.push({ from: line.from, to: line.to, deco: Decoration.replace({ widget: new RuleWidget(), block: true }) })
         return false
@@ -447,7 +670,7 @@ function build(state: EditorState): DecorationSet {
         const startLine = doc.lineAt(node.from)
         const endLine = doc.lineAt(Math.max(node.from, node.to - 1))
         const info = fenceInfo(startLine.text)
-        if (!active && endLine.number > startLine.number) {
+        if (!active && !selecting && endLine.number > startLine.number) {
           const body = fenceBody(doc, startLine.number, endLine.number)
           if (info === "mermaid" && preview.mermaidDiagrams) {
             replaces.push({
@@ -466,8 +689,13 @@ function build(state: EditorState): DecorationSet {
             return false
           }
         }
-        const contentStart = active ? startLine.number : startLine.number + 1
-        const contentEnd = active ? endLine.number : endLine.number - 1
+        // Typora-style: keep fence markers hidden while editing body; only reveal when caret is on them.
+        const concealFence =
+          endLine.number > startLine.number + 1 &&
+          !selectionCovers(state, startLine.from, startLine.to) &&
+          !selectionCovers(state, endLine.from, endLine.to)
+        const contentStart = concealFence ? startLine.number + 1 : startLine.number
+        const contentEnd = concealFence ? endLine.number - 1 : endLine.number
         if (contentEnd >= contentStart) {
           for (let line = contentStart; line <= contentEnd; line += 1) {
             addLine(lines, doc.line(line).from, "vp-code-line")
@@ -475,16 +703,30 @@ function build(state: EditorState): DecorationSet {
             if (line === contentEnd) addLine(lines, doc.line(line).from, "vp-code-end")
           }
         }
-        if (!active && endLine.number > startLine.number + 1) {
+        if (concealFence) {
           replaces.push(hide(startLine.from, Math.min(doc.length, startLine.to + 1)))
           replaces.push(hide(endLine.from, Math.min(doc.length, endLine.to + 1)))
         }
       }
-      if (node.name === "Table" && !active) {
+      // Keep the visual table in live mode even when the caret is inside it.
+      // Source mode still shows raw markdown; range selections temporarily reveal text.
+      if (node.name === "Table" && !selecting) {
+        const focus = active ? findTableAt(doc, state.selection.main.head) : null
+        const edit = state.field(tableEditField, false)
+        const editing =
+          edit && edit.from >= node.from && edit.from <= node.to ? { row: edit.row, col: edit.col } : null
         replaces.push({
           from: node.from,
           to: node.to,
-          deco: Decoration.replace({ widget: new TableWidget(doc.sliceString(node.from, node.to)), block: true }),
+          deco: Decoration.replace({
+            widget: new TableWidget(
+              doc.sliceString(node.from, node.to),
+              node.from,
+              focus ? { row: focus.row, col: focus.col } : null,
+              editing,
+            ),
+            block: true,
+          }),
         })
         return false
       }
@@ -495,7 +737,7 @@ function build(state: EditorState): DecorationSet {
   if (preview.inlineMath || preview.blockMath) {
     for (const range of findMathRanges(doc.toString())) {
       if (range.display ? !preview.blockMath : !preview.inlineMath) continue
-      if (selectionCovers(state, range.from, range.to)) continue
+      if (selecting || selectionCovers(state, range.from, range.to)) continue
       if (matter && range.from >= matter.from && range.to <= matter.to) continue
       if (insideCode(state, range.from, range.to)) continue
       replaces.push({
@@ -512,11 +754,11 @@ function build(state: EditorState): DecorationSet {
   const accepted = takeReplaces(replaces)
   const holes = accepted.map(({ from, to }) => ({ from, to }))
   const painted = paint(styles.flatMap((style) => subtract(style, holes).map((part) => ({ ...part, className: style.className }))))
-  const decorations = []
-  for (const span of accepted) decorations.push(span.deco.range(span.from, span.to))
-  for (const piece of painted) decorations.push(Decoration.mark({ class: piece.classes.join(" ") }).range(piece.from, piece.to))
-  for (const [from, classes] of lines) decorations.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
-  return Decoration.set(decorations, true)
+  const built = []
+  for (const span of accepted) built.push(span.deco.range(span.from, span.to))
+  for (const piece of painted) built.push(Decoration.mark({ class: piece.classes.join(" ") }).range(piece.from, piece.to))
+  for (const [from, classes] of lines) built.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
+  return Decoration.set(built, true)
 }
 
 const refreshLive = StateEffect.define<null>()
@@ -526,8 +768,33 @@ const liveField = StateField.define<DecorationSet>({
     return safeBuild(state)
   },
   update(value, transaction) {
-    if (transaction.docChanged || transaction.selection || transaction.reconfigured || transaction.effects.some((effect) => effect.is(refreshLive))) {
+    if (
+      transaction.docChanged ||
+      transaction.reconfigured ||
+      transaction.effects.some((effect) => effect.is(refreshLive) || effect.is(tableEditEffect))
+    ) {
       return safeBuild(transaction.state)
+    }
+    if (transaction.selection) {
+      const prev = transaction.startState.selection.main
+      const next = transaction.state.selection.main
+      // Rebuild when entering/leaving a range drag, or when the caret changes line.
+      // Skip per-mousemove rebuilds during an active range drag — those rip the DOM
+      // mid-gesture and make the editor look like source mode / kill the selection.
+      if (prev.empty !== next.empty) return safeBuild(transaction.state)
+      if (next.empty) {
+        const prevLine = transaction.startState.doc.lineAt(prev.head).number
+        const nextLine = transaction.state.doc.lineAt(next.head).number
+        if (prevLine !== nextLine) return safeBuild(transaction.state)
+        // Rebuild inside tables so the focused cell highlight / toolbar column stays in sync.
+        if (
+          prev.head !== next.head &&
+          (findTableAt(transaction.startState.doc, prev.head) || findTableAt(transaction.state.doc, next.head))
+        ) {
+          return safeBuild(transaction.state)
+        }
+      }
+      return value
     }
     return value
   },

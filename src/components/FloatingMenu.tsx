@@ -5,11 +5,19 @@ type FloatingMenuProps = {
   anchor: MenuAnchor
   prefer?: "above" | "below"
   minWidth?: number
+  className?: string
   onClose: () => void
   children: ReactNode
 }
 
-export function FloatingMenu({ anchor, prefer = "below", minWidth = 188, onClose, children }: FloatingMenuProps) {
+export function FloatingMenu({
+  anchor,
+  prefer = "below",
+  minWidth = 188,
+  className,
+  onClose,
+  children,
+}: FloatingMenuProps) {
   const menu = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState(() => placeMenu(anchor, minWidth, 160, prefer))
 
@@ -33,7 +41,7 @@ export function FloatingMenu({ anchor, prefer = "below", minWidth = 188, onClose
     <>
       <button aria-label="Close menu" className="menu-backdrop" onClick={onClose} type="button" />
       <div
-        className={`menu is-open origin-${box.origin}`}
+        className={`menu is-open origin-${box.origin}${className ? ` ${className}` : ""}`}
         ref={menu}
         style={{ left: box.left, top: box.top, minWidth }}
       >

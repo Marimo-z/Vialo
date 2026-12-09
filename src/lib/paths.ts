@@ -51,8 +51,26 @@ export function joinUnder(parent: string, relative: string): string | null {
   return parts.join(separator)
 }
 
+/** Strip markdown/link wrappers and normalize Windows path separators for native APIs. */
+export function normalizeLocalPath(value: string): string {
+  let decoded = safeDecode(value.trim().replace(/^<|>$/g, ""))
+  if (/^file:\/\//i.test(decoded)) {
+    try {
+      const href = decoded.replace(/^file:\/+/i, "file:///")
+      decoded = decodeURIComponent(new URL(href).pathname)
+      if (/^\/[a-zA-Z]:\//.test(decoded)) decoded = decoded.slice(1)
+    } catch {
+      decoded = decoded.replace(/^file:\/+/i, "")
+    }
+  }
+  if (/^[a-zA-Z]:[\\/]/.test(decoded) || decoded.startsWith("\\\\")) {
+    return decoded.replace(/\//g, "\\")
+  }
+  return decoded
+}
+
 export function resolveNoteUrl(noteDir: string, url: string): string | null {
-  const decoded = safeDecode(url.trim().replace(/^<|>$/g, ""))
+  const decoded = normalizeLocalPath(url)
   if (!decoded || /^(https?:|data:|mailto:|asset:)/i.test(decoded)) return null
   if (/^[a-zA-Z]:[\\/]/.test(decoded) || decoded.startsWith("\\\\") || decoded.startsWith("/")) {
     return decoded

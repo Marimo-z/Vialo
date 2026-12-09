@@ -12,6 +12,7 @@ export type DirEntry = {
   name: string
   path: string
   isDir: boolean
+  hasChildren?: boolean
 }
 
 export type NoteFile = {
@@ -122,6 +123,7 @@ export const api = {
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   writeImage: (notePath: string, bytesB64: string, ext: string) =>
     invoke<string>("write_image", { notePath, bytesB64, ext }),
+  exposeImage: (path: string) => invoke<string>("expose_image", { path }),
   readBytes: (path: string) => invoke<FileBytes>("read_bytes", { path }),
   saveNoteAs: (title: string, text: string, lineEnding: LineEnding, suggestedName: string, currentRoot: string | null) =>
     invoke<SavedNote | null>("save_note_as", { title, text, lineEnding, suggestedName, currentRoot }),

@@ -69,6 +69,13 @@ export const documents = {
     const doc = docs.get(id)
     return !!doc && (doc.text !== doc.savedText || doc.lineEnding !== doc.savedLineEnding)
   },
+  revert(id: string) {
+    const doc = docs.get(id)
+    if (!doc) return
+    doc.text = doc.savedText
+    doc.lineEnding = doc.savedLineEnding
+    emit()
+  },
   remove(id: string) {
     docs.delete(id)
     emit()

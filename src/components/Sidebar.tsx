@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
 import { documents } from "../docs"
 import { extractOutline, outlineHasChildren, outlineIsVisible } from "../editor/outline"
 import { t } from "../i18n"
-import { baseName, noteTitle, samePath } from "../lib/paths"
-import { rectFromEvent, type MenuAnchor } from "../lib/placeMenu"
-import { useWorkspace, type TreeNode } from "../store"
+import { baseName, noteTitle, parentDir, samePath } from "../lib/paths"
+import { anchorFromPoint, type MenuAnchor } from "../lib/placeMenu"
+import { useWorkspace, type FileSort, type TreeNode } from "../store"
 import {
   collectMarkdownFiles,
+  copyPath,
   createEntry,
   deleteEntry,
+  duplicateEntry,
   openFolder,
+  openGlobalSearch,
   openPath,
   openRecent,
   refreshTree,
   renameEntry,
   reveal,
+  showProperties,
   toggleDirectory,
   toggleFilesView,
 } from "../workspace"
@@ -38,17 +42,29 @@ function useDoc(id: string | null) {
 
 function FolderIcon() {
   return (
-    <svg aria-hidden="true" className="tree-icon" viewBox="0 0 16 16">
-      <path d="M2.5 3.5h4l1.2 1.4H13.5v7.6H2.5z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    <svg aria-hidden="true" className="tree-icon is-folder" viewBox="0 0 16 16">
+      <path
+        d="M1.6 4.1c0-.7.5-1.2 1.2-1.2h3l1.2 1.2h6.2c.7 0 1.2.5 1.2 1.2v6.8c0 .7-.5 1.2-1.2 1.2H2.8c-.7 0-1.2-.5-1.2-1.2V4.1z"
+        fill="currentColor"
+      />
     </svg>
   )
 }
 
 function FileIcon() {
   return (
-    <svg aria-hidden="true" className="tree-icon" viewBox="0 0 16 16">
-      <path d="M4.5 2.5h5l2 2v9H4.5z" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M9.5 2.5v2h2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    <svg aria-hidden="true" className="tree-icon is-file" fill="none" viewBox="0 0 16 16">
+      <path d="M4 2.4h5.1L12 5.3v8.3H4V2.4z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.25" />
+      <path d="M9.1 2.4V5.3H12" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.25" />
+      <path d="M5.6 8h4.8M5.6 10.1h4.8M5.6 12.2h3.2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.15" />
+    </svg>
+  )
+}
+
+function TwistIcon({ open }: { open: boolean }) {
+  return (
+    <svg aria-hidden="true" className={open ? "twist-icon is-open" : "twist-icon"} viewBox="0 0 10 10">
+      <path d="M3.2 1.6 7.4 5 3.2 8.4z" fill="currentColor" />
     </svg>
   )
 }
@@ -57,16 +73,6 @@ function IconPlus() {
   return (
     <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 16 16">
       <path d="M8 3.5v9M3.5 8h9" />
-    </svg>
-  )
-}
-
-function IconMore() {
-  return (
-    <svg aria-hidden="true" fill="currentColor" viewBox="0 0 16 16">
-      <circle cx="8" cy="3.5" r="1.2" />
-      <circle cx="8" cy="8" r="1.2" />
-      <circle cx="8" cy="12.5" r="1.2" />
     </svg>
   )
 }
@@ -90,7 +96,84 @@ function IconListView() {
   )
 }
 
+function IconClose() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="5.2" />
+      <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+    </svg>
+  )
+}
+
+function IconSortFolders() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16">
+      <path d="M2.5 4.2h3.2l1.1 1.1h6.7v6.5H2.5V4.2z" />
+    </svg>
+  )
+}
+
+function IconSortReverse() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 16 16">
+      <path d="M8 12.5V3.5" />
+      <path d="m5.2 6.2 2.8-2.7 2.8 2.7" />
+    </svg>
+  )
+}
+
+function IconSortName() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" viewBox="0 0 16 16">
+      <path d="M4.2 11.5 8 3.8l3.8 7.7" />
+      <path d="M5.4 9h5.2" />
+      <path d="M11.8 12.2v-2.4" />
+      <path d="m10.8 10.8 1 1 1-1" />
+    </svg>
+  )
+}
+
+function IconSortTitle() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" viewBox="0 0 16 16">
+      <path d="M3.5 4.2h9" />
+      <path d="M8 4.2v7.6" />
+      <path d="M11.8 12.2v-2.4" />
+      <path d="m10.8 10.8 1 1 1-1" />
+    </svg>
+  )
+}
+
 type NodeMenu = { path: string; isDir: boolean; anchor: MenuAnchor }
+
+function isDirtyPath(dirtyPaths: string[], path: string) {
+  return dirtyPaths.some((item) => samePath(item, path))
+}
+
+function sortLabel(node: TreeNode, key: FileSort["key"]) {
+  if (key === "title" && !node.isDir) return noteTitle(node.path, node.name)
+  return node.name
+}
+
+function sortNodes(nodes: TreeNode[], sort: FileSort): TreeNode[] {
+  return [...nodes].sort((left, right) => {
+    if (sort.foldersFirst && left.isDir !== right.isDir) return left.isDir ? -1 : 1
+    const cmp = sortLabel(left, sort.key).localeCompare(sortLabel(right, sort.key), undefined, {
+      sensitivity: "base",
+      numeric: true,
+    })
+    return sort.reverse ? -cmp : cmp
+  })
+}
+
+function sortNotes(notes: { name: string; path: string }[], sort: FileSort) {
+  return [...notes].sort((left, right) => {
+    const leftLabel = sort.key === "title" ? noteTitle(left.path, left.name) : left.name
+    const rightLabel = sort.key === "title" ? noteTitle(right.path, right.name) : right.name
+    const cmp = leftLabel.localeCompare(rightLabel, undefined, { sensitivity: "base", numeric: true })
+    return sort.reverse ? -cmp : cmp
+  })
+}
 
 export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
@@ -98,15 +181,31 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
   const recent = useWorkspace((state) => state.recentRoots)
   const mode = useWorkspace((state) => state.sidebarMode)
   const filesView = useWorkspace((state) => state.filesView)
+  const fileSort = useWorkspace((state) => state.fileSort)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
+  const dirty = useWorkspace((state) => state.dirty)
+  const tabs = useWorkspace((state) => state.tabs)
+  const dirtyPaths = useMemo(
+    () => tabs.filter((tab) => tab.path && dirty[tab.id]).map((tab) => tab.path as string),
+    [tabs, dirty],
+  )
   const { text, line } = useDoc(active?.id ?? null)
   const headings = useMemo(() => extractOutline(text), [text])
   const current = [...headings].reverse().find((heading) => heading.line <= line)?.pos
   const [menu, setMenu] = useState<NodeMenu | null>(null)
-  const [footerMenu, setFooterMenu] = useState<MenuAnchor | null>(null)
+  const [footerOpen, setFooterOpen] = useState(false)
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
   const [listBusy, setListBusy] = useState(false)
   const [outlineCollapsed, setOutlineCollapsed] = useState<Record<number, boolean>>({})
+
+  useEffect(() => {
+    if (!footerOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFooterOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [footerOpen])
 
   useEffect(() => {
     if (!root || mode !== "files" || filesView !== "list") {
@@ -133,6 +232,12 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
       cancelled = true
     }
   }, [root, mode, filesView, tree])
+
+  function openNodeMenu(path: string, isDir: boolean, event: ReactMouseEvent) {
+    event.preventDefault()
+    event.stopPropagation()
+    setMenu({ path, isDir, anchor: anchorFromPoint(event.clientX, event.clientY) })
+  }
 
   return (
     <aside className="sidebar" style={{ width }}>
@@ -211,23 +316,23 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
               listBusy ? (
                 <p className="muted">{t("loading")}</p>
               ) : flatNotes.length ? (
-                flatNotes.map((note) => {
+                sortNotes(flatNotes, fileSort).map((note) => {
                   const activeNote = !!active?.path && samePath(active.path, note.path)
+                  const dirty = isDirtyPath(dirtyPaths, note.path)
                   return (
-                    <div className={activeNote ? "tree-row is-active" : "tree-row"} key={note.path} style={{ paddingLeft: 10 }}>
-                      <button className="tree-main" onClick={() => void openPath(note.path)} type="button">
-                        <FileIcon />
-                        <span className="tree-name">{noteTitle(note.path, note.name)}</span>
-                      </button>
-                      <button
-                        className="row-more"
-                        onClick={(event) => {
-                          setMenu({ path: note.path, isDir: false, anchor: rectFromEvent(event.currentTarget) })
-                        }}
-                        type="button"
-                      >
-                        ···
-                      </button>
+                    <div
+                      className="tree-row"
+                      key={note.path}
+                      onContextMenu={(event) => openNodeMenu(note.path, false, event)}
+                      style={{ paddingLeft: 10 }}
+                    >
+                      <div className={activeNote ? "tree-item is-active" : "tree-item"}>
+                        <button className="tree-main" onClick={() => void openPath(note.path)} type="button">
+                          <FileIcon />
+                          <span className="tree-name">{noteTitle(note.path, note.name)}</span>
+                          {dirty ? <i className="tree-dirty" title={t("unsaved")} /> : null}
+                        </button>
+                      </div>
                     </div>
                   )
                 })
@@ -241,8 +346,17 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
                   <span>{baseName(root)}</span>
                 </div>
                 {tree.children?.length ? (
-                  tree.children.map((node) => (
-                    <TreeRow activePath={active?.path ?? null} depth={1} key={node.path} node={node} onMenu={setMenu} />
+                  sortNodes(tree.children, fileSort).map((node, index, list) => (
+                    <TreeRow
+                      activePath={active?.path ?? null}
+                      depth={1}
+                      dirtyPaths={dirtyPaths}
+                      guides={[]}
+                      isLast={index === list.length - 1}
+                      key={node.path}
+                      node={node}
+                      onMenu={setMenu}
+                    />
                   ))
                 ) : (
                   <p className="muted">{t("emptyFolder")}</p>
@@ -286,19 +400,18 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
         </div>
         <TipButton
           className="footer-folder"
-          onClick={() => void (root ? refreshTree() : openFolder())}
-          tip={root ? t("refresh") : t("openFolder")}
+          onClick={() => {
+            if (!root) {
+              void openFolder()
+              return
+            }
+            setFooterOpen((open) => !open)
+          }}
+          tip={root ? t("folderActions") : t("openFolder")}
         >
           {root ? baseName(root) : t("openFolder")}
         </TipButton>
         <div className="footer-side is-right">
-          <TipButton
-            className="icon-button"
-            onClick={(event) => setFooterMenu(rectFromEvent(event.currentTarget))}
-            tip={t("folderActions")}
-          >
-            <IconMore />
-          </TipButton>
           <TipButton
             className={filesView === "list" ? "icon-button is-on" : "icon-button"}
             onClick={toggleFilesView}
@@ -310,29 +423,84 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
       </div>
 
       {menu ? (
-        <FloatingMenu anchor={menu.anchor} onClose={() => setMenu(null)} prefer="below">
-          {menu.isDir ? (
-            <button
-              onClick={() => {
-                setMenu(null)
-                void createEntry(menu.path, false)
-              }}
-              type="button"
-            >
-              {t("newFile")}
-            </button>
+        <FloatingMenu anchor={menu.anchor} minWidth={210} onClose={() => setMenu(null)} prefer="below">
+          {!menu.isDir ? (
+            <>
+              <button
+                onClick={() => {
+                  setMenu(null)
+                  void openPath(menu.path)
+                }}
+                type="button"
+              >
+                {t("openItem")}
+              </button>
+              <button
+                onClick={() => {
+                  setMenu(null)
+                  void openPath(menu.path)
+                }}
+                type="button"
+              >
+                {t("openInNewWindow")}
+              </button>
+              <div className="menu-sep" />
+            </>
           ) : null}
-          {menu.isDir ? (
-            <button
-              onClick={() => {
-                setMenu(null)
-                void createEntry(menu.path, true)
-              }}
-              type="button"
-            >
-              {t("newFolder")}
-            </button>
-          ) : null}
+          <button
+            onClick={() => {
+              const parent = menu.isDir ? menu.path : parentDir(menu.path)
+              setMenu(null)
+              void createEntry(parent, false)
+            }}
+            type="button"
+          >
+            {t("newFile")}
+          </button>
+          <button
+            onClick={() => {
+              const parent = menu.isDir ? menu.path : parentDir(menu.path)
+              setMenu(null)
+              void createEntry(parent, true)
+            }}
+            type="button"
+          >
+            {t("newFolder")}
+          </button>
+          <div className="menu-sep" />
+          <button
+            onClick={() => {
+              setMenu(null)
+              openGlobalSearch()
+            }}
+            type="button"
+          >
+            {t("search")}
+          </button>
+          <div className="menu-sep" />
+          <button
+            className={filesView === "list" ? "is-checked" : undefined}
+            onClick={() => {
+              setMenu(null)
+              if (filesView !== "list") toggleFilesView()
+            }}
+            type="button"
+          >
+            {filesView === "list" ? "✓ " : ""}
+            {t("documentList")}
+          </button>
+          <button
+            className={filesView === "tree" ? "is-checked" : undefined}
+            onClick={() => {
+              setMenu(null)
+              if (filesView !== "tree") toggleFilesView()
+            }}
+            type="button"
+          >
+            {filesView === "tree" ? "✓ " : ""}
+            {t("documentTree")}
+          </button>
+          <div className="menu-sep" />
           <button
             onClick={() => {
               setMenu(null)
@@ -342,15 +510,18 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           >
             {t("rename")}
           </button>
-          <button
-            onClick={() => {
-              setMenu(null)
-              void reveal(menu.path)
-            }}
-            type="button"
-          >
-            {t("reveal")}
-          </button>
+          {!menu.isDir ? (
+            <button
+              onClick={() => {
+                setMenu(null)
+                void duplicateEntry(menu.path)
+              }}
+              type="button"
+            >
+              {t("duplicate")}
+            </button>
+          ) : null}
+          <div className="menu-sep" />
           <button
             className="danger"
             onClick={() => {
@@ -361,78 +532,176 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           >
             {t("delete")}
           </button>
-        </FloatingMenu>
-      ) : null}
-
-      {footerMenu ? (
-        <FloatingMenu anchor={footerMenu} minWidth={200} onClose={() => setFooterMenu(null)} prefer="above">
+          <div className="menu-sep" />
           <button
             onClick={() => {
-              setFooterMenu(null)
-              void openFolder()
+              setMenu(null)
+              void showProperties(menu.path)
             }}
             type="button"
           >
-            {t("openFolder")}
+            {t("properties")}
           </button>
-          {root ? (
-            <>
+          <button
+            onClick={() => {
+              setMenu(null)
+              void copyPath(menu.path)
+            }}
+            type="button"
+          >
+            {t("copyPath")}
+          </button>
+          <button
+            onClick={() => {
+              setMenu(null)
+              void reveal(menu.path)
+            }}
+            type="button"
+          >
+            {t("revealLocation")}
+          </button>
+        </FloatingMenu>
+      ) : null}
+
+      {footerOpen ? (
+        <>
+          <button
+            aria-label={t("cancel")}
+            className="folder-panel-backdrop"
+            onClick={() => setFooterOpen(false)}
+            type="button"
+          />
+          <div className="menu folder-panel folder-panel-dock origin-bottom">
+            <div className="folder-panel-head">
+              <span>{t("folderPanelOps")}</span>
               <button
-                onClick={() => {
-                  setFooterMenu(null)
-                  void createEntry(root, false)
-                }}
+                aria-label={t("cancel")}
+                className="folder-panel-close"
+                onClick={() => setFooterOpen(false)}
                 type="button"
               >
-                {t("newFile")}
+                <IconClose />
               </button>
-              <button
-                onClick={() => {
-                  setFooterMenu(null)
-                  void createEntry(root, true)
-                }}
-                type="button"
-              >
-                {t("newFolder")}
-              </button>
-              <button
-                onClick={() => {
-                  setFooterMenu(null)
-                  void refreshTree()
-                }}
-                type="button"
-              >
-                {t("refresh")}
-              </button>
-              <button
-                onClick={() => {
-                  setFooterMenu(null)
-                  void reveal(root)
-                }}
-                type="button"
-              >
-                {t("reveal")}
-              </button>
-            </>
-          ) : null}
-          {recent.length ? (
-            <>
-              <div className="menu-label">{t("recent")}</div>
-              {recent.slice(0, 5).map((path) => (
+            </div>
+            <button
+              onClick={() => {
+                setFooterOpen(false)
+                if (root) void createEntry(root, false)
+                else void openFolder()
+              }}
+              type="button"
+            >
+              {t("createFile")}
+            </button>
+            <button
+              onClick={() => {
+                setFooterOpen(false)
+                openGlobalSearch()
+              }}
+              type="button"
+            >
+              {t("search")}
+            </button>
+            <button
+              disabled={!root}
+              onClick={() => {
+                if (!root) return
+                setFooterOpen(false)
+                void reveal(root)
+              }}
+              type="button"
+            >
+              {t("reveal")}
+            </button>
+            <button
+              onClick={() => {
+                setFooterOpen(false)
+                void openFolder()
+              }}
+              type="button"
+            >
+              {t("openFolderEllipsis")}
+            </button>
+            <button
+              disabled={!root}
+              onClick={() => {
+                if (!root) return
+                setFooterOpen(false)
+                void refreshTree()
+              }}
+              type="button"
+            >
+              {t("refresh")}
+            </button>
+
+            <div className="menu-sep" />
+
+            <div className="folder-panel-sort">
+              <span>{t("folderPanelSort")}</span>
+              <div className="folder-panel-sort-icons">
                 <button
-                  key={path}
-                  onClick={() => {
-                    setFooterMenu(null)
-                    void openRecent(path)
-                  }}
+                  className={fileSort.foldersFirst ? "is-on" : undefined}
+                  onClick={() =>
+                    useWorkspace.getState().setFileSort((prev) => ({ ...prev, foldersFirst: !prev.foldersFirst }))
+                  }
+                  title={t("sortFoldersFirst")}
                   type="button"
                 >
-                  {baseName(path)}
+                  <IconSortFolders />
                 </button>
-              ))}
-            </>
-          ) : null}
-        </FloatingMenu>
+                <button
+                  className={fileSort.reverse ? "is-on" : undefined}
+                  onClick={() => useWorkspace.getState().setFileSort((prev) => ({ ...prev, reverse: !prev.reverse }))}
+                  title={t("sortReverse")}
+                  type="button"
+                >
+                  <IconSortReverse />
+                </button>
+                <button
+                  className={fileSort.key === "name" ? "is-on" : undefined}
+                  onClick={() => useWorkspace.getState().setFileSort((prev) => ({ ...prev, key: "name" }))}
+                  title={t("sortByName")}
+                  type="button"
+                >
+                  <IconSortName />
+                </button>
+                <button
+                  className={fileSort.key === "title" ? "is-on" : undefined}
+                  onClick={() => useWorkspace.getState().setFileSort((prev) => ({ ...prev, key: "title" }))}
+                  title={t("sortByTitle")}
+                  type="button"
+                >
+                  <IconSortTitle />
+                </button>
+              </div>
+            </div>
+
+            {recent.length ? (
+              <>
+                <div className="menu-sep" />
+                <div className="menu-label">{t("recentFolders")}</div>
+                {recent.slice(0, 6).map((path) => {
+                  const current = !!root && samePath(root, path)
+                  return (
+                    <button
+                      className={current ? "folder-recent is-current" : "folder-recent"}
+                      key={path}
+                      onClick={() => {
+                        setFooterOpen(false)
+                        void openRecent(path)
+                      }}
+                      type="button"
+                    >
+                      <FolderIcon />
+                      <span>{baseName(path)}</span>
+                      {current ? <i className="folder-recent-dot" /> : null}
+                    </button>
+                  )
+                })}
+              </>
+            ) : null}
+          </div>
+        </>
       ) : null}
     </aside>
   )
@@ -442,38 +711,71 @@ function TreeRow({
   node,
   depth,
   activePath,
+  dirtyPaths,
+  guides,
+  isLast,
   onMenu,
 }: {
   node: TreeNode
   depth: number
   activePath: string | null
+  dirtyPaths: string[]
+  guides: boolean[]
+  isLast: boolean
   onMenu: (menu: NodeMenu) => void
 }) {
   const expanded = useWorkspace((state) => state.expanded[node.path])
+  const fileSort = useWorkspace((state) => state.fileSort)
   const active = !!activePath && samePath(activePath, node.path)
+  const dirty = !node.isDir && isDirtyPath(dirtyPaths, node.path)
+  const children = sortNodes(node.children ?? [], fileSort)
+  const canExpand = node.isDir && node.children !== null ? children.length > 0 : node.isDir && node.children === null
   return (
-    <div>
-      <div className={active ? "tree-row is-active" : "tree-row"} style={{ paddingLeft: 8 + depth * 14 }}>
-        <button className="twist" onClick={() => (node.isDir ? void toggleDirectory(node) : openPath(node.path))} type="button">
-          {node.isDir ? (expanded ? "▾" : "▸") : ""}
-        </button>
-        <button className="tree-main" onClick={() => (node.isDir ? void toggleDirectory(node) : openPath(node.path))} type="button">
-          {node.isDir ? <FolderIcon /> : <FileIcon />}
-          <span className="tree-name">{node.isDir ? node.name : noteTitle(node.path, node.name)}</span>
-        </button>
-        <button
-          className="row-more"
-          onClick={(event) => {
-            onMenu({ path: node.path, isDir: node.isDir, anchor: rectFromEvent(event.currentTarget) })
-          }}
-          type="button"
-        >
-          ···
-        </button>
+    <div className="tree-node">
+      <div
+        className="tree-row"
+        onContextMenu={(event) => {
+          event.preventDefault()
+          onMenu({ path: node.path, isDir: node.isDir, anchor: anchorFromPoint(event.clientX, event.clientY) })
+        }}
+      >
+        <span className="tree-guides" aria-hidden="true">
+          {guides.map((continues, index) => (
+            <span className={continues ? "tree-indent has-line" : "tree-indent"} key={`g-${index}`} />
+          ))}
+          {depth > 0 ? <span className={isLast ? "tree-indent is-last" : "tree-indent is-middle"} /> : null}
+        </span>
+        <div className={active ? "tree-item is-active" : "tree-item"}>
+          {canExpand ? (
+            <button className="twist" onClick={() => void toggleDirectory(node)} type="button">
+              <TwistIcon open={!!expanded} />
+            </button>
+          ) : (
+            <span className="twist is-empty" />
+          )}
+          <button
+            className="tree-main"
+            onClick={() => (node.isDir ? (canExpand ? void toggleDirectory(node) : undefined) : void openPath(node.path))}
+            type="button"
+          >
+            {node.isDir ? <FolderIcon /> : <FileIcon />}
+            <span className="tree-name">{node.isDir ? node.name : noteTitle(node.path, node.name)}</span>
+            {dirty ? <i className="tree-dirty" title={t("unsaved")} /> : null}
+          </button>
+        </div>
       </div>
-      {node.isDir && expanded
-        ? node.children?.map((child) => (
-            <TreeRow activePath={activePath} depth={depth + 1} key={child.path} node={child} onMenu={onMenu} />
+      {canExpand && expanded
+        ? children.map((child, index) => (
+            <TreeRow
+              activePath={activePath}
+              depth={depth + 1}
+              dirtyPaths={dirtyPaths}
+              guides={[...guides, !isLast]}
+              isLast={index === children.length - 1}
+              key={child.path}
+              node={child}
+              onMenu={onMenu}
+            />
           ))
         : null}
     </div>

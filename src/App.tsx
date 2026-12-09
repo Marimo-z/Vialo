@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import logo from "../logo.svg"
 import { CommandPalette } from "./components/CommandPalette"
+import { EditorContextMenu } from "./components/EditorContextMenu"
 import { EditorPane } from "./components/EditorPane"
 import { FindBar } from "./components/FindBar"
 import { FormatToolbar } from "./components/FormatToolbar"
@@ -114,14 +115,17 @@ export function App() {
             </div>
           ) : (
             <section className="welcome">
-              <img src={logo} alt="" />
+              <div className="welcome-mark" aria-hidden="true">
+                <img src={logo} alt="" />
+              </div>
+              <p className="welcome-brand">Vialo</p>
               <h1>{t("welcomeTitle")}</h1>
-              <p>{t("welcomeBody")}</p>
-              <div>
+              <p className="welcome-body">{t("welcomeBody")}</p>
+              <div className="welcome-actions">
                 <button className="primary" onClick={() => void openFolder()} type="button">
                   {t("openFolder")}
                 </button>
-                <button onClick={newUntitled} type="button">
+                <button className="ghost" onClick={newUntitled} type="button">
                   {t("newFile")}
                 </button>
               </div>
@@ -133,6 +137,7 @@ export function App() {
       <Prompt />
       <SettingsPanel />
       <CommandPalette />
+      <EditorContextMenu />
       <Toast />
     </div>
   )

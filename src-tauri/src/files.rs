@@ -34,6 +34,7 @@ pub struct DirEntryDto {
     pub name: String,
     pub path: String,
     pub is_dir: bool,
+    pub has_children: bool,
 }
 
 #[derive(Serialize)]
@@ -56,7 +57,10 @@ pub fn path_string(path: &Path) -> String {
 }
 
 pub fn decode_utf8(bytes: &[u8]) -> Result<String, String> {
-    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) || bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+    if bytes.starts_with(&[0xFF, 0xFE])
+        || bytes.starts_with(&[0xFE, 0xFF])
+        || bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF])
+    {
         return Err("not-utf8".into());
     }
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
@@ -88,7 +92,11 @@ pub fn encode_newlines(text_lf: &str, ending: LineEnding) -> String {
 }
 
 pub fn validate_name(name: &str) -> Result<(), String> {
-    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) {
+    if name.trim().is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+    {
         return Err("bad-name".into());
     }
     Ok(())
@@ -136,7 +144,8 @@ pub fn resolve_under_root(root: &Path, candidate: &Path) -> Result<PathBuf, Stri
     } else {
         let (existing, tail) = peel_existing(candidate)?;
         let base = dunce::canonicalize(&existing).map_err(|error| error.to_string())?;
-        tail.into_iter().fold(base, |path, segment| path.join(segment))
+        tail.into_iter()
+            .fold(base, |path, segment| path.join(segment))
     };
     if !full.starts_with(&root_canon) {
         return Err("outside".into());
@@ -194,7 +203,10 @@ fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     const MOVEFILE_REPLACE_EXISTING: u32 = 1;
     const MOVEFILE_WRITE_THROUGH: u32 = 8;
     fn wide(path: &Path) -> Vec<u16> {
-        path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
     }
     let from_wide = wide(from);
     let to_wide = wide(to);
@@ -206,7 +218,9 @@ fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
         )
     };
     if ok == 0 {
-        Err(io::Error::from_raw_os_error(unsafe { GetLastError() } as i32))
+        Err(io::Error::from_raw_os_error(
+            unsafe { GetLastError() } as i32
+        ))
     } else {
         Ok(())
     }
@@ -215,6 +229,29 @@ fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(not(windows))]
 fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
+}
+
+fn dir_has_visible_children(dir: &Path) -> bool {
+    let Ok(reader) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in reader.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "node_modules" {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            return true;
+        }
+        let lower = name.to_ascii_lowercase();
+        if lower.ends_with(".md") || lower.ends_with(".markdown") {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
@@ -234,10 +271,12 @@ pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
             }
         }
         let path = dunce::canonicalize(entry.path()).unwrap_or_else(|_| entry.path());
+        let has_children = is_dir && dir_has_visible_children(&path);
         entries.push(DirEntryDto {
             name,
             path: path_string(&path),
             is_dir,
+            has_children,
         });
     }
     entries.sort_by(|left, right| {
@@ -284,14 +323,60 @@ pub fn mime_for(path: &Path) -> String {
     .into()
 }
 
+pub fn is_image_path(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp"
+    )
+}
+
 pub fn clean_image_ext(ext: &str) -> String {
-    match ext.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
+    match ext
+        .trim()
+        .trim_start_matches('.')
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "jpg" | "jpeg" => "jpg".into(),
         "gif" => "gif".into(),
         "webp" => "webp".into(),
         "bmp" => "bmp".into(),
+        "svg" => "svg".into(),
         _ => "png".into(),
     }
+}
+
+/// Resolve a local image for preview/export. Workspace roots stay preferred; absolute
+/// image paths outside the workspace are still readable when the file exists.
+pub fn resolve_image_file(roots: &[PathBuf], candidate: &Path) -> Result<PathBuf, String> {
+    if let Ok(resolved) = resolve_allowed(roots, candidate) {
+        if resolved.is_file() && is_image_path(&resolved) {
+            return Ok(resolved);
+        }
+        if !resolved.is_file() {
+            return Err("missing".into());
+        }
+        return Err("bad-image".into());
+    }
+    if !candidate.is_absolute() {
+        return Err("outside".into());
+    }
+    let canonical = if candidate.exists() {
+        dunce::canonicalize(candidate).map_err(|error| error.to_string())?
+    } else {
+        return Err("missing".into());
+    };
+    if !canonical.is_file() {
+        return Err("missing".into());
+    }
+    if !is_image_path(&canonical) {
+        return Err("bad-image".into());
+    }
+    Ok(canonical)
 }
 
 pub fn encode_base64(bytes: &[u8]) -> String {

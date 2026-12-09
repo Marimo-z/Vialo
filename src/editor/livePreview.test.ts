@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { resolveCodeLanguage } from "./codeHighlight"
+import { parseTableSource, tableEditField } from "./tableOps"
 import { previewOptionsFacet } from "./livePreview"
 import { editorExtensions, previewOptionsCompartment } from "./setup"
 
@@ -43,6 +45,16 @@ describe("live preview", () => {
     expect(editor.dom.textContent).toContain("**")
   })
 
+  it("keeps live marks hidden while dragging a range selection", () => {
+    const editor = mount("# Title\n\n**bold** text\n\nmore\n")
+    const from = editor.state.doc.line(1).from
+    const to = editor.state.doc.line(5).to
+    editor.dispatch({ selection: { anchor: from, head: to } })
+    expect(editor.dom.textContent).not.toContain("# Title")
+    expect(editor.dom.textContent).not.toContain("**")
+    expect(editor.dom.querySelector(".vp-h1")).toBeTruthy()
+  })
+
   it("renders math and mermaid fences when inactive", () => {
     const editor = mount("$$E=mc^2$$\n\n```math\nx^2\n```\n\n```mermaid\nflowchart LR\nA-->B\n```\n\n")
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })
@@ -61,5 +73,53 @@ describe("live preview", () => {
     })
     expect(editor.dom.querySelector(".vp-math")).toBeFalsy()
     expect(editor.dom.querySelector(".vp-mermaid")).toBeFalsy()
+  })
+
+  it("renders raw HTML images as figures", async () => {
+    const editor = mount('<p align="center">\n  <img src="logo.svg" alt="Vialo" width="72" />\n</p>\n\n# next\n')
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const image = editor.dom.querySelector(".vp-figure img") as HTMLImageElement | null
+    expect(image).toBeTruthy()
+    await vi.waitFor(() => expect(image?.getAttribute("src")).toBe("logo.svg"))
+    expect(image?.width).toBe(72)
+    expect(editor.dom.querySelector(".vp-figure.is-center")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("<img")
+  })
+
+  it("highlights javascript fences by token kind", async () => {
+    await resolveCodeLanguage("js")?.load()
+    const editor = mount("```js\nfunction greet() {\n  const n = 1\n}\n```\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".tok-keyword")).toBeTruthy()
+    expect(editor.dom.querySelector(".tok-function")).toBeTruthy()
+    expect(editor.dom.querySelector(".tok-number")).toBeTruthy()
+  })
+
+  it("edits a table cell without revealing markdown", () => {
+    const editor = mount("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
+    const cell = editor.dom.querySelector(".vp-table-wrap td") as HTMLTableCellElement | null
+    expect(cell).toBeTruthy()
+    cell?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    expect(editor.state.field(tableEditField)).toEqual({ from: expect.any(Number), row: 1, col: 0 })
+    const editing = editor.dom.querySelector(".vp-table-wrap td.is-editing") as HTMLTableCellElement | null
+    expect(editing?.getAttribute("contenteditable")).toBe("true")
+    expect(editor.dom.textContent).not.toContain("| ---")
+    editing!.textContent = "one"
+    editing!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(parseTableSource(editor.state.doc.toString())?.rows[0]?.[0]).toBe("one")
+    expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("| ---")
+  })
+
+  it("keeps the visual table when the caret is inside it", () => {
+    const editor = mount("| Left | Mid | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n\n")
+    const inside = editor.state.doc.line(3).from + 2
+    editor.dispatch({ selection: { anchor: inside } })
+    const wrap = editor.dom.querySelector(".vp-table-wrap") as HTMLElement | null
+    expect(wrap).toBeTruthy()
+    expect(wrap?.classList.contains("is-active")).toBe(true)
+    expect(editor.dom.textContent).not.toContain("| :---")
+    const cells = [...editor.dom.querySelectorAll(".vp-table-wrap th, .vp-table-wrap td")] as HTMLElement[]
+    expect(cells.map((cell) => cell.style.textAlign)).toEqual(["left", "center", "right", "left", "center", "right"])
   })
 })

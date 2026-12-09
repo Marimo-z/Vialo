@@ -1,4 +1,48 @@
+import { syntaxTree } from "@codemirror/language"
+import type { Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
+import type { SyntaxNode } from "@lezer/common"
+
+export type FenceInfo = {
+  from: number
+  to: number
+  infoFrom: number
+  infoTo: number
+  info: string
+}
+
+/** Line-based fence scan — reliable even when the syntax tree is incomplete. */
+export function findFences(doc: Text): FenceInfo[] {
+  const fences: FenceInfo[] = []
+  let open: { from: number; marker: string; infoFrom: number; infoTo: number; info: string } | null = null
+  for (let number = 1; number <= doc.lines; number += 1) {
+    const line = doc.line(number)
+    if (open) {
+      const close = /^(```+|~~~+)\s*$/.exec(line.text)
+      if (close && close[1][0] === open.marker[0] && close[1].length >= open.marker.length) {
+        fences.push({
+          from: open.from,
+          to: line.to,
+          infoFrom: open.infoFrom,
+          infoTo: open.infoTo,
+          info: open.info,
+        })
+        open = null
+      }
+      continue
+    }
+    const match = /^(```+|~~~+)([^\n]*)$/.exec(line.text)
+    if (!match) continue
+    open = {
+      from: line.from,
+      marker: match[1],
+      infoFrom: line.from + match[1].length,
+      infoTo: line.from + match[0].length,
+      info: match[2].trim(),
+    }
+  }
+  return fences
+}
 
 function wrap(view: EditorView, before: string, after = before): boolean {
   const selection = view.state.selection.main
@@ -35,17 +79,51 @@ function selectedLines(view: EditorView) {
   return lines
 }
 
+function stripBlockPrefix(text: string) {
+  return text
+    .replace(/^#{1,6}[ \t]+/, "")
+    .replace(/^>\s?/, "")
+    .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
+}
+
+function leadingMarkupLength(text: string) {
+  const match = /^(#{1,6}[ \t]+|>\s?|([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?)/.exec(text)
+  return match ? match[0].length : 0
+}
+
 function toggleLinePrefix(view: EditorView, prefix: string, pattern: RegExp) {
   const lines = selectedLines(view)
   const allOn = lines.every((line) => pattern.test(line.text))
+  const head = view.state.selection.main.head
+  const focus = view.state.doc.lineAt(head)
+  const focusLine = lines.find((line) => line.number === focus.number) ?? lines[0]
+  const relative = Math.max(0, head - focusLine.from)
+
+  let deltaBefore = 0
+  let focusNext = focusLine.text
   const changes = lines.map((line) => {
-    if (allOn) {
-      return { from: line.from, to: line.to, insert: line.text.replace(pattern, "") }
-    }
-    const stripped = line.text.replace(/^#{1,6}[ \t]+/, "").replace(/^>\s?/, "").replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
-    return { from: line.from, to: line.to, insert: `${prefix}${stripped}` }
+    const next = allOn ? line.text.replace(pattern, "") : `${prefix}${stripBlockPrefix(line.text)}`
+    if (line.number < focusLine.number) deltaBefore += next.length - (line.to - line.from)
+    if (line.number === focusLine.number) focusNext = next
+    return { from: line.from, to: line.to, insert: next }
   })
-  view.dispatch({ changes })
+
+  const newFrom = focusLine.from + deltaBefore
+  let cursor: number
+  if (allOn) {
+    const removed = leadingMarkupLength(focusLine.text)
+    cursor = newFrom + Math.max(0, relative - removed)
+  } else {
+    const oldMarkup = leadingMarkupLength(focusLine.text)
+    const contentOffset = Math.max(0, relative - oldMarkup)
+    const contentLen = Math.max(0, focusNext.length - prefix.length)
+    cursor = newFrom + prefix.length + Math.min(contentOffset, contentLen)
+  }
+
+  view.dispatch({
+    changes,
+    selection: { anchor: cursor },
+  })
   return true
 }
 
@@ -116,4 +194,183 @@ export function insertHorizontalRule(view: EditorView): boolean {
     selection: { anchor: line.to + insert.length },
   })
   return true
+}
+
+export function clearHeading(view: EditorView): boolean {
+  const line = view.state.doc.lineAt(view.state.selection.main.head)
+  const stripped = line.text.replace(/^#{1,6}[ \t]+/, "").replace(/\s+#+\s*$/, "")
+  if (stripped === line.text) return false
+  view.dispatch({
+    changes: { from: line.from, to: line.to, insert: stripped },
+    selection: { anchor: line.from + stripped.length },
+  })
+  return true
+}
+
+export function insertCodeBlock(view: EditorView, language = ""): boolean {
+  const selection = view.state.selection.main
+  const selected = view.state.doc.sliceString(selection.from, selection.to)
+  const lang = language.trim()
+  const body = selected || ""
+  const insert = `\`\`\`${lang}\n${body}\n\`\`\`\n`
+  const cursor = selection.from + 3 + lang.length + 1 + body.length
+  view.dispatch({
+    changes: { from: selection.from, to: selection.to, insert },
+    selection: { anchor: cursor },
+  })
+  return true
+}
+
+export function insertMathBlock(view: EditorView): boolean {
+  const selection = view.state.selection.main
+  const selected = view.state.doc.sliceString(selection.from, selection.to) || ""
+  const insert = `$$\n${selected}\n$$\n`
+  view.dispatch({
+    changes: { from: selection.from, to: selection.to, insert },
+    selection: { anchor: selection.from + 3 + selected.length },
+  })
+  return true
+}
+
+export function insertTable(view: EditorView): boolean {
+  const selection = view.state.selection.main
+  const insert = "|  |  |\n| --- | --- |\n|  |  |\n"
+  view.dispatch({
+    changes: { from: selection.from, to: selection.to, insert },
+    selection: { anchor: selection.from + 2 },
+  })
+  return true
+}
+
+export function insertFootnote(view: EditorView): boolean {
+  const doc = view.state.doc
+  const selection = view.state.selection.main
+  let max = 0
+  for (const match of doc.toString().matchAll(/\[\^(\d+)\]/g)) max = Math.max(max, Number(match[1]))
+  const id = String(max + 1)
+  const ref = `[^${id}]`
+  const removed = selection.to - selection.from
+  const def = `${doc.length === 0 || doc.sliceString(doc.length - 1) === "\n" ? "\n" : "\n\n"}[^${id}]: `
+  const endFrom = doc.length
+  view.dispatch({
+    changes: [
+      { from: selection.from, to: selection.to, insert: ref },
+      { from: endFrom, insert: def },
+    ],
+    selection: { anchor: endFrom + (ref.length - removed) + def.length },
+  })
+  return true
+}
+
+export function insertLinkReference(view: EditorView): boolean {
+  const doc = view.state.doc
+  const selection = view.state.selection.main
+  const selected = doc.sliceString(selection.from, selection.to).trim() || "label"
+  const ref = `[${selected}][${selected}]`
+  const removed = selection.to - selection.from
+  const def = `${doc.length === 0 || doc.sliceString(doc.length - 1) === "\n" ? "\n" : "\n\n"}[${selected}]: `
+  const endFrom = doc.length
+  view.dispatch({
+    changes: [
+      { from: selection.from, to: selection.to, insert: ref },
+      { from: endFrom, insert: def },
+    ],
+    selection: { anchor: endFrom + (ref.length - removed) + def.length },
+  })
+  return true
+}
+
+export function insertToc(view: EditorView): boolean {
+  const selection = view.state.selection.main
+  const prefix = selection.from > 0 && view.state.doc.sliceString(selection.from - 1, selection.from) !== "\n" ? "\n\n" : ""
+  const insert = `${prefix}[TOC]\n\n`
+  view.dispatch({
+    changes: { from: selection.from, to: selection.to, insert },
+    selection: { anchor: selection.from + insert.length },
+  })
+  return true
+}
+
+export function insertYamlFrontMatter(view: EditorView): boolean {
+  const doc = view.state.doc
+  if (doc.lines >= 3 && doc.line(1).text.trim() === "---") {
+    view.dispatch({ selection: { anchor: doc.line(2).to } })
+    return true
+  }
+  const insert = "---\ntitle: \n---\n\n"
+  view.dispatch({
+    changes: { from: 0, insert },
+    selection: { anchor: "---\ntitle: ".length },
+  })
+  return true
+}
+
+export function insertParagraphAbove(view: EditorView): boolean {
+  const doc = view.state.doc
+  const line = doc.lineAt(view.state.selection.main.head)
+  let start = line.number
+  while (start > 1 && doc.line(start - 1).text.trim() !== "") start -= 1
+  const pos = doc.line(start).from
+  view.dispatch({
+    changes: { from: pos, insert: "\n" },
+    selection: { anchor: pos },
+  })
+  return true
+}
+
+export function insertParagraphBelow(view: EditorView): boolean {
+  const doc = view.state.doc
+  const line = doc.lineAt(view.state.selection.main.head)
+  let end = line.number
+  while (end < doc.lines && doc.line(end + 1).text.trim() !== "") end += 1
+  const pos = doc.line(end).to
+  const insert = "\n\n"
+  view.dispatch({
+    changes: { from: pos, insert },
+    selection: { anchor: pos + insert.length },
+  })
+  return true
+}
+
+export function fenceAt(view: EditorView, pos: number): FenceInfo | null {
+  const fences = findFences(view.state.doc)
+  const hit = fences.find((fence) => pos >= fence.from && pos <= fence.to)
+  if (hit) return hit
+
+  let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, 1)
+  while (node && node.name !== "FencedCode") node = node.parent
+  if (!node || node.name !== "FencedCode") return null
+  const start = view.state.doc.lineAt(node.from)
+  const match = /^(```+|~~~+)([^\n]*)/.exec(start.text)
+  if (!match) return null
+  return {
+    from: node.from,
+    to: node.to,
+    infoFrom: start.from + match[1].length,
+    infoTo: start.from + match[0].length,
+    info: match[2].trim(),
+  }
+}
+
+export function fenceBodyRange(doc: Text, fence: FenceInfo): { from: number; to: number } | null {
+  const startLine = doc.lineAt(fence.from)
+  const endLine = doc.lineAt(Math.max(fence.from, fence.to - 1))
+  if (endLine.number <= startLine.number + 1) return null
+  const from = doc.line(startLine.number + 1).from
+  const to = doc.line(endLine.number - 1).to
+  return { from, to }
+}
+
+export function setFenceLanguage(view: EditorView, fence: FenceInfo, language: string): boolean {
+  const next = language.trim()
+  view.dispatch({
+    changes: { from: fence.infoFrom, to: fence.infoTo, insert: next ? ` ${next}` : "" },
+  })
+  return true
+}
+
+export function currentHeadingLevel(view: EditorView): number {
+  const line = view.state.doc.lineAt(view.state.selection.main.head)
+  const match = /^(#{1,6})[ \t]+/.exec(line.text)
+  return match ? match[1].length : 0
 }

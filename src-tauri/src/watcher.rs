@@ -2,13 +2,17 @@ use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use notify::{Event, RecursiveMode, Watcher, recommended_watcher};
+use notify::{recommended_watcher, Event, RecursiveMode, Watcher};
 use tauri::{AppHandle, Emitter};
 
 use crate::files::path_string;
 use crate::state::AppState;
 
-pub fn watch_roots(app: &AppHandle, state: &AppState, roots: &[impl AsRef<Path>]) -> Result<(), String> {
+pub fn watch_roots(
+    app: &AppHandle,
+    state: &AppState,
+    roots: &[impl AsRef<Path>],
+) -> Result<(), String> {
     let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
     let mut watcher = recommended_watcher(move |result| {
         let _ = tx.send(result);
@@ -38,7 +42,11 @@ fn debounce_loop(rx: mpsc::Receiver<notify::Result<Event>>, app: AppHandle) {
             Ok(Ok(event)) => {
                 for path in event.paths {
                     let text = path.to_string_lossy();
-                    if text.ends_with(".vialo-tmp") || path.components().any(|component| component.as_os_str() == ".git") {
+                    if text.ends_with(".vialo-tmp")
+                        || path
+                            .components()
+                            .any(|component| component.as_os_str() == ".git")
+                    {
                         continue;
                     }
                     pending.push(path_string(&path));

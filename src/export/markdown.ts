@@ -1,7 +1,7 @@
 import MarkdownIt from "markdown-it"
 
 const markdown = new MarkdownIt({
-  html: false,
+  html: true,
   linkify: true,
   breaks: false,
   typographer: false,

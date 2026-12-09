@@ -15,10 +15,17 @@ export type TreeNode = {
   children: TreeNode[] | null
 }
 
+export type FileSortKey = "name" | "title"
+export type FileSort = {
+  foldersFirst: boolean
+  key: FileSortKey
+  reverse: boolean
+}
+
 export type DialogAction = {
   id: string
   label: string
-  tone?: "primary" | "danger" | "ghost"
+  tone?: "primary" | "danger" | "ghost" | "secondary"
 }
 
 export type DialogRequest = {
@@ -39,6 +46,7 @@ type WorkspaceState = {
   sidebarWidth: number
   sidebarMode: "files" | "outline" | "search"
   filesView: "tree" | "list"
+  fileSort: FileSort
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
@@ -83,6 +91,7 @@ type WorkspaceState = {
   setSidebarWidth: (width: number) => void
   setSidebarMode: (mode: "files" | "outline" | "search") => void
   setFilesView: (view: "tree" | "list") => void
+  setFileSort: (fileSort: FileSort | ((prev: FileSort) => FileSort)) => void
   setToolbarVisible: (visible: boolean) => void
   setFocusMode: (on: boolean) => void
   setTypewriterMode: (on: boolean) => void
@@ -135,6 +144,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   sidebarWidth: 260,
   sidebarMode: "files",
   filesView: "tree",
+  fileSort: { foldersFirst: true, key: "name", reverse: false },
   toolbarVisible: false,
   focusMode: false,
   typewriterMode: false,
@@ -179,6 +189,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setSidebarWidth: (sidebarWidth) => set({ sidebarWidth: Math.min(480, Math.max(180, Math.round(sidebarWidth))) }),
   setSidebarMode: (sidebarMode) => set({ sidebarMode }),
   setFilesView: (filesView) => set({ filesView }),
+  setFileSort: (fileSort) =>
+    set((state) => ({ fileSort: typeof fileSort === "function" ? fileSort(state.fileSort) : fileSort })),
   setToolbarVisible: (toolbarVisible) => set({ toolbarVisible }),
   setFocusMode: (focusMode) => set({ focusMode }),
   setTypewriterMode: (typewriterMode) => set({ typewriterMode }),

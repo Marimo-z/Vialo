@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatImageSrc, joinUnder, pathStartsWith, resolveNoteUrl, samePath } from "./paths"
+import { formatImageSrc, joinUnder, normalizeLocalPath, pathStartsWith, resolveNoteUrl, samePath } from "./paths"
 
 describe("paths", () => {
   it("formats image markdown sources from preferences", () => {
@@ -21,6 +21,13 @@ describe("paths", () => {
     expect(resolveNoteUrl("C:\\notes", "https://example.com/a.png")).toBeNull()
     expect(resolveNoteUrl("C:\\notes", "assets/a.png")).toBe("C:\\notes\\assets\\a.png")
     expect(resolveNoteUrl("C:\\notes", "C:\\notes\\assets\\a.png")).toBe("C:\\notes\\assets\\a.png")
+    expect(resolveNoteUrl("C:\\notes", "C:/notes/assets/a.png")).toBe("C:\\notes\\assets\\a.png")
+    expect(resolveNoteUrl("C:\\notes", "<C:/notes/assets/a.png>")).toBe("C:\\notes\\assets\\a.png")
+  })
+
+  it("normalizes file urls and windows separators for local images", () => {
+    expect(normalizeLocalPath("C:/Work/logo.png")).toBe("C:\\Work\\logo.png")
+    expect(normalizeLocalPath("file:///C:/Work/logo.png")).toBe("C:\\Work\\logo.png")
   })
 
   it("compares windows paths and prefixes without caring about slash or case", () => {
