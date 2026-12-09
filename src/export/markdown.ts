@@ -1,7 +1,8 @@
 import MarkdownIt from "markdown-it"
 
 const markdown = new MarkdownIt({
-  html: true,
+  // Keep raw HTML escaped for preview/export; live preview still parses safe <img> tags itself.
+  html: false,
   linkify: true,
   breaks: false,
   typographer: false,

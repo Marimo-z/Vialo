@@ -4,13 +4,18 @@ import { renderMarkdown } from "./markdown"
 
 describe("renderMarkdown", () => {
   it("renders the writing subset and escapes raw HTML", () => {
-    const html = renderMarkdown("# Hello\n\n**bold** and ~~gone~~\n\n- [x] done\n\n<script>alert(1)</script>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n")
+    const html = renderMarkdown(
+      "# Hello\n\n**bold** and ~~gone~~\n\n- [x] done\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",
+    )
     expect(html).toContain("<h1>Hello</h1>")
     expect(html).toContain("<strong>bold</strong>")
     expect(html).toContain("<s>gone</s>")
     expect(html).toContain('type="checkbox"')
     expect(html).toContain("checked")
     expect(html).toContain("&lt;script&gt;")
+    expect(html).not.toContain("<script>")
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;")
+    expect(html).not.toContain("<img src=x")
     expect(html).toContain("<table>")
     expect(html).toContain("<td>1</td>")
   })
