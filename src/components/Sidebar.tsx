@@ -177,6 +177,71 @@ function sortNotes(notes: { name: string; path: string }[], sort: FileSort) {
   })
 }
 
+function OutlinePanel({
+  docId,
+  onJump,
+}: {
+  docId: string | null
+  onJump: (pos: number) => void
+}) {
+  const { text, line } = useDoc(docId)
+  const headings = useMemo(() => extractOutline(text), [text])
+  const current = [...headings].reverse().find((heading) => heading.line <= line)?.pos
+  const [outlineCollapsed, setOutlineCollapsed] = useState<Record<number, boolean>>({})
+  const collapsedSet = useMemo(
+    () =>
+      new Set(
+        Object.entries(outlineCollapsed)
+          .filter(([, on]) => on)
+          .map(([pos]) => Number(pos)),
+      ),
+    [outlineCollapsed],
+  )
+
+  if (headings.length === 0) {
+    return (
+      <div className="outline">
+        <p className="muted">{t("emptyOutline")}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="outline">
+      {headings.map((heading, index) => {
+        if (!outlineIsVisible(headings, index, collapsedSet)) return null
+        const foldable = outlineHasChildren(headings, index)
+        const folded = !!outlineCollapsed[heading.pos]
+        return (
+          <div
+            className={heading.pos === current ? "outline-row is-current" : "outline-row"}
+            key={`${heading.pos}-${heading.text}`}
+            style={{ paddingLeft: 4 + (heading.level - 1) * 12 }}
+          >
+            {foldable ? (
+              <button
+                aria-label={folded ? t("outlineExpand") : t("outlineCollapse")}
+                className={folded ? "outline-twist is-folded" : "outline-twist"}
+                onClick={() =>
+                  setOutlineCollapsed((state) => ({ ...state, [heading.pos]: !state[heading.pos] }))
+                }
+                type="button"
+              >
+                ▸
+              </button>
+            ) : (
+              <span className="outline-twist-spacer" />
+            )}
+            <button className="outline-item" onClick={() => onJump(heading.pos)} type="button">
+              {heading.text}
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
   const tree = useWorkspace((state) => state.tree)
@@ -191,14 +256,10 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
     () => tabs.filter((tab) => tab.path && dirty[tab.id]).map((tab) => tab.path as string),
     [tabs, dirty],
   )
-  const { text, line } = useDoc(active?.id ?? null)
-  const headings = useMemo(() => extractOutline(text), [text])
-  const current = [...headings].reverse().find((heading) => heading.line <= line)?.pos
   const [menu, setMenu] = useState<NodeMenu | null>(null)
   const [footerOpen, setFooterOpen] = useState(false)
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
   const [listBusy, setListBusy] = useState(false)
-  const [outlineCollapsed, setOutlineCollapsed] = useState<Record<number, boolean>>({})
 
   useEffect(() => {
     if (!footerOpen) return
@@ -270,47 +331,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
       {mode === "search" ? (
         <SearchPanel />
       ) : mode === "outline" ? (
-        <div className="outline">
-          {headings.length === 0 ? (
-            <p className="muted">{t("emptyOutline")}</p>
-          ) : (
-            headings.map((heading, index) => {
-              const collapsedSet = new Set(
-                Object.entries(outlineCollapsed)
-                  .filter(([, on]) => on)
-                  .map(([pos]) => Number(pos)),
-              )
-              if (!outlineIsVisible(headings, index, collapsedSet)) return null
-              const foldable = outlineHasChildren(headings, index)
-              const folded = !!outlineCollapsed[heading.pos]
-              return (
-                <div
-                  className={heading.pos === current ? "outline-row is-current" : "outline-row"}
-                  key={`${heading.pos}-${heading.text}`}
-                  style={{ paddingLeft: 4 + (heading.level - 1) * 12 }}
-                >
-                  {foldable ? (
-                    <button
-                      aria-label={folded ? t("outlineExpand") : t("outlineCollapse")}
-                      className={folded ? "outline-twist is-folded" : "outline-twist"}
-                      onClick={() =>
-                        setOutlineCollapsed((state) => ({ ...state, [heading.pos]: !state[heading.pos] }))
-                      }
-                      type="button"
-                    >
-                      ▸
-                    </button>
-                  ) : (
-                    <span className="outline-twist-spacer" />
-                  )}
-                  <button className="outline-item" onClick={() => onJump(heading.pos)} type="button">
-                    {heading.text}
-                  </button>
-                </div>
-              )
-            })
-          )}
-        </div>
+        <OutlinePanel docId={active?.id ?? null} onJump={onJump} />
       ) : (
         <div className="tree-wrap">
           {root && tree ? (
