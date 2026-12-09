@@ -1,13 +1,29 @@
-import katex from "katex"
+let katexReady: Promise<typeof import("katex")> | null = null
+
+function loadKatex() {
+  if (!katexReady) {
+    katexReady = Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([mod]) => mod)
+  }
+  return katexReady
+}
 
 export function renderKatex(tex: string, displayMode: boolean): HTMLElement {
   const host = document.createElement(displayMode ? "div" : "span")
   host.className = displayMode ? "vp-math vp-math-block" : "vp-math vp-math-inline"
-  try {
-    katex.render(tex, host, { throwOnError: false, displayMode, output: "html" })
-  } catch {
-    host.textContent = tex
-  }
+  host.textContent = tex
+  void loadKatex()
+    .then((katex) => {
+      if (!host.isConnected) return
+      host.textContent = ""
+      try {
+        katex.default.render(tex, host, { throwOnError: false, displayMode, output: "html" })
+      } catch {
+        host.textContent = tex
+      }
+    })
+    .catch(() => {
+      if (host.isConnected) host.textContent = tex
+    })
   return host
 }
 

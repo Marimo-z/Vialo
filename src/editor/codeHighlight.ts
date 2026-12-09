@@ -44,31 +44,8 @@ const EXTRA: Record<string, string> = {
   gql: "graphql",
 }
 
-const PRELOAD = [
-  "javascript",
-  "typescript",
-  "jsx",
-  "tsx",
-  "python",
-  "rust",
-  "go",
-  "java",
-  "c",
-  "cpp",
-  "html",
-  "css",
-  "json",
-  "yaml",
-  "shell",
-  "sql",
-  "xml",
-  "php",
-  "ruby",
-  "kotlin",
-  "csharp",
-  "powershell",
-  "markdown",
-]
+/** Warm only the most common fences at startup; others load on first use. */
+const PRELOAD = ["javascript", "typescript", "python", "json", "shell", "markdown"]
 
 let preloaded = false
 

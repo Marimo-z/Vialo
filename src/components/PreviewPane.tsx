@@ -33,12 +33,15 @@ export function PreviewPane({ id, noteDir }: { id: string; noteDir: string }) {
 
   useEffect(() => {
     let cancelled = false
-    const rendered = renderMarkdown(text)
-    void rewriteImages(rendered, noteDir).then((next) => {
-      if (!cancelled) setHtml(next)
-    })
+    const timer = window.setTimeout(() => {
+      const rendered = renderMarkdown(text)
+      void rewriteImages(rendered, noteDir).then((next) => {
+        if (!cancelled) setHtml(next)
+      })
+    }, 150)
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
   }, [text, noteDir, localeEpoch])
 
