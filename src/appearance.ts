@@ -24,7 +24,7 @@ const MONO_FONTS: Record<string, string> = {
 
 export const EDITOR_FONT_PRESETS = ["default", "serif", "sans", "songti"] as const
 export const MONO_FONT_PRESETS = ["default", "cascadiacode", "consolas", "jetbrains"] as const
-export const LINE_HEIGHT_PRESETS = [1.5, 1.7, 1.75, 1.9] as const
+export const LINE_HEIGHT_PRESETS = [1.5, 1.6, 1.75, 1.9] as const
 export const FONT_SIZE_STEPS = [14, 16, 18, 19, 21, 24, 28, 32] as const
 export const AUTO_SAVE_DELAYS = [300, 900, 2000] as const
 
@@ -70,9 +70,9 @@ export function normalizeMonoFont(font: string | undefined) {
 }
 
 export function normalizeLineHeight(value: number) {
-  if (!Number.isFinite(value)) return 1.75
+  if (!Number.isFinite(value)) return 1.6
   const clamped = Math.min(2.4, Math.max(1.4, value))
-  let best: number = 1.75
+  let best: number = 1.6
   let score = Infinity
   for (const choice of LINE_HEIGHT_PRESETS) {
     const delta = Math.abs(choice - clamped)
@@ -111,10 +111,10 @@ export function applyTypography(
   root.setProperty("--editor-font-size", `${fontSize}px`)
   root.setProperty("--content-width", WIDTH_MAP[contentWidth] ?? WIDTH_MAP.normal)
   root.setProperty("--content-pad-x", contentWidth === "wide" ? "48px" : contentWidth === "narrow" ? "36px" : "40px")
-  root.setProperty("--content-pad-y", fontSize >= 21 ? "52px" : "44px")
+  root.setProperty("--content-pad-y", fontSize >= 21 ? "40px" : "32px")
   root.setProperty("--font-editor", EDITOR_FONTS[state.editorFont] ?? EDITOR_FONTS.default)
   root.setProperty("--font-mono", MONO_FONTS[state.monoFont] ?? MONO_FONTS.default)
-  const lineHeight = Number.isFinite(state.lineHeight) ? state.lineHeight : 1.75
+  const lineHeight = Number.isFinite(state.lineHeight) ? state.lineHeight : 1.6
   root.setProperty("--editor-line-height", String(lineHeight))
 }
 

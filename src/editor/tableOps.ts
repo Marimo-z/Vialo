@@ -1,5 +1,13 @@
 import { StateEffect, StateField, type Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
+import MarkdownIt from "markdown-it"
+
+const cellMarkdown = new MarkdownIt({ html: false, linkify: true, breaks: false })
+
+/** Render one table cell's Markdown (bold/italic/code/links) for live preview. */
+export function renderTableCellHtml(source: string): string {
+  return cellMarkdown.renderInline(source)
+}
 
 export type TableEdit = { from: number; row: number; col: number }
 

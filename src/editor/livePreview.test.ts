@@ -4,7 +4,8 @@ import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { resolveCodeLanguage } from "./codeHighlight"
 import { editorBridge } from "./bridge"
-import { parseTableSource, tableEditField } from "./tableOps"
+import { htmlEditField } from "./htmlEdit"
+import { findTableAt, parseTableSource, tableEditField } from "./tableOps"
 import { previewOptionsFacet } from "./livePreview"
 import { editorExtensions, previewOptionsCompartment } from "./setup"
 
@@ -85,6 +86,17 @@ describe("live preview", () => {
     expect(editor.dom.textContent).toContain("#")
   })
 
+  it("scales heading text with a face mark so the line box stays clickable", () => {
+    const editor = mount("## Why Vialo · 为什么做 Vialo\n\n**中文**  \n同一份\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".cm-line.vp-h2 .vp-heading-face")?.textContent).toContain("Why Vialo")
+    const para = editor.state.doc.toString().indexOf("同一份")
+    editor.dispatch({ selection: { anchor: para + 1 } })
+    expect(editor.dom.querySelector(".vp-active")?.textContent).toContain("同一份")
+    editor.dispatch({ changes: { from: para, insert: "可" }, selection: { anchor: para + 1 } })
+    expect(editor.state.doc.sliceString(para, para + 3)).toBe("可同一")
+  })
+
   it("keeps inline math rendered until the caret enters it", () => {
     const editor = mount("before $x$ after")
     editor.dispatch({ selection: { anchor: 0 } })
@@ -129,12 +141,77 @@ describe("live preview", () => {
   it("renders raw HTML images as figures", async () => {
     const editor = mount('<p align="center">\n  <img src="logo.svg" alt="Vialo" width="72" />\n</p>\n\n# next\n')
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })
-    const image = editor.dom.querySelector(".vp-figure img") as HTMLImageElement | null
+    const image = editor.dom.querySelector(".vp-html img") as HTMLImageElement | null
     expect(image).toBeTruthy()
+    // Src is assigned only after resolve — never leave the raw relative path on the node first.
+    expect(image?.hasAttribute("src")).toBe(false)
     await vi.waitFor(() => expect(image?.getAttribute("src")).toBe("logo.svg"))
-    expect(image?.width).toBe(72)
-    expect(editor.dom.querySelector(".vp-figure.is-center")).toBeTruthy()
+    expect(image?.getAttribute("width")).toBe("72")
+    expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
     expect(editor.dom.textContent).not.toContain("<img")
+  })
+
+  it("keeps leading HTML rendered when the caret opens at the top of the note", () => {
+    const editor = mount('<p align="center">\n  <img src="logo.svg" alt="Vialo" width="96" />\n</p>\n\n# next\n')
+    // Default caret is 0 — previously this revealed the first HTML block as source.
+    expect(editor.state.selection.main.head).toBe(0)
+    expect(editor.dom.querySelector(".vp-html img")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("<p align")
+    expect(editor.dom.textContent).not.toContain("<img")
+  })
+
+  it("enters HTML source edit on click and leaves when the caret moves away", () => {
+    const editor = mount('<p align="center">\n  <strong>标题</strong>\n</p>\n\n# next\n')
+    const preview = editor.dom.querySelector(".vp-html") as HTMLElement | null
+    expect(preview).toBeTruthy()
+    expect(preview?.querySelector(".vp-html-badge")?.textContent).toBe("HTML")
+    preview?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+    expect(editor.state.field(htmlEditField)).toEqual({ from: 0, to: expect.any(Number) })
+    expect(editor.dom.querySelector(".vp-html")).toBeNull()
+    expect(editor.dom.querySelector(".cm-line.vp-html-source")).toBeTruthy()
+    expect(editor.dom.textContent).toContain("<strong>标题</strong>")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.state.field(htmlEditField)).toBeNull()
+    expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
+  })
+
+  it("renders README-style HTML titles, badge rows, and nav links", async () => {
+    const doc = `<p align="center">
+  <img src="logo.svg" alt="Vialo" width="96" />
+</p>
+
+<h1 align="center">Vialo</h1>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-2c2c2c" />
+  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#stack">Stack</a>
+</p>
+
+## Why Vialo
+`
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelectorAll(".vp-html").length).toBeGreaterThanOrEqual(3)
+    expect(editor.dom.querySelectorAll(".vp-html img")).toHaveLength(3)
+    expect(editor.dom.querySelector(".vp-html h1")?.textContent).toBe("Vialo")
+    expect([...editor.dom.querySelectorAll(".vp-html a")].map((a) => a.getAttribute("href"))).toEqual([
+      "#features",
+      "#stack",
+    ])
+    expect(editor.dom.textContent).not.toContain("<p align")
+    expect(editor.dom.textContent).not.toContain("<h1")
+    expect(editor.dom.querySelector(".vp-h2")).toBeTruthy()
+    const badgeRow = [...editor.dom.querySelectorAll(".vp-html")].find((node) => node.querySelectorAll("img").length >= 2)
+    const nav = [...editor.dom.querySelectorAll(".vp-html")].find((node) => node.querySelector("a"))
+    expect(badgeRow).toBeTruthy()
+    expect((badgeRow as HTMLElement).style.whiteSpace).toBe("normal")
+    expect((nav as HTMLElement).style.whiteSpace).toBe("normal")
+    expect(nav?.textContent?.replace(/\s+/g, " ").trim()).toContain("Features · Stack")
   })
 
   it("highlights javascript fences by token kind", async () => {
@@ -175,6 +252,14 @@ describe("live preview", () => {
     expect(editor.dom.textContent).not.toContain("| ---")
   })
 
+  it("renders bold and code markup inside live tables", () => {
+    const editor = mount("| 名称 | 说明 |\n| --- | --- |\n| **加粗** | 用 `code` |\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-table-wrap strong")?.textContent).toBe("加粗")
+    expect(editor.dom.querySelector(".vp-table-wrap code")?.textContent).toBe("code")
+    expect(editor.dom.textContent).not.toContain("**加粗**")
+  })
+
   it("keeps the visual table when the caret is inside it", () => {
     const editor = mount("| Left | Mid | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n\n")
     const inside = editor.state.doc.line(3).from + 2
@@ -186,6 +271,25 @@ describe("live preview", () => {
     expect(editor.dom.textContent).not.toContain("| :---")
     const cells = [...editor.dom.querySelectorAll(".vp-table-wrap th, .vp-table-wrap td")] as HTMLElement[]
     expect(cells.map((cell) => cell.style.textAlign)).toEqual(["left", "center", "right", "left", "center", "right"])
+  })
+
+  it("anchors the table toolbar to the focused table, not the first one", () => {
+    const doc = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\ntext\n\n| C | D |\n| --- | --- |\n| 3 | 4 |\n\n"
+    const editor = mount(doc)
+    const wraps = [...editor.dom.querySelectorAll(".vp-table-wrap")] as HTMLElement[]
+    expect(wraps).toHaveLength(2)
+    const firstFrom = wraps[0].dataset.tableFrom
+    const secondFrom = wraps[1].dataset.tableFrom
+    expect(firstFrom).not.toBe(secondFrom)
+
+    const secondCell = wraps[1].querySelector("td") as HTMLTableCellElement
+    secondCell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    const focused = findTableAt(editor.state.doc, editor.state.selection.main.head)
+    expect(focused?.from).toBe(Number(secondFrom))
+    expect(focused?.from).not.toBe(Number(firstFrom))
+    const matched = editor.dom.querySelector(`.vp-table-wrap[data-table-from="${focused!.from}"]`) as HTMLElement
+    expect(matched?.dataset.tableFrom).toBe(secondFrom)
+    expect(matched?.textContent).toContain("3")
   })
 
   it("keeps the visual table while dragging a range selection", () => {

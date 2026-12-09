@@ -7,19 +7,21 @@
   --line: #e3d9cb;
   --accent: #e0620d;
   --accent-soft: rgba(224, 98, 13, 0.14);
-  --link: #1a6fb5;
+  --link: #c4550f;
   --sidebar: #f3eee6;
   --code: #f3ecdf;
   --code-block: #ebe4d6;
+  --inline-code-bg: color-mix(in srgb, var(--accent) 16%, var(--code));
+  --inline-code-fg: color-mix(in srgb, var(--accent) 55%, var(--ink));
   --danger: #9d3b2a;
   --scrollbar: #cfc3b2;
   --active-line: rgba(224, 98, 13, 0.08);
   --menu: #ebe4d8;
   --editor-font-size: 19px;
-  --editor-line-height: 1.75;
+  --editor-line-height: 1.6;
   --content-width: 720px;
   --content-pad-x: 40px;
-  --content-pad-y: 56px;
+  --content-pad-y: 32px;
   --source-width: calc(var(--content-width) + 240px);
   --chrome-top: 36px;
   --chrome-bottom: 36px;
@@ -70,10 +72,12 @@
   --line: #3a342c;
   --accent: #e98f36;
   --accent-soft: rgba(233, 143, 54, 0.16);
-  --link: #6db3f2;
+  --link: #e8904a;
   --sidebar: #1b1916;
   --code: #2a251f;
   --code-block: #18150f;
+  --inline-code-bg: color-mix(in srgb, var(--accent) 22%, var(--code));
+  --inline-code-fg: color-mix(in srgb, var(--accent) 42%, var(--ink));
   --danger: #ffb4a8;
   --scrollbar: #4a433b;
   --active-line: rgba(233, 143, 54, 0.1);
@@ -666,8 +670,7 @@ body.is-resizing {
 .tabstrip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
   height: var(--chrome-top);
   min-height: var(--chrome-top);
   padding: 0 6px;
@@ -675,10 +678,69 @@ body.is-resizing {
   background: color-mix(in srgb, var(--paper) 44%, var(--sidebar));
   box-sizing: border-box;
 }
+.tabs-shell {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: stretch;
+}
+.tabs-shell::before,
+.tabs-shell::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-soft);
+}
+.tabs-shell::before {
+  left: 0;
+  background: linear-gradient(to right, color-mix(in srgb, var(--sidebar) 92%, var(--paper)), transparent);
+}
+.tabs-shell::after {
+  right: 0;
+  background: linear-gradient(to left, color-mix(in srgb, var(--sidebar) 92%, var(--paper)), transparent);
+}
+.tabs-shell.has-left::before,
+.tabs-shell.has-right::after { opacity: 1; }
+.tabs-shell.has-left .tabs { scroll-padding-left: 28px; }
+.tabs-shell.has-right .tabs { scroll-padding-right: 28px; }
+.tabs-scroll {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--paper) 92%, var(--sidebar));
+  color: var(--muted);
+  box-shadow: 0 1px 4px rgba(44, 44, 44, 0.08);
+}
+.tabs-scroll:hover { color: var(--ink); background: var(--paper); }
+.tabs-scroll svg { width: 14px; height: 14px; }
+.tabs-scroll-left { left: 4px; }
+.tabs-scroll-right { right: 4px; }
+.tabstrip-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-inline: 2px;
+}
 .tabstrip-right {
   flex: none;
   display: flex;
   align-items: center;
+  margin-inline-start: auto;
   padding-right: 4px;
 }
 .tabstrip-right > button {
@@ -1274,14 +1336,16 @@ body.is-resizing {
   flex: 1;
   min-width: 0;
   overflow: auto hidden;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
+.tabs::-webkit-scrollbar { display: none; }
 .tab {
   display: flex;
   align-items: center;
-  flex: none;
+  flex: 0 1 auto;
   height: 100%;
-  max-width: min(196px, 85%);
+  min-width: 120px;
+  max-width: 200px;
   border-radius: 0;
   border-right: 1px solid transparent;
   color: var(--muted);
@@ -1302,10 +1366,12 @@ body.is-resizing {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 1;
   min-width: 0;
   padding: 0 4px 0 10px;
   height: 100%;
 }
+.tab-name.tip-host { width: auto; }
 .tab-name span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1437,7 +1503,7 @@ body.is-resizing {
   padding: var(--content-pad-y, 56px) 28px max(48px, 12vh);
   font-family: var(--font-editor);
   font-size: var(--editor-font-size, 19px);
-  line-height: var(--editor-line-height, 1.75);
+  line-height: var(--editor-line-height, 1.6);
   color: var(--ink);
 }
 .preview-article h1,
@@ -1476,11 +1542,13 @@ body.is-resizing {
 }
 .preview-article a:hover { border-bottom-color: var(--link); }
 .preview-article code {
-  font-family: "Cascadia Code", "Sarasa Mono SC", Consolas, ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
-  background: var(--code);
-  padding: 0.1em 0.32em;
+  color: var(--inline-code-fg);
+  background: var(--inline-code-bg);
+  padding: 0.12em 0.38em;
   border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--inline-code-fg) 18%, transparent);
 }
 .preview-article pre {
   background: var(--code-block);
@@ -1510,12 +1578,24 @@ body.is-resizing {
   border-top: 1px solid var(--line);
   margin: 1.4em 0;
 }
-.preview-article table { border-collapse: collapse; width: 100%; margin: 0.85em 0; }
+.preview-article table {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 100%;
+  margin: 0.85em 0;
+  table-layout: auto;
+}
 .preview-article th,
 .preview-article td {
   border: 1px solid var(--line);
   padding: 0.45em 0.7em;
   text-align: left;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.preview-article tr > :first-child {
+  min-width: 8.5em;
+  max-width: 12em;
 }
 /* The PDF staging article shares the base Markdown rules above, not these
    screen-only widths, fonts or overflow containers. */
@@ -1532,10 +1612,19 @@ body.is-resizing {
 .preview-pane pre { line-height: 1.55; }
 .preview-pane table {
   display: block;
-  width: fit-content;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   font-size: .94em;
+}
+.preview-pane th,
+.preview-pane td {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.preview-pane tr > :first-child {
+  min-width: 8.5em;
+  max-width: 12em;
 }
 .preview-pane th { background: var(--code); }
 .preview-pane :is(.vp-toc, blockquote) > :first-child { margin-block-start: 0; }
@@ -1645,48 +1734,41 @@ body.is-resizing {
   padding: 20px max(clamp(8px, 2.5%, 24px), calc((100% - var(--source-width)) / 2)) max(48px, 12vh);
 }
 .is-source .cm-activeLine { background: var(--active-line); }
-/* Use padding, never margin, on .cm-line — margins break CM click/cursor mapping. */
-.cm-line.vp-h1, .preview-pane h1 {
-  font-size: 1.86em;
-  font-weight: 700;
-  line-height: 1.25;
-}
+/*
+  Never change font-size / vertical padding on .cm-line itself — CM maps clicks
+  by its height oracle, and a taller heading line steals hits onto the next blank
+  line so live-preview titles feel uneditable. Scale the face mark instead.
+*/
+.preview-pane h1 { font-size: 1.86em; font-weight: 700; line-height: 1.25; }
+.preview-pane h2 { font-size: 1.4em; font-weight: 650; line-height: 1.32; }
+.preview-pane h3 { font-size: 1.18em; font-weight: 650; line-height: 1.4; }
+.preview-pane h4 { font-size: 1.07em; font-weight: 650; }
+.preview-pane h5 { font-size: 1em; font-weight: 650; }
+.preview-pane h6 { font-size: .94em; font-weight: 650; color: var(--muted); }
 .cm-line.vp-h1 {
-  padding-top: 0.55em;
-  padding-bottom: 0.4em;
   text-align: center;
-  box-shadow: inset 0 -1px 0 var(--line);
-}
-.cm-line.vp-h2, .preview-pane h2 {
-  font-size: 1.4em;
-  font-weight: 650;
-  line-height: 1.32;
+  font-weight: 700;
 }
 .cm-line.vp-h2 {
-  padding-top: .9em;
-  padding-bottom: 0.35em;
-  box-shadow: inset 0 -1px 0 var(--line);
-}
-.cm-line.vp-h3, .preview-pane h3 {
-  font-size: 1.18em;
   font-weight: 650;
-  line-height: 1.4;
 }
-.cm-line.vp-h3 {
-  padding-top: 0.75em;
-  padding-bottom: 0.15em;
-}
+.cm-line.vp-h3,
 .cm-line.vp-h4,
 .cm-line.vp-h5,
 .cm-line.vp-h6 {
   font-weight: 650;
-  line-height: 1.45;
-  padding-top: 0.6em;
-  padding-bottom: 0.1em;
 }
-.cm-line.vp-h4, .preview-pane h4 { font-size: 1.07em; }
-.cm-line.vp-h5, .preview-pane h5 { font-size: 1em; }
-.cm-line.vp-h6, .preview-pane h6 { font-size: .94em; color: var(--muted); }
+.cm-line.vp-h6 { color: var(--muted); }
+.vp-heading-face {
+  font-weight: inherit;
+  line-height: 1.25;
+}
+.cm-line.vp-h1 .vp-heading-face { font-size: 1.86em; }
+.cm-line.vp-h2 .vp-heading-face { font-size: 1.4em; line-height: 1.32; }
+.cm-line.vp-h3 .vp-heading-face { font-size: 1.18em; line-height: 1.4; }
+.cm-line.vp-h4 .vp-heading-face { font-size: 1.07em; }
+.cm-line.vp-h5 .vp-heading-face { font-size: 1em; }
+.cm-line.vp-h6 .vp-heading-face { font-size: .94em; }
 .cm-line:is(.vp-h1, .vp-h2, .vp-h3, .vp-h4, .vp-h5, .vp-h6) .tok-heading { color: inherit; }
 .cm-line.vp-quote {
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 70%, var(--line));
@@ -1787,9 +1869,11 @@ body.is-resizing {
 .vp-code {
   font-family: var(--font-mono);
   font-size: 0.86em;
-  background: var(--code);
+  color: var(--inline-code-fg);
+  background: var(--inline-code-bg);
   border-radius: 4px;
-  padding: 0.05em 0.28em;
+  padding: 0.12em 0.38em;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--inline-code-fg) 18%, transparent);
 }
 .vp-link {
   color: var(--link);
@@ -1801,10 +1885,12 @@ body.is-resizing {
 .vp-task { accent-color: var(--accent); margin-right: 0.35em; }
 .vp-task:disabled { opacity: 0.7; cursor: default; }
 .vp-hr {
+  box-sizing: border-box;
+  height: 16px;
+  margin: 0;
   border: 0;
   border-top: 1px solid var(--line);
-  margin: 0;
-  padding: 0.85em 0;
+  background: transparent;
   pointer-events: none;
 }
 .vp-frontmatter {
@@ -1817,6 +1903,124 @@ body.is-resizing {
   font-size: 13px;
   white-space: pre-wrap;
 }
+.vp-html {
+  /* CM content uses pre-wrap; HTML previews must collapse source newlines.
+     No vertical margin — widget margins are invisible to CM's height map and
+     shift every click target below the README chrome (headings feel locked). */
+  position: relative;
+  white-space: normal;
+  margin: 0;
+  line-height: 1.35;
+  border-radius: 6px;
+  padding: 0.08em 0.2em;
+  transition:
+    background-color 0.28s var(--ease-soft, ease),
+    box-shadow 0.28s var(--ease-soft, ease);
+}
+.vp-html.is-inline {
+  display: inline;
+  margin: 0;
+  padding: 0.02em 0.12em;
+}
+.vp-html-body { display: contents; }
+.vp-html-badge {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 2;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--paper) 82%, var(--ink));
+  color: var(--muted);
+  font: 600 10px/1.4 var(--font-ui);
+  letter-spacing: 0.04em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s var(--ease-soft, ease);
+}
+.vp-html:hover {
+  background: color-mix(in srgb, var(--code) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent);
+}
+.vp-html:hover .vp-html-badge { opacity: 1; }
+/* Blank separators after README chrome widgets — keep a slim hit target, not a full prose row. */
+.cm-content > .vp-html + .cm-line,
+.cm-content > .vp-hr + .cm-line {
+  line-height: 0.45;
+}
+.cm-line.vp-html-source {
+  background: color-mix(in srgb, var(--code) 78%, transparent);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--line) 75%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--line) 75%, transparent);
+}
+.cm-line.vp-html-source-start {
+  position: relative;
+  border-radius: 8px 8px 0 0;
+  padding-top: 1.35em;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--line) 75%, transparent),
+    inset 1px 0 0 color-mix(in srgb, var(--line) 75%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--line) 75%, transparent);
+}
+.cm-line.vp-html-source-start::after {
+  content: "HTML";
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--paper) 82%, var(--ink));
+  color: var(--muted);
+  font: 600 10px/1.4 var(--font-ui);
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.cm-line.vp-html-source-end {
+  border-radius: 0 0 8px 8px;
+  padding-bottom: 0.45em;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--line) 75%, transparent),
+    inset 1px 0 0 color-mix(in srgb, var(--line) 75%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--line) 75%, transparent);
+}
+.cm-line.vp-html-source-start.vp-html-source-end {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 75%, transparent);
+}
+.vp-html :is(p, h1, h2, h3, h4, h5, h6) {
+  white-space: normal;
+  margin: 0.04em 0;
+}
+.vp-html h1 {
+  font-size: 1.72em;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0.06em 0 0.02em;
+}
+.vp-html h2 {
+  font-size: 1.32em;
+  font-weight: 650;
+}
+.vp-html a {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--link) 35%, transparent);
+}
+.vp-html a:hover { border-bottom-color: var(--link); }
+.vp-html img {
+  display: inline-block;
+  max-width: min(100%, 420px);
+  height: auto;
+  vertical-align: middle;
+  margin: 0.04em 0.14em;
+}
+.vp-html img.is-broken {
+  outline: 1px dashed color-mix(in srgb, var(--danger, #c44) 55%, var(--line));
+  background: color-mix(in srgb, var(--danger, #c44) 8%, var(--panel));
+  min-width: 48px;
+  min-height: 32px;
+}
+.vp-html :is(strong, b) { font-weight: 700; }
+.vp-html :is(em, i) { font-style: italic; }
+.vp-html br { line-height: 1.35; }
 .vp-figure {
   display: inline-block;
   vertical-align: middle;
@@ -1854,6 +2058,8 @@ body.is-resizing {
 }
 .vp-table-wrap table {
   width: 100%;
+  max-width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -1872,6 +2078,32 @@ body.is-resizing {
   vertical-align: top;
   cursor: text;
   min-width: 2.5em;
+  /* Break at spaces; never slice English labels mid-word like overflow-wrap: anywhere. */
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
+}
+/* Prefer one line for short labels; wrap at spaces if the column hits max-width. */
+.vp-table-wrap tr > :first-child {
+  min-width: 8.5em;
+  max-width: 12em;
+}
+.vp-table-wrap :is(strong, b) { font-weight: 700; }
+.vp-table-wrap :is(em, i) { font-style: italic; }
+.vp-table-wrap s { text-decoration: line-through; }
+.vp-table-wrap code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--inline-code-fg);
+  background: var(--inline-code-bg);
+  border-radius: 4px;
+  padding: 0.12em 0.38em;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--inline-code-fg) 18%, transparent);
+}
+.vp-table-wrap a {
+  color: var(--link);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--link) 35%, transparent);
 }
 .vp-table-wrap th.is-editing,
 .vp-table-wrap td.is-editing,
@@ -1900,7 +2132,7 @@ body.is-resizing {
 .vp-table-bar {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 4px);
+  bottom: calc(100% + 2px);
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -1963,8 +2195,8 @@ body.is-resizing {
 .vp-mermaid {
   display: block;
   overflow-x: auto;
-  padding: 0.7em 0.4em;
-  margin: 0.35em 0;
+  padding: 0.85em 0.4em;
+  margin: 0;
   background: color-mix(in srgb, var(--code) 70%, transparent);
   border-radius: 10px;
   text-align: center;
@@ -2113,8 +2345,10 @@ body.is-resizing {
   color: var(--paper);
   font-size: 11px;
   font-weight: 500;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.35;
+  max-width: min(360px, 70vw);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   pointer-events: none;
   box-shadow: 0 8px 22px rgba(44, 44, 44, 0.18);
   z-index: 240;

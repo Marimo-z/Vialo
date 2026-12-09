@@ -65,3 +65,19 @@ export function IconClose(props: IconProps) {
     </svg>
   )
 }
+
+export function IconChevronLeft(props: IconProps) {
+  return (
+    <svg {...base({ strokeWidth: 1.8, ...props })}>
+      <path d="M9.8 3.6 5.4 8l4.4 4.4" />
+    </svg>
+  )
+}
+
+export function IconChevronRight(props: IconProps) {
+  return (
+    <svg {...base({ strokeWidth: 1.8, ...props })}>
+      <path d="M6.2 3.6 10.6 8 6.2 12.4" />
+    </svg>
+  )
+}

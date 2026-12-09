@@ -24,6 +24,7 @@ import { autoPair } from "./autoPair"
 import { editorBridge } from "./bridge"
 import { fenceLangPicker } from "./fenceLangPicker"
 import { fenceAt } from "./format"
+import { htmlEditField } from "./htmlEdit"
 import { tableAction, tableEditField } from "./tableOps"
 import { tableToolbar } from "./tableToolbar"
 import {
@@ -192,8 +193,9 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
   const smartPasteOn = useWorkspace.getState().smartPaste
   preloadFenceLanguages()
   return [
-    // Must update before live preview so a cell-edit effect is visible while decorations rebuild.
+    // Must update before live preview so cell/HTML edit effects are visible while decorations rebuild.
     tableEditField,
+    htmlEditField,
     findHighlight(),
     liveCompartment.of(livePreview()),
     imageCompartment.of(imageExtensions("")),

@@ -1,16 +1,19 @@
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
-import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { editorBridge } from "./bridge"
 import { fenceInfo, findMathRanges, renderKatex, renderMermaid } from "./diagrams"
 import { fenceBodyRange, findFences } from "./format"
+import { htmlEditEffect, htmlEditField, type HtmlEdit } from "./htmlEdit"
+import { sanitizePreviewHtml } from "./htmlPreview"
 import { isTocLine, parseOutline, renderToc, type AnchoredHeading } from "./outline"
 import { useWorkspace } from "../store"
 import {
   findTableAt,
   parseTableSource,
   positionForTableCell,
+  renderTableCellHtml,
   setCellValue,
   tableEditEffect,
   tableEditField,
@@ -66,18 +69,21 @@ class ImageWidget extends WidgetType {
       other.rawSrc === this.rawSrc
     )
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const figure = document.createElement("figure")
     figure.className = this.center ? "vp-figure is-center" : "vp-figure"
     const image = document.createElement("img")
     image.alt = this.alt
     image.draggable = false
     if (this.width) image.width = this.width
+    const remasure = () => view.requestMeasure()
     image.addEventListener("error", () => {
       figure.classList.add("is-broken")
+      remasure()
     })
     image.addEventListener("load", () => {
       figure.classList.remove("is-broken")
+      remasure()
     })
     const pending = this.rawSrc && this.resolveAsync ? this.resolveAsync(this.rawSrc) : null
     if (pending) {
@@ -122,6 +128,105 @@ export function parseHtmlImage(html: string): {
     alt: altMatch?.[1] ?? altMatch?.[2] ?? "",
     width,
     center,
+  }
+}
+
+function htmlImageResolveKey(html: string, resolveSync: (url: string) => string) {
+  return [...html.matchAll(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
+    .map((match) => resolveSync((match[1] ?? match[2] ?? match[3] ?? "").trim()))
+    .join("\n")
+}
+
+/** Render a Markdown HTML block/tag the way Typora does for README chrome. */
+class HtmlWidget extends WidgetType {
+  constructor(
+    readonly html: string,
+    readonly from: number,
+    readonly to: number,
+    readonly block: boolean,
+    readonly resolveSync: (url: string) => string,
+    readonly resolveAsync?: (url: string) => Promise<string>,
+    readonly readOnly = false,
+    readonly resolveKey = "",
+  ) {
+    super()
+  }
+  eq(other: HtmlWidget) {
+    return (
+      other.html === this.html &&
+      other.from === this.from &&
+      other.to === this.to &&
+      other.block === this.block &&
+      other.readOnly === this.readOnly &&
+      other.resolveKey === this.resolveKey
+    )
+  }
+  toDOM(view: EditorView) {
+    const root = document.createElement(this.block ? "div" : "span")
+    root.className = this.block ? "vp-html" : "vp-html is-inline"
+    // Inline beat CM's inherited pre-wrap so README badge/nav rows stay on one line.
+    root.style.whiteSpace = "normal"
+    root.title = this.readOnly ? "" : "HTML"
+    const badge = document.createElement("span")
+    badge.className = "vp-html-badge"
+    badge.setAttribute("aria-hidden", "true")
+    badge.textContent = "HTML"
+    root.appendChild(badge)
+    const body = document.createElement(this.block ? "div" : "span")
+    body.className = "vp-html-body"
+    body.innerHTML = sanitizePreviewHtml(this.html)
+    root.appendChild(body)
+    for (const image of body.querySelectorAll("img")) {
+      const raw = image.getAttribute("src")?.trim() ?? ""
+      // Never let the browser request the unresolved relative path — Tauri caches denials.
+      image.removeAttribute("src")
+      image.draggable = false
+      // Async image decode changes widget height — remasure or clicks below land on the wrong line.
+      const remasure = () => view.requestMeasure()
+      image.addEventListener("error", () => {
+        image.classList.add("is-broken")
+        remasure()
+      })
+      image.addEventListener("load", () => {
+        image.classList.remove("is-broken")
+        remasure()
+      })
+      const sync = raw ? this.resolveSync(raw) : ""
+      if (raw && this.resolveAsync) {
+        void this.resolveAsync(raw).then((url) => {
+          if (image.isConnected) image.src = url || sync || raw
+        })
+      } else if (sync || raw) {
+        image.src = sync || raw
+      }
+    }
+    for (const link of body.querySelectorAll("a[href]")) {
+      link.addEventListener("click", (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        const href = link.getAttribute("href")
+        if (href) editorBridge.onLink(href)
+      })
+      link.addEventListener("mousedown", (event) => event.stopPropagation())
+    }
+    if (!this.readOnly) {
+      root.addEventListener("mousedown", (event) => {
+        if (event.button !== 0) return
+        if (event.target instanceof Element && event.target.closest("a")) return
+        event.preventDefault()
+        event.stopPropagation()
+        const anchor = Math.min(this.to, Math.max(this.from, this.from + (this.html.match(/^\s*/)?.[0].length ?? 0)))
+        view.dispatch({
+          selection: { anchor },
+          effects: htmlEditEffect.of({ from: this.from, to: this.to }),
+        })
+        view.focus()
+      })
+    }
+    return root
+  }
+  ignoreEvent(event: Event) {
+    return event.type === "mousedown" || event.type === "click"
   }
 }
 
@@ -171,9 +276,15 @@ class RuleWidget extends WidgetType {
   eq(_other: RuleWidget) {
     return true
   }
+  // Fixed height must match `.vp-hr` — unestimated HR padding desyncs CM coords
+  // for every line below, so heading clicks land on the following blank line.
+  get estimatedHeight() {
+    return 16
+  }
   toDOM() {
-    const rule = document.createElement("hr")
+    const rule = document.createElement("div")
     rule.className = "vp-hr"
+    rule.setAttribute("aria-hidden", "true")
     return rule
   }
   ignoreEvent() {
@@ -280,16 +391,20 @@ class TableWidget extends WidgetType {
       const row = document.createElement("tr")
       cells.forEach((cell, colIndex) => {
         const element = document.createElement(rowIndex === 0 ? "th" : "td")
-        element.textContent = cell
         element.dataset.row = String(rowIndex)
         element.dataset.col = String(colIndex)
         const align = parsed.aligns[colIndex] ?? "none"
         if (align !== "none") element.style.textAlign = align
-        if (canEdit && this.editing && this.editing.row === rowIndex && this.editing.col === colIndex) {
+        const editing = canEdit && this.editing && this.editing.row === rowIndex && this.editing.col === colIndex
+        if (editing) {
+          // Edit the Markdown source; display mode renders **bold** / *em* / `code`.
+          element.textContent = cell
           element.classList.add("is-editing")
           element.setAttribute("contenteditable", "true")
           element.spellcheck = this.spellcheck
           editingCell.current = element
+        } else {
+          element.innerHTML = renderTableCellHtml(cell)
         }
         row.appendChild(element)
       })
@@ -723,9 +838,14 @@ function build(state: EditorState): DecorationSet {
 
       if (/^ATXHeading[1-6]$/.test(node.name) && !concealedMatter) {
         addLine(lines, doc.lineAt(node.from).from, `vp-h${node.name.slice(-1)}`)
+        const mark = node.getChild("HeaderMark")
+        const textFrom = mark ? withSpace(state, mark.to) : node.from
+        if (textFrom < node.to) styles.push({ from: textFrom, to: node.to, className: "vp-heading-face" })
       }
       if (/^SetextHeading[12]$/.test(node.name) && !concealedMatter) {
         addLine(lines, doc.lineAt(node.from).from, `vp-h${node.name.slice(-1)}`)
+        const textLine = doc.lineAt(node.from)
+        if (textLine.from < textLine.to) styles.push({ from: textLine.from, to: textLine.to, className: "vp-heading-face" })
       }
       if (node.name === "HeaderMark" && !concealedMatter) {
         const parent = node.parent?.name ?? ""
@@ -777,22 +897,45 @@ function build(state: EditorState): DecorationSet {
         })
         return false
       }
-      if ((node.name === "HTMLBlock" || node.name === "HTMLTag") && !active && !selecting) {
+      // Keep HTML rendered by default (docs often open at 1:1). Click enters
+      // source edit; range selection also reveals the underlying text.
+      if ((node.name === "HTMLBlock" || node.name === "HTMLTag") && !selecting) {
         const html = doc.sliceString(node.from, node.to)
-        const image = parseHtmlImage(html)
-        if (image) {
-          const src = state.facet(resolveImageFacet)(image.src)
-          const resolveAsync = state.facet(resolveImageAsyncFacet)
-          replaces.push({
-            from: node.from,
-            to: node.to,
-            deco: Decoration.replace({
-              widget: new ImageWidget(src, image.alt, image.width, image.center, false, resolveAsync, image.src),
-              block: node.name === "HTMLBlock",
-            }),
-          })
+        if (!/^\s*</.test(html)) return
+        const editingHtml = state.field(htmlEditField, false) as HtmlEdit | null
+        const editing = editingHtml && editingHtml.from === node.from && editingHtml.to === node.to
+        if (editing) {
+          const start = doc.lineAt(node.from).number
+          const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
+          for (let line = start; line <= end; line += 1) {
+            const from = doc.line(line).from
+            addLine(lines, from, "vp-html-source")
+            if (line === start) addLine(lines, from, "vp-html-source-start")
+            if (line === end) addLine(lines, from, "vp-html-source-end")
+          }
           return false
         }
+        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
+        const resolveSync = state.facet(resolveImageFacet)
+        const resolveAsync = state.facet(resolveImageAsyncFacet)
+        replaces.push({
+          from: node.from,
+          to: node.to,
+          deco: Decoration.replace({
+            widget: new HtmlWidget(
+              html,
+              node.from,
+              node.to,
+              node.name === "HTMLBlock",
+              resolveSync,
+              resolveAsync,
+              readOnly,
+              htmlImageResolveKey(html, resolveSync),
+            ),
+            block: node.name === "HTMLBlock",
+          }),
+        })
+        return false
       }
       if (node.name === "TaskMarker") {
         const marker = doc.sliceString(node.from, node.to)
@@ -825,7 +968,10 @@ function build(state: EditorState): DecorationSet {
         (state.readOnly || useWorkspace.getState().readOnlyMode || (!active && !selecting))
       ) {
         const line = doc.lineAt(node.from)
-        replaces.push({ from: line.from, to: line.to, deco: Decoration.replace({ widget: new RuleWidget(), block: true }) })
+        // Include the trailing newline so the widget owns the whole line block —
+        // leaving it creates a ghost empty cm-line that steals clicks below.
+        const to = line.to < doc.length ? line.to + 1 : line.to
+        replaces.push({ from: line.from, to, deco: Decoration.replace({ widget: new RuleWidget(), block: true }) })
         return false
       }
       // Mermaid/math widgets only — ordinary fence chrome is painted via findFences
@@ -926,7 +1072,9 @@ const liveField = StateField.define<DecorationSet>({
     if (
       transaction.docChanged ||
       transaction.reconfigured ||
-      transaction.effects.some((effect) => effect.is(refreshLive) || effect.is(tableEditEffect))
+      transaction.effects.some(
+        (effect) => effect.is(refreshLive) || effect.is(tableEditEffect) || effect.is(htmlEditEffect),
+      )
     ) {
       return safeBuild(transaction.state)
     }
@@ -988,18 +1136,34 @@ const tocTheme = EditorView.baseTheme({
 
 export function livePreview() {
   const noteLink = (event: MouseEvent) => event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-note-link]") : null
-  return [liveField, tocTheme, ViewPlugin.fromClass(TreeWatcher), ViewPlugin.fromClass(TableFocusPainter), EditorView.domEventHandlers({
-    mousedown(event) {
-      if (event.button !== 0 || !noteLink(event)) return false
-      event.preventDefault()
-      return true
-    },
-    click(event) {
-      const link = noteLink(event)
-      if (!link) return false
-      event.preventDefault()
-      editorBridge.onLink(link.getAttribute("href")!)
-      return true
-    },
-  })]
+  return [
+    liveField,
+    tocTheme,
+    ViewPlugin.fromClass(TreeWatcher),
+    ViewPlugin.fromClass(TableFocusPainter),
+    keymap.of([
+      {
+        key: "Escape",
+        run: (view) => {
+          if (!view.state.field(htmlEditField, false)) return false
+          view.dispatch({ effects: htmlEditEffect.of(null) })
+          return true
+        },
+      },
+    ]),
+    EditorView.domEventHandlers({
+      mousedown(event) {
+        if (event.button !== 0 || !noteLink(event)) return false
+        event.preventDefault()
+        return true
+      },
+      click(event) {
+        const link = noteLink(event)
+        if (!link) return false
+        event.preventDefault()
+        editorBridge.onLink(link.getAttribute("href")!)
+        return true
+      },
+    }),
+  ]
 }

@@ -13,12 +13,13 @@ function measureTable(view: EditorView, table: MdTable): Box | null {
   const left = content.left - scroll.left + view.scrollDOM.scrollLeft + padLeft
   const width = Math.max(0, content.width - padLeft - padRight)
 
-  const domAt = view.domAtPos(table.from)
-  const widget =
-    (domAt.node instanceof Element ? domAt.node : domAt.node.parentElement)?.closest?.(".vp-table-wrap") ??
-    (domAt.node instanceof Element ? domAt.node.querySelector?.(".vp-table-wrap") : null)
+  // Match by data-table-from — domAtPos + querySelector can resolve to the first wrap
+  // when several tables are replaced by block widgets.
+  const widget = view.contentDOM.querySelector(`.vp-table-wrap[data-table-from="${table.from}"]`)
   if (widget instanceof HTMLElement) {
-    const box = widget.getBoundingClientRect()
+    // Anchor to the <table>, not the padded wrap — otherwise the bar floats above the padding gap.
+    const grid = widget.querySelector("table")
+    const box = (grid instanceof HTMLElement ? grid : widget).getBoundingClientRect()
     if (box.height > 0) {
       return {
         top: box.top - scroll.top + view.scrollDOM.scrollTop,

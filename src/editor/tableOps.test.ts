@@ -2,7 +2,14 @@
 import { EditorState, Text } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { describe, expect, it } from "vitest"
-import { findTableAt, parseTableSource, positionForTableCell, serializeTable, setCellValue } from "./tableOps"
+import {
+  findTableAt,
+  parseTableSource,
+  positionForTableCell,
+  renderTableCellHtml,
+  serializeTable,
+  setCellValue,
+} from "./tableOps"
 
 describe("table ops", () => {
   it("finds a pipe table around the caret", () => {
@@ -49,6 +56,13 @@ describe("table ops", () => {
     expect(parseTableSource(text)?.rows).toEqual([["one", "2"]])
     view.destroy()
     parent.remove()
+  })
+
+  it("renders inline markdown inside table cells", () => {
+    expect(renderTableCellHtml("**加粗** 和 *斜体* 与 `code`")).toBe(
+      "<strong>加粗</strong> 和 <em>斜体</em> 与 <code>code</code>",
+    )
+    expect(renderTableCellHtml("[链接](#a)")).toContain("<a href=\"#a\">链接</a>")
   })
 
   it("maps a visual cell back to source caret position", () => {

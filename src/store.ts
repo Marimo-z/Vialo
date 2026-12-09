@@ -178,7 +178,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   fontSize: 19,
   editorFont: "default",
   monoFont: "default",
-  lineHeight: 1.75,
+  lineHeight: 1.6,
   spellcheck: false,
   contentWidth: "normal",
   inlineMath: true,
