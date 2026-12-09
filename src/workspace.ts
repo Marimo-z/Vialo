@@ -925,6 +925,36 @@ function onKey(event: KeyboardEvent) {
     return
   }
   if (typing) return
+  if (key === "c" && event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.copyAsMarkdown()
+    return
+  }
+  if (key === "v" && event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.pasteAsPlain()
+    return
+  }
+  if (key === "i" && event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.pickImage()
+    return
+  }
+  if (key === "t" && !event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.insertTable()
+    return
+  }
+  if (key === "k" && event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.insertCodeBlock()
+    return
+  }
+  if (key === "m" && event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.insertMathBlock()
+    return
+  }
   if (key === "b") {
     event.preventDefault()
     editorBridge.current?.bold()

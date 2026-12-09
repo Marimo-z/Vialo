@@ -14,19 +14,23 @@ import {
   setAutoSave,
   setLocale,
   setTheme,
+  toggleFocusMode,
   toggleSidebar,
   toggleSource,
   toggleSplitPreview,
+  toggleToolbar,
+  toggleTypewriterMode,
 } from "../workspace"
 
 type MenuId = "file" | "edit" | "paragraph" | "format" | "view" | "theme" | "language" | "help"
 
 type MenuItem = {
   id: string
-  label: string
+  label?: string
   shortcut?: string
   action?: () => void
   checked?: boolean
+  sep?: boolean
 }
 
 function menuLabel(base: string, accelerator: string) {
@@ -70,6 +74,7 @@ export function MenuBar() {
         { id: "new", label: t("newFile"), shortcut: "Ctrl+N", action: newUntitled },
         { id: "open", label: t("openFile"), shortcut: "Ctrl+O", action: () => void openFile() },
         { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", action: () => void openFolder() },
+        { id: "sep-save", sep: true },
         { id: "save", label: t("save"), shortcut: "Ctrl+S", action: () => void saveActive() },
         { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", action: () => void saveActiveAs() },
         {
@@ -84,6 +89,7 @@ export function MenuBar() {
           checked: autoSave,
           action: () => void setAutoSave(true),
         },
+        { id: "sep-export", sep: true },
         { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", action: () => void exportActive() },
         {
           id: "preferences",
@@ -97,6 +103,40 @@ export function MenuBar() {
       id: "edit",
       label: menuLabel(t("menuEdit"), "E"),
       items: [
+        { id: "undo", label: t("undo"), shortcut: "Ctrl+Z", action: () => editorBridge.current?.undo() },
+        { id: "redo", label: t("redo"), shortcut: "Ctrl+Y", action: () => editorBridge.current?.redo() },
+        { id: "sep-clip", sep: true },
+        { id: "cut", label: t("cut"), shortcut: "Ctrl+X", action: () => editorBridge.current?.cut() },
+        { id: "copy", label: t("copy"), shortcut: "Ctrl+C", action: () => editorBridge.current?.copy() },
+        { id: "paste", label: t("paste"), shortcut: "Ctrl+V", action: () => editorBridge.current?.paste() },
+        { id: "selectAll", label: t("selectAll"), shortcut: "Ctrl+A", action: () => editorBridge.current?.selectAll() },
+        { id: "sep-as", sep: true },
+        {
+          id: "copyMd",
+          label: t("copyAsMarkdown"),
+          shortcut: "Ctrl+Shift+C",
+          action: () => editorBridge.current?.copyAsMarkdown(),
+        },
+        {
+          id: "pastePlain",
+          label: t("pasteAsPlain"),
+          shortcut: "Ctrl+Shift+V",
+          action: () => editorBridge.current?.pasteAsPlain(),
+        },
+        { id: "sep-move", sep: true },
+        {
+          id: "lineUp",
+          label: t("moveLineUp"),
+          shortcut: "Alt+↑",
+          action: () => editorBridge.current?.moveLineUp(),
+        },
+        {
+          id: "lineDown",
+          label: t("moveLineDown"),
+          shortcut: "Alt+↓",
+          action: () => editorBridge.current?.moveLineDown(),
+        },
+        { id: "sep-find", sep: true },
         { id: "find", label: t("find"), shortcut: "Ctrl+F", action: () => useWorkspace.getState().setFind(true, false) },
         { id: "replace", label: t("replace"), shortcut: "Ctrl+H", action: () => useWorkspace.getState().setFind(true, true) },
         { id: "global", label: t("globalSearch"), shortcut: "Ctrl+Shift+F", action: openGlobalSearch },
@@ -139,7 +179,7 @@ export function MenuBar() {
           label: t("toolbar"),
           shortcut: "Ctrl+Shift+T",
           checked: toolbarVisible,
-          action: () => useWorkspace.getState().setToolbarVisible(!useWorkspace.getState().toolbarVisible),
+          action: toggleToolbar,
         },
         { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", checked: sourceMode && !splitPreview, action: toggleSource },
         {
@@ -154,18 +194,14 @@ export function MenuBar() {
           label: t("focusMode"),
           shortcut: "Ctrl+Shift+J",
           checked: focusMode,
-          action: () => useWorkspace.getState().setFocusMode(!useWorkspace.getState().focusMode),
+          action: toggleFocusMode,
         },
         {
           id: "typewriter",
           label: t("typewriterMode"),
           shortcut: "Ctrl+Shift+Y",
           checked: typewriterMode,
-          action: () => {
-            const next = !useWorkspace.getState().typewriterMode
-            useWorkspace.getState().setTypewriterMode(next)
-            editorBridge.current?.setTypewriter(next)
-          },
+          action: toggleTypewriterMode,
         },
         {
           id: "preferences",
@@ -227,23 +263,27 @@ export function MenuBar() {
             </button>
             {open === menu.id ? (
               <div className="menubar-dropdown">
-                {menu.items.map((item) => (
-                  <button
-                    className={item.checked ? "is-checked" : undefined}
-                    key={item.id}
-                    onClick={() => {
-                      item.action?.()
-                      setOpen(null)
-                    }}
-                    type="button"
-                  >
-                    <span>
-                      {item.checked ? "✓ " : ""}
-                      {item.label}
-                    </span>
-                    {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
-                  </button>
-                ))}
+                {menu.items.map((item) =>
+                  item.sep ? (
+                    <div className="menubar-sep" key={item.id} />
+                  ) : (
+                    <button
+                      className={item.checked ? "is-checked" : undefined}
+                      key={item.id}
+                      onClick={() => {
+                        item.action?.()
+                        setOpen(null)
+                      }}
+                      type="button"
+                    >
+                      <span>
+                        {item.checked ? "✓ " : ""}
+                        {item.label}
+                      </span>
+                      {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+                    </button>
+                  ),
+                )}
               </div>
             ) : null}
           </div>

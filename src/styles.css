@@ -178,6 +178,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   font-size: 12px;
   font-weight: 400;
 }
+.menubar-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 6px;
+}
 
 .sidebar {
   position: relative;
@@ -1913,6 +1918,30 @@ body.is-resizing {
   height: 1px;
   background: var(--line);
   margin: 5px 2px;
+}
+.ctx-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ctx-stack > button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink);
+  text-align: left;
+}
+.ctx-stack > button:hover {
+  background: var(--accent-soft);
+}
+.ctx-stack kbd {
+  color: var(--muted);
+  font-size: 12px;
 }
 .ctx-row {
   position: relative;

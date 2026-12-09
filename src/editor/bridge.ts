@@ -29,6 +29,23 @@ export type EditorHandle = {
   insert(text: string): void
   scrollTo(pos: number): void
   getViewState(): EditorViewState
+  undo(): void
+  redo(): void
+  cut(): void
+  copy(): void
+  paste(): void
+  selectAll(): void
+  moveLineUp(): void
+  moveLineDown(): void
+  copyAsMarkdown(): void
+  copyAsHtml(): void
+  copyAsPlain(): void
+  pasteAsPlain(): void
+  pickImage(): void
+  insertTable(): void
+  insertCodeBlock(language?: string): void
+  insertMathBlock(): void
+  clearHeading(): void
   bold(): void
   italic(): void
   strike(): void

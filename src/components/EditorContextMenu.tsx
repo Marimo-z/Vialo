@@ -28,26 +28,10 @@ import {
   toggleTask,
   type FenceInfo,
 } from "../editor/format"
-import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
 import { anchorFromPoint, placeFlyout, placeMenu } from "../lib/placeMenu"
 
 type SubMenu = "copy" | "heading" | "insert" | "language" | null
-
-async function writeClipboard(text: string) {
-  await navigator.clipboard.writeText(text)
-}
-
-async function readClipboard(): Promise<string> {
-  return navigator.clipboard.readText()
-}
-
-function selectedText(): string {
-  const view = editorBridge.current?.view
-  if (!view) return ""
-  const selection = view.state.selection.main
-  return view.state.doc.sliceString(selection.from, selection.to)
-}
 
 function run(action: () => void, close: () => void) {
   action()
@@ -129,69 +113,6 @@ export function EditorContextMenu() {
     run(() => action(view), close)
   }
 
-  async function copyMarkdown() {
-    const text = selectedText() || view?.state.doc.toString() || ""
-    await writeClipboard(text)
-    close()
-  }
-
-  async function copyHtml() {
-    const text = selectedText() || view?.state.doc.toString() || ""
-    await writeClipboard(renderMarkdown(text))
-    close()
-  }
-
-  async function copyPlain() {
-    await writeClipboard(selectedText() || view?.state.doc.toString() || "")
-    close()
-  }
-
-  async function pastePlain() {
-    if (!view) return
-    const text = await readClipboard()
-    const selection = view.state.selection.main
-    view.dispatch({
-      changes: { from: selection.from, to: selection.to, insert: text },
-      selection: { anchor: selection.from + text.length },
-    })
-    close()
-    view.focus()
-  }
-
-  function cut() {
-    withView((current) => {
-      const selection = current.state.selection.main
-      const text = current.state.doc.sliceString(selection.from, selection.to)
-      void writeClipboard(text)
-      current.dispatch({ changes: { from: selection.from, to: selection.to, insert: "" } })
-    })
-  }
-
-  function copy() {
-    void writeClipboard(selectedText()).then(close)
-  }
-
-  function paste() {
-    void readClipboard().then((text) => {
-      if (!view) return
-      const selection = view.state.selection.main
-      view.dispatch({
-        changes: { from: selection.from, to: selection.to, insert: text },
-        selection: { anchor: selection.from + text.length },
-      })
-      close()
-      view.focus()
-    })
-  }
-
-  function removeSelection() {
-    withView((current) => {
-      const selection = current.state.selection.main
-      if (selection.empty) return
-      current.dispatch({ changes: { from: selection.from, to: selection.to, insert: "" } })
-    })
-  }
-
   function pickLanguage(language: string) {
     if (!menu) return
     const fence = menu.fence
@@ -204,16 +125,12 @@ export function EditorContextMenu() {
     })
   }
 
-  function pickImage() {
-    const input = document.createElement("input")
-    input.type = "file"
-    input.accept = "image/*"
-    input.onchange = () => {
-      const file = input.files?.[0]
-      if (file) editorBridge.onImage(file)
-      close()
-    }
-    input.click()
+  function removeSelection() {
+    withView((current) => {
+      const selection = current.state.selection.main
+      if (selection.empty) return
+      current.dispatch({ changes: { from: selection.from, to: selection.to, insert: "" } })
+    })
   }
 
   return (
@@ -221,13 +138,34 @@ export function EditorContextMenu() {
       <button aria-label={t("close")} className="menu-backdrop" onClick={close} type="button" />
       <div className={`ctx-menu origin-${box.origin}`} ref={root} style={{ left: box.left, top: box.top }}>
         <div className="ctx-icons" onMouseEnter={() => setSub(null)}>
-          <button onClick={cut} title={t("cut")} type="button">
+          <button
+            onClick={() => {
+              editorBridge.current?.cut()
+              close()
+            }}
+            title={t("cut")}
+            type="button"
+          >
             <IconCut />
           </button>
-          <button onClick={copy} title={t("copy")} type="button">
+          <button
+            onClick={() => {
+              editorBridge.current?.copy()
+              close()
+            }}
+            title={t("copy")}
+            type="button"
+          >
             <IconCopy />
           </button>
-          <button onClick={() => void paste()} title={t("paste")} type="button">
+          <button
+            onClick={() => {
+              editorBridge.current?.paste()
+              close()
+            }}
+            title={t("paste")}
+            type="button"
+          >
             <IconPaste />
           </button>
           <button onClick={removeSelection} title={t("delete")} type="button">
@@ -248,23 +186,72 @@ export function EditorContextMenu() {
           </button>
           {sub === "copy" ? (
             <div className="ctx-sub" ref={subRef}>
-              <button onClick={() => void copyMarkdown()} type="button">
+              <button
+                onClick={() => {
+                  editorBridge.current?.copyAsMarkdown()
+                  close()
+                }}
+                type="button"
+              >
                 <span>{t("copyAsMarkdown")}</span>
                 <kbd>Ctrl+Shift+C</kbd>
               </button>
-              <button onClick={() => void copyHtml()} type="button">
+              <button
+                onClick={() => {
+                  editorBridge.current?.copyAsHtml()
+                  close()
+                }}
+                type="button"
+              >
                 {t("copyAsHtml")}
               </button>
-              <button onClick={() => void copyPlain()} type="button">
+              <button
+                onClick={() => {
+                  editorBridge.current?.copyAsPlain()
+                  close()
+                }}
+                type="button"
+              >
                 {t("copyAsPlain")}
               </button>
               <div className="ctx-sep" />
-              <button onClick={() => void pastePlain()} type="button">
+              <button
+                onClick={() => {
+                  editorBridge.current?.pasteAsPlain()
+                  close()
+                }}
+                type="button"
+              >
                 <span>{t("pasteAsPlain")}</span>
                 <kbd>Ctrl+Shift+V</kbd>
               </button>
             </div>
           ) : null}
+        </div>
+
+        <div className="ctx-sep" />
+
+        <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
+          <button
+            onClick={() => {
+              editorBridge.current?.moveLineUp()
+              close()
+            }}
+            type="button"
+          >
+            <span>{t("moveLineUp")}</span>
+            <kbd>Alt+↑</kbd>
+          </button>
+          <button
+            onClick={() => {
+              editorBridge.current?.moveLineDown()
+              close()
+            }}
+            type="button"
+          >
+            <span>{t("moveLineDown")}</span>
+            <kbd>Alt+↓</kbd>
+          </button>
         </div>
 
         <div className="ctx-sep" />
@@ -324,7 +311,6 @@ export function EditorContextMenu() {
               <div className="ctx-sep" />
               <button onClick={() => withView(clearHeading)} type="button">
                 <span>{t("paragraph")}</span>
-                <kbd>Ctrl+0</kbd>
               </button>
             </div>
           ) : null}
@@ -341,7 +327,13 @@ export function EditorContextMenu() {
           </button>
           {sub === "insert" ? (
             <div className="ctx-sub" ref={subRef}>
-              <button onClick={pickImage} type="button">
+              <button
+                onClick={() => {
+                  editorBridge.current?.pickImage()
+                  close()
+                }}
+                type="button"
+              >
                 <span>{t("insertImage")}</span>
                 <kbd>Ctrl+Shift+I</kbd>
               </button>

@@ -1,11 +1,26 @@
+import { moveLineDown, moveLineUp, redo, selectAll, undo } from "@codemirror/commands"
 import type { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { useEffect, useRef } from "react"
 import { documents } from "../docs"
 import { editorBridge, type EditorHandle, type EditorViewState } from "../editor/bridge"
 import {
+  copyAsHtml,
+  copyAsMarkdown,
+  copyAsPlain,
+  copySelection,
+  cutSelection,
+  pasteAsPlain,
+  pasteClipboard,
+  pickImageFile,
+} from "../editor/clipboard"
+import {
+  clearHeading,
+  insertCodeBlock,
   insertHorizontalRule,
   insertLink,
+  insertMathBlock,
+  insertTable,
   setHeading,
   toggleBold,
   toggleBullet,
@@ -101,6 +116,57 @@ function createHandle(parent: HTMLElement): EditorHandle {
         cursor: view.state.selection.main.head,
         scrollTop: view.scrollDOM.scrollTop,
       }
+    },
+    undo() {
+      undo(view)
+    },
+    redo() {
+      redo(view)
+    },
+    cut() {
+      void cutSelection(view)
+    },
+    copy() {
+      void copySelection(view)
+    },
+    paste() {
+      void pasteClipboard(view, smartPaste)
+    },
+    selectAll() {
+      selectAll(view)
+    },
+    moveLineUp() {
+      moveLineUp(view)
+    },
+    moveLineDown() {
+      moveLineDown(view)
+    },
+    copyAsMarkdown() {
+      void copyAsMarkdown(view)
+    },
+    copyAsHtml() {
+      void copyAsHtml(view)
+    },
+    copyAsPlain() {
+      void copyAsPlain(view)
+    },
+    pasteAsPlain() {
+      void pasteAsPlain(view)
+    },
+    pickImage() {
+      pickImageFile((file) => editorBridge.onImage(file))
+    },
+    insertTable() {
+      insertTable(view)
+    },
+    insertCodeBlock(language = "") {
+      insertCodeBlock(view, language)
+    },
+    insertMathBlock() {
+      insertMathBlock(view)
+    },
+    clearHeading() {
+      clearHeading(view)
     },
     bold() {
       toggleBold(view)
