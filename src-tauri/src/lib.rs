@@ -1,3 +1,5 @@
+mod ai_chat;
+mod ai_config;
 mod commands;
 mod files;
 mod settings;
@@ -31,6 +33,10 @@ pub fn run() {
             commands::search_notes,
             commands::load_settings,
             commands::save_session,
+            commands::load_ai_config,
+            commands::save_ai_config,
+            commands::ai_chat_stream,
+            commands::ai_cancel,
             commands::clear_recent_roots,
             commands::open_themes_folder,
             commands::read_custom_theme,

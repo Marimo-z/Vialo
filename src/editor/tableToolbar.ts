@@ -41,6 +41,10 @@ function icon(paths: string): string {
   return `<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" viewBox="0 0 16 16">${paths}</svg>`
 }
 
+function tip(label: string): string {
+  return label.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")
+}
+
 class TableToolbarHost {
   readonly root: HTMLDivElement
   readonly bar: HTMLDivElement
@@ -119,25 +123,25 @@ class TableToolbarHost {
 
   private renderChrome() {
     this.bar.innerHTML = `
-      <button type="button" data-table-action="alignLeft" data-align="left" title="${t("tableAlignLeft")}">${icon('<path d="M2.5 4h11M2.5 8h7M2.5 12h9"/>')}</button>
-      <button type="button" data-table-action="alignCenter" data-align="center" title="${t("tableAlignCenter")}">${icon('<path d="M2.5 4h11M4.5 8h7M3.5 12h9"/>')}</button>
-      <button type="button" data-table-action="alignRight" data-align="right" title="${t("tableAlignRight")}">${icon('<path d="M2.5 4h11M6.5 8h7M4.5 12h9"/>')}</button>
+      <button type="button" data-table-action="alignLeft" data-align="left" data-tip="${tip(t("tableAlignLeft"))}">${icon('<path d="M2.5 4h11M2.5 8h7M2.5 12h9"/>')}</button>
+      <button type="button" data-table-action="alignCenter" data-align="center" data-tip="${tip(t("tableAlignCenter"))}">${icon('<path d="M2.5 4h11M4.5 8h7M3.5 12h9"/>')}</button>
+      <button type="button" data-table-action="alignRight" data-align="right" data-tip="${tip(t("tableAlignRight"))}">${icon('<path d="M2.5 4h11M6.5 8h7M4.5 12h9"/>')}</button>
       <span class="vp-table-bar-sep"></span>
-      <button type="button" data-table-action="rowAbove" title="${t("tableRowAbove")}">${icon('<path d="M2.5 8.5h11v4H2.5zM2.5 6h11M8 6V2.5M6.2 3.8L8 2.5l1.8 1.3"/>')}</button>
-      <button type="button" data-table-action="rowBelow" title="${t("tableRowBelow")}">${icon('<path d="M2.5 3.5h11v4H2.5zM2.5 10h11M8 10v3.5M6.2 12.2L8 13.5l1.8-1.3"/>')}</button>
-      <button type="button" data-table-action="colLeft" title="${t("tableColLeft")}">${icon('<path d="M8.5 2.5h4v11h-4zM6 2.5v11M6 8H2.5M3.8 6.2L2.5 8l1.3 1.8"/>')}</button>
-      <button type="button" data-table-action="colRight" title="${t("tableColRight")}">${icon('<path d="M3.5 2.5h4v11h-4zM10 2.5v11M10 8h3.5M12.2 6.2L13.5 8l-1.3 1.8"/>')}</button>
+      <button type="button" data-table-action="rowAbove" data-tip="${tip(t("tableRowAbove"))}">${icon('<path d="M2.5 8.5h11v4H2.5zM2.5 6h11M8 6V2.5M6.2 3.8L8 2.5l1.8 1.3"/>')}</button>
+      <button type="button" data-table-action="rowBelow" data-tip="${tip(t("tableRowBelow"))}">${icon('<path d="M2.5 3.5h11v4H2.5zM2.5 10h11M8 10v3.5M6.2 12.2L8 13.5l1.8-1.3"/>')}</button>
+      <button type="button" data-table-action="colLeft" data-tip="${tip(t("tableColLeft"))}">${icon('<path d="M8.5 2.5h4v11h-4zM6 2.5v11M6 8H2.5M3.8 6.2L2.5 8l1.3 1.8"/>')}</button>
+      <button type="button" data-table-action="colRight" data-tip="${tip(t("tableColRight"))}">${icon('<path d="M3.5 2.5h4v11h-4zM10 2.5v11M10 8h3.5M12.2 6.2L13.5 8l-1.3 1.8"/>')}</button>
       <span class="vp-table-bar-sep"></span>
-      <button type="button" data-table-action="rowUp" title="${t("tableRowUp")}">${icon('<path d="M8 12.5V3.5M5 6.5l3-3 3 3"/>')}</button>
-      <button type="button" data-table-action="rowDown" title="${t("tableRowDown")}">${icon('<path d="M8 3.5v9M5 9.5l3 3 3-3"/>')}</button>
-      <button type="button" data-table-action="colLeftMove" title="${t("tableColMoveLeft")}">${icon('<path d="M12.5 8H3.5M6.5 5l-3 3 3 3"/>')}</button>
-      <button type="button" data-table-action="colRightMove" title="${t("tableColMoveRight")}">${icon('<path d="M3.5 8h9M9.5 5l3 3-3 3"/>')}</button>
+      <button type="button" data-table-action="rowUp" data-tip="${tip(t("tableRowUp"))}">${icon('<path d="M8 12.5V3.5M5 6.5l3-3 3 3"/>')}</button>
+      <button type="button" data-table-action="rowDown" data-tip="${tip(t("tableRowDown"))}">${icon('<path d="M8 3.5v9M5 9.5l3 3 3-3"/>')}</button>
+      <button type="button" data-table-action="colLeftMove" data-tip="${tip(t("tableColMoveLeft"))}">${icon('<path d="M12.5 8H3.5M6.5 5l-3 3 3 3"/>')}</button>
+      <button type="button" data-table-action="colRightMove" data-tip="${tip(t("tableColMoveRight"))}">${icon('<path d="M3.5 8h9M9.5 5l3 3-3 3"/>')}</button>
       <span class="vp-table-bar-sep"></span>
-      <button type="button" data-table-action="delRow" title="${t("tableDelRow")}">${icon('<path d="M2.5 3.5h11v4H2.5zM4 11.5h8"/>')}</button>
-      <button type="button" data-table-action="delCol" title="${t("tableDelCol")}">${icon('<path d="M3.5 2.5h4v11h-4zM10.5 4.5v7"/>')}</button>
-      <button type="button" data-table-action="copy" title="${t("tableCopy")}">${icon('<path d="M5.5 5.5h7v8h-7zM3.5 10.5v-7h7"/>')}</button>
-      <button type="button" data-table-action="format" title="${t("tableFormat")}">${icon('<path d="M2.5 3.5h11v9H2.5z"/><path d="M2.5 6.5h11M6.5 3.5v9"/>')}</button>
-      <button type="button" data-table-action="delete" class="is-danger" title="${t("tableDelete")}">${icon('<path d="M3.5 5h9M6 5V3.5h4V5M5 5.5l.6 7h4.8l.6-7"/>')}</button>
+      <button type="button" data-table-action="delRow" data-tip="${tip(t("tableDelRow"))}">${icon('<path d="M2.5 3.5h11v4H2.5zM4 11.5h8"/>')}</button>
+      <button type="button" data-table-action="delCol" data-tip="${tip(t("tableDelCol"))}">${icon('<path d="M3.5 2.5h4v11h-4zM10.5 4.5v7"/>')}</button>
+      <button type="button" data-table-action="copy" data-tip="${tip(t("tableCopy"))}">${icon('<path d="M5.5 5.5h7v8h-7zM3.5 10.5v-7h7"/>')}</button>
+      <button type="button" data-table-action="format" data-tip="${tip(t("tableFormat"))}">${icon('<path d="M2.5 3.5h11v9H2.5z"/><path d="M2.5 6.5h11M6.5 3.5v9"/>')}</button>
+      <button type="button" data-table-action="delete" class="is-danger" data-tip="${tip(t("tableDelete"))}">${icon('<path d="M3.5 5h9M6 5V3.5h4V5M5 5.5l.6 7h4.8l.6-7"/>')}</button>
     `
   }
 }

@@ -44,6 +44,15 @@ export function Prompt() {
 
 export function Toast() {
   const toast = useWorkspace((state) => state.toast)
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => {
+      if (useWorkspace.getState().toast === toast) useWorkspace.getState().setToast(null)
+    }, 2800)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
   if (!toast) return null
   return <div className="toast">{toast}</div>
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import logo from "../logo.svg"
+import { AiPanel } from "./components/AiPanel"
 import { CommandPalette } from "./components/CommandPalette"
 import { EditorContextMenu } from "./components/EditorContextMenu"
 import { EditorPane } from "./components/EditorPane"
@@ -21,6 +22,7 @@ import { applyDocumentLang, applyTheme, applyTypography, newUntitled, openFolder
 export function App() {
   const ready = useWorkspace((state) => state.ready)
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
+  const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const focusMode = useWorkspace((state) => state.focusMode)
   const width = useWorkspace((state) => state.sidebarWidth)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
@@ -52,7 +54,7 @@ export function App() {
     const onUp = () => {
       if (!dragging.current) return
       dragging.current = false
-      document.body.classList.remove("is-resizing")
+      document.body.classList.remove("is-resizing", "is-resizing-sidebar")
     }
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", onUp)
@@ -92,7 +94,7 @@ export function App() {
               onPointerDown={(event) => {
                 event.preventDefault()
                 dragging.current = true
-                document.body.classList.add("is-resizing")
+                document.body.classList.add("is-resizing", "is-resizing-sidebar")
               }}
             />
           </>
@@ -119,13 +121,11 @@ export function App() {
                 <img src={logo} alt="" />
               </div>
               <p className="welcome-brand">Vialo</p>
-              <h1>{t("welcomeTitle")}</h1>
-              <p className="welcome-body">{t("welcomeBody")}</p>
               <div className="welcome-actions">
                 <button className="primary" onClick={() => void openFolder()} type="button">
                   {t("openFolder")}
                 </button>
-                <button className="ghost" onClick={newUntitled} type="button">
+                <button onClick={newUntitled} type="button">
                   {t("newFile")}
                 </button>
               </div>
@@ -133,6 +133,7 @@ export function App() {
           )}
           <StatusBar />
         </div>
+        {aiPanelOpen ? <AiPanel /> : null}
       </div>
       <Prompt />
       <SettingsPanel />

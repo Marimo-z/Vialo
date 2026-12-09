@@ -1,6 +1,9 @@
 import type { EditorView } from "@codemirror/view"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useAiSession } from "../ai/session"
 import { editorBridge, type ContextMenuInfo } from "../editor/bridge"
+import { setAiPanelOpen } from "../prefs"
+import { useWorkspace } from "../store"
 import { filterCodeLanguages } from "../editor/codeLanguages"
 import {
   clearHeading,
@@ -30,6 +33,7 @@ import {
 } from "../editor/format"
 import { t } from "../i18n"
 import { anchorFromPoint, placeFlyout, placeMenu } from "../lib/placeMenu"
+import { TipButton } from "./Tip"
 
 type SubMenu = "copy" | "heading" | "insert" | "language" | null
 
@@ -138,39 +142,36 @@ export function EditorContextMenu() {
       <button aria-label={t("close")} className="menu-backdrop" onClick={close} type="button" />
       <div className={`ctx-menu origin-${box.origin}`} ref={root} style={{ left: box.left, top: box.top }}>
         <div className="ctx-icons" onMouseEnter={() => setSub(null)}>
-          <button
+          <TipButton
             onClick={() => {
               editorBridge.current?.cut()
               close()
             }}
-            title={t("cut")}
-            type="button"
+            tip={t("cut")}
           >
             <IconCut />
-          </button>
-          <button
+          </TipButton>
+          <TipButton
             onClick={() => {
               editorBridge.current?.copy()
               close()
             }}
-            title={t("copy")}
-            type="button"
+            tip={t("copy")}
           >
             <IconCopy />
-          </button>
-          <button
+          </TipButton>
+          <TipButton
             onClick={() => {
               editorBridge.current?.paste()
               close()
             }}
-            title={t("paste")}
-            type="button"
+            tip={t("paste")}
           >
             <IconPaste />
-          </button>
-          <button onClick={removeSelection} title={t("delete")} type="button">
+          </TipButton>
+          <TipButton onClick={removeSelection} tip={t("delete")}>
             <IconDelete />
-          </button>
+          </TipButton>
         </div>
 
         <div className="ctx-sep" />
@@ -234,6 +235,34 @@ export function EditorContextMenu() {
         <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
           <button
             onClick={() => {
+              const view = editorBridge.current?.view
+              const selection = view?.state.selection.main
+              const selected =
+                view && selection && !selection.empty
+                  ? view.state.doc.sliceString(selection.from, selection.to)
+                  : ""
+              if (!selected.trim()) {
+                useWorkspace.getState().setToast(t("aiNoSelection"))
+                close()
+                return
+              }
+              setAiPanelOpen(true)
+              void useAiSession
+                .getState()
+                .runPolish("polish", selected, view?.state.doc.toString() ?? "", selection?.from ?? 0)
+              close()
+            }}
+            type="button"
+          >
+            <span>{t("aiPolish")}</span>
+          </button>
+        </div>
+
+        <div className="ctx-sep" />
+
+        <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
+          <button
+            onClick={() => {
               editorBridge.current?.moveLineUp()
               close()
             }}
@@ -257,33 +286,33 @@ export function EditorContextMenu() {
         <div className="ctx-sep" />
 
         <div className="ctx-format" onMouseEnter={() => setSub(null)}>
-          <button onClick={() => withView(toggleBold)} title={t("bold")} type="button">
+          <TipButton onClick={() => withView(toggleBold)} tip={t("bold")}>
             <strong>B</strong>
-          </button>
-          <button onClick={() => withView(toggleItalic)} title={t("italic")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleItalic)} tip={t("italic")}>
             <em>I</em>
-          </button>
-          <button onClick={() => withView(toggleStrike)} title={t("strike")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleStrike)} tip={t("strike")}>
             <s>S</s>
-          </button>
-          <button onClick={() => withView(toggleInlineCode)} title={t("inlineCode")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleInlineCode)} tip={t("inlineCode")}>
             {"</>"}
-          </button>
-          <button onClick={() => withView(insertLink)} title={t("insertLink")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(insertLink)} tip={t("insertLink")}>
             <IconLink />
-          </button>
-          <button onClick={() => withView(toggleQuote)} title={t("quote")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleQuote)} tip={t("quote")}>
             ”
-          </button>
-          <button onClick={() => withView(toggleOrdered)} title={t("orderedList")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleOrdered)} tip={t("orderedList")}>
             1.
-          </button>
-          <button onClick={() => withView(toggleBullet)} title={t("bulletList")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleBullet)} tip={t("bulletList")}>
             •
-          </button>
-          <button onClick={() => withView(toggleTask)} title={t("taskList")} type="button">
+          </TipButton>
+          <TipButton onClick={() => withView(toggleTask)} tip={t("taskList")}>
             [ ]
-          </button>
+          </TipButton>
         </div>
 
         <div className="ctx-sep" />

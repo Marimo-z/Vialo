@@ -51,6 +51,8 @@ export function buildSessionPatch(
     fileSortKey: state.fileSort.key,
     fileSortReverse: state.fileSort.reverse,
     tabViews,
+    aiPanelOpen: state.aiPanelOpen,
+    aiPanelWidth: state.aiPanelWidth,
     lastRoot: state.root,
     openTabs,
     activeTab,

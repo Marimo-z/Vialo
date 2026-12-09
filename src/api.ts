@@ -51,10 +51,39 @@ export type Settings = {
   fileSortKey?: "name" | "title"
   fileSortReverse?: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
+  aiPanelOpen?: boolean
+  aiPanelWidth?: number
   recentRoots: string[]
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null
+}
+
+export type AiPreset = string
+
+export type AiProvider = {
+  id: string
+  name: string
+  preset: AiPreset
+  baseUrl: string
+  apiKey: string
+  model: string
+  temperature?: number
+}
+
+export type AiPromptKey = "chat" | "write" | "polish" | "concise" | "formal" | "expand" | "fix"
+
+export type AiPrompts = Partial<Record<AiPromptKey, string>>
+
+export type AiConfig = {
+  providers: AiProvider[]
+  activeProviderId: string | null
+  prompts?: AiPrompts
+}
+
+export type AiChatMessage = {
+  role: string
+  content: string
 }
 
 export type OpenedNote = {
@@ -112,6 +141,8 @@ export type SessionPatch = {
   fileSortKey: "name" | "title"
   fileSortReverse: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
+  aiPanelOpen: boolean
+  aiPanelWidth: number
   lastRoot: string | null
   openTabs: string[]
   activeTab: string | null
@@ -142,6 +173,11 @@ export const api = {
   searchNotes: (root: string, query: string) => invoke<SearchHit[]>("search_notes", { root, query }),
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
+  loadAiConfig: () => invoke<AiConfig>("load_ai_config"),
+  saveAiConfig: (config: AiConfig) => invoke<void>("save_ai_config", { config }),
+  aiChatStream: (request: { messages: AiChatMessage[]; provider?: AiProvider }) =>
+    invoke<number>("ai_chat_stream", { request }),
+  aiCancel: () => invoke<void>("ai_cancel"),
   clearRecentRoots: () => invoke<void>("clear_recent_roots"),
   openThemesFolder: () => invoke<void>("open_themes_folder"),
   readCustomTheme: () => invoke<string>("read_custom_theme"),

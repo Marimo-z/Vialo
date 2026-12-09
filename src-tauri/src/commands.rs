@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,24 @@ fn file_path(file: FilePath) -> Result<PathBuf, String> {
     match file {
         FilePath::Path(path) => Ok(path),
         FilePath::Url(url) => url.to_file_path().map_err(|_| "bad-path".to_string()),
+    }
+}
+
+/// Run a native file dialog without blocking the UI / async runtime.
+/// `blocking_*` dialogs can freeze the webview on Windows after Cancel.
+async fn await_dialog_path<F>(enqueue: F) -> Result<Option<PathBuf>, String>
+where
+    F: FnOnce(mpsc::Sender<Option<FilePath>>) + Send + 'static,
+{
+    let (tx, rx) = mpsc::channel();
+    enqueue(tx);
+    let picked = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|_| "dialog".to_string())?;
+    match picked {
+        Some(file) => Ok(Some(file_path(file)?)),
+        None => Ok(None),
     }
 }
 
@@ -103,16 +122,23 @@ fn root_changed(current_root: Option<&str>, root: &Path) -> bool {
 }
 
 #[tauri::command]
-pub fn pick_folder(
+pub async fn pick_folder(
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     title: String,
 ) -> Result<Option<String>, String> {
-    let picked = app.dialog().file().set_title(title).blocking_pick_folder();
-    let Some(file) = picked else {
+    let picked = await_dialog_path({
+        let app = app.clone();
+        move |tx| {
+            app.dialog().file().set_title(title).pick_folder(move |file| {
+                let _ = tx.send(file);
+            });
+        }
+    })
+    .await?;
+    let Some(path) = picked else {
         return Ok(None);
     };
-    let path = file_path(file)?;
     let root = authorize(&app, &state, &path)?;
     Ok(Some(files::path_string(&root)))
 }
@@ -143,24 +169,36 @@ pub fn open_known_root(
 }
 
 #[tauri::command]
-pub fn pick_markdown_file(
+pub async fn pick_markdown_file(
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     title: String,
     current_root: Option<String>,
 ) -> Result<Option<OpenedNote>, String> {
-    let mut dialog = app
-        .dialog()
-        .file()
-        .set_title(title)
-        .add_filter("Markdown", &["md", "markdown"]);
-    if let Some(root) = current_root.as_ref().filter(|root| !root.is_empty()) {
-        dialog = dialog.set_directory(PathBuf::from(root));
-    }
-    let Some(file) = dialog.blocking_pick_file() else {
+    let directory = current_root
+        .as_ref()
+        .filter(|root| !root.is_empty())
+        .map(PathBuf::from);
+    let picked = await_dialog_path({
+        let app = app.clone();
+        move |tx| {
+            let mut dialog = app
+                .dialog()
+                .file()
+                .set_title(title)
+                .add_filter("Markdown", &["md", "markdown"]);
+            if let Some(root) = directory {
+                dialog = dialog.set_directory(root);
+            }
+            dialog.pick_file(move |file| {
+                let _ = tx.send(file);
+            });
+        }
+    })
+    .await?;
+    let Some(picked) = picked else {
         return Ok(None);
     };
-    let picked = file_path(file)?;
     let (path, root) = place_note(&app, &state, &picked)?;
     let note = files::read_note_at(&path)?;
     Ok(Some(OpenedNote {
@@ -353,32 +391,45 @@ pub fn read_bytes(state: State<AppState>, path: String) -> Result<BytesDto, Stri
 }
 
 #[tauri::command]
-pub fn save_note_as(
+pub async fn save_note_as(
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     title: String,
     text: String,
     line_ending: String,
     suggested_name: String,
     current_root: Option<String>,
 ) -> Result<Option<SavedNote>, String> {
-    let mut dialog = app
-        .dialog()
-        .file()
-        .set_title(title)
-        .add_filter("Markdown", &["md"])
-        .set_file_name(if suggested_name.is_empty() {
-            "untitled.md".into()
-        } else {
-            files::ensure_markdown_name(&suggested_name)
-        });
-    if let Some(root) = current_root.as_ref().filter(|root| !root.is_empty()) {
-        dialog = dialog.set_directory(PathBuf::from(root));
-    }
-    let Some(file) = dialog.blocking_save_file() else {
+    let file_name = if suggested_name.is_empty() {
+        "untitled.md".into()
+    } else {
+        files::ensure_markdown_name(&suggested_name)
+    };
+    let directory = current_root
+        .as_ref()
+        .filter(|root| !root.is_empty())
+        .map(PathBuf::from);
+    let picked = await_dialog_path({
+        let app = app.clone();
+        move |tx| {
+            let mut dialog = app
+                .dialog()
+                .file()
+                .set_title(title)
+                .add_filter("Markdown", &["md"])
+                .set_file_name(file_name);
+            if let Some(root) = directory {
+                dialog = dialog.set_directory(root);
+            }
+            dialog.save_file(move |file| {
+                let _ = tx.send(file);
+            });
+        }
+    })
+    .await?;
+    let Some(picked) = picked else {
         return Ok(None);
     };
-    let picked = file_path(file)?;
     let picked = if picked
         .extension()
         .and_then(|extension| extension.to_str())
@@ -405,9 +456,9 @@ pub fn save_note_as(
 }
 
 #[tauri::command]
-pub fn export_html(
+pub async fn export_html(
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     title: String,
     html: String,
     suggested_name: String,
@@ -418,17 +469,23 @@ pub fn export_html(
     } else {
         format!("{suggested_name}.html")
     };
-    let Some(file) = app
-        .dialog()
-        .file()
-        .set_title(title)
-        .add_filter("HTML", &["html"])
-        .set_file_name(name)
-        .blocking_save_file()
-    else {
+    let destination = await_dialog_path({
+        let app = app.clone();
+        move |tx| {
+            app.dialog()
+                .file()
+                .set_title(title)
+                .add_filter("HTML", &["html"])
+                .set_file_name(name)
+                .save_file(move |file| {
+                    let _ = tx.send(file);
+                });
+        }
+    })
+    .await?;
+    let Some(destination) = destination else {
         return Ok(None);
     };
-    let destination = file_path(file)?;
     files::atomic_write(&destination, html.as_bytes())?;
     if !copies.is_empty() {
         let assets = destination
@@ -477,6 +534,31 @@ pub fn load_settings(app: AppHandle) -> Result<Settings, String> {
 #[tauri::command]
 pub fn save_session(app: AppHandle, patch: SessionPatch) -> Result<(), String> {
     settings::save_session(&app, patch).map(|_| ())
+}
+
+#[tauri::command]
+pub fn load_ai_config(app: AppHandle) -> Result<crate::ai_config::AiConfig, String> {
+    crate::ai_config::load(&app)
+}
+
+#[tauri::command]
+pub fn save_ai_config(app: AppHandle, config: crate::ai_config::AiConfig) -> Result<(), String> {
+    crate::ai_config::store(&app, &config)
+}
+
+#[tauri::command]
+pub async fn ai_chat_stream(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: crate::ai_chat::AiChatRequest,
+) -> Result<u64, String> {
+    crate::ai_chat::chat_stream(app, state, request).await
+}
+
+#[tauri::command]
+pub fn ai_cancel(state: State<'_, AppState>) -> Result<(), String> {
+    crate::ai_chat::cancel(&state);
+    Ok(())
 }
 
 #[tauri::command]

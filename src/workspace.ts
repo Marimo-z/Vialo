@@ -1,3 +1,4 @@
+import { useAiSession } from "./ai/session"
 import { api, errorMessage, type LineEnding, type NoteFile } from "./api"
 import { applyCustomTheme, applyDocumentLang, applyTheme, applyTypography } from "./appearance"
 import { documents } from "./docs"
@@ -36,9 +37,12 @@ import {
   setMermaidDiagrams,
   setOpenExportFolder,
   setPreferRelativeImages,
+  setAiPanelOpen,
+  setAiPanelWidth,
   setSidebarMode,
   setSmartPaste,
   setTheme,
+  toggleAiPanel,
   toggleFilesView,
   toggleFocusMode,
   toggleSidebar,
@@ -82,9 +86,12 @@ export {
   setMermaidDiagrams,
   setOpenExportFolder,
   setPreferRelativeImages,
+  setAiPanelOpen,
+  setAiPanelWidth,
   setSidebarMode,
   setSmartPaste,
   setTheme,
+  toggleAiPanel,
   toggleFilesView,
   toggleFocusMode,
   toggleSidebar,
@@ -880,6 +887,11 @@ function onKey(event: KeyboardEvent) {
     toggleSidebar()
     return
   }
+  if (key === "a" && event.shiftKey) {
+    event.preventDefault()
+    toggleAiPanel()
+    return
+  }
   if (event.shiftKey && key >= "1" && key <= "3") {
     event.preventDefault()
     const modes = ["files", "outline", "search"] as const
@@ -1098,8 +1110,11 @@ export function startWorkspace() {
         reverse: !!settings.fileSortReverse,
       })
       useWorkspace.getState().setTabViews(settings.tabViews ?? {})
+      useWorkspace.getState().setAiPanelOpen(!!settings.aiPanelOpen)
+      useWorkspace.getState().setAiPanelWidth(settings.aiPanelWidth || 360)
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)
+      void useAiSession.getState().loadConfig().catch(() => undefined)
       applyTypography()
       void applyCustomTheme(useWorkspace.getState().customTheme)
       syncWindowTitle()

@@ -12,7 +12,7 @@ import {
   toggleSplitPreview,
   toggleTypewriterMode,
 } from "../workspace"
-import { TipButton } from "./Tip"
+import { IconTipButton, TipButton } from "./Tip"
 
 function IconSidebar({ collapsed }: { collapsed: boolean }) {
   return (
@@ -81,25 +81,21 @@ export function StatusBar() {
   return (
     <footer className="statusbar">
       <div className="status-left">
-        <TipButton className="icon-button" onClick={toggleSidebar} tip={t("sidebar")}>
+        <IconTipButton onClick={toggleSidebar} tip={t("sidebar")}>
           <IconSidebar collapsed={collapsed} />
-        </TipButton>
-        <TipButton className={sourceMode && !splitPreview ? "icon-button is-on" : "icon-button"} onClick={toggleSource} tip={t("toggleSource")}>
+        </IconTipButton>
+        <IconTipButton className={sourceMode && !splitPreview ? "is-on" : undefined} onClick={toggleSource} tip={t("toggleSource")}>
           <IconSource />
-        </TipButton>
-        <TipButton className={splitPreview ? "icon-button is-on" : "icon-button"} onClick={toggleSplitPreview} tip={t("splitPreview")}>
+        </IconTipButton>
+        <IconTipButton className={splitPreview ? "is-on" : undefined} onClick={toggleSplitPreview} tip={t("splitPreview")}>
           <IconSplit />
-        </TipButton>
-        <TipButton className={focusMode ? "icon-button is-on" : "icon-button"} onClick={toggleFocusMode} tip={t("focusMode")}>
+        </IconTipButton>
+        <IconTipButton className={focusMode ? "is-on" : undefined} onClick={toggleFocusMode} tip={t("focusMode")}>
           <IconFocus />
-        </TipButton>
-        <TipButton
-          className={typewriterMode ? "icon-button is-on" : "icon-button"}
-          onClick={toggleTypewriterMode}
-          tip={t("typewriterMode")}
-        >
+        </IconTipButton>
+        <IconTipButton className={typewriterMode ? "is-on" : undefined} onClick={toggleTypewriterMode} tip={t("typewriterMode")}>
           <IconTypewriter />
-        </TipButton>
+        </IconTipButton>
         {status ? <span className="status-note">{status}</span> : null}
       </div>
       <div className="status-right">

@@ -15,6 +15,7 @@ import {
   setLocale,
   setSidebarMode,
   setTheme,
+  toggleAiPanel,
   toggleFocusMode,
   toggleSidebar,
   toggleSource,
@@ -44,6 +45,7 @@ export function MenuBar() {
   const theme = useWorkspace((state) => state.theme)
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const sidebarMode = useWorkspace((state) => state.sidebarMode)
+  const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
@@ -238,6 +240,13 @@ export function MenuBar() {
           shortcut: "Ctrl+Shift+T",
           checked: toolbarVisible,
           action: toggleToolbar,
+        },
+        {
+          id: "aiPanel",
+          label: t("aiPanel"),
+          shortcut: "Ctrl+Shift+A",
+          checked: aiPanelOpen,
+          action: toggleAiPanel,
         },
         { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", checked: sourceMode && !splitPreview, action: toggleSource },
         {

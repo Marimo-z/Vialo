@@ -51,6 +51,21 @@ export function toggleToolbar() {
   persistPreference()
 }
 
+export function toggleAiPanel() {
+  useWorkspace.getState().toggleAiPanel()
+  persistPreference()
+}
+
+export function setAiPanelOpen(open: boolean) {
+  useWorkspace.getState().setAiPanelOpen(open)
+  persistPreference()
+}
+
+export function setAiPanelWidth(width: number) {
+  useWorkspace.getState().setAiPanelWidth(width)
+  persistPreference()
+}
+
 export function toggleFocusMode() {
   useWorkspace.getState().setFocusMode(!useWorkspace.getState().focusMode)
   persistPreference()

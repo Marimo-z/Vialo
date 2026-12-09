@@ -1,12 +1,17 @@
 import { t } from "../i18n"
 import { noteTitle } from "../lib/paths"
+import { toggleAiPanel } from "../prefs"
 import { useWorkspace } from "../store"
 import { activateTab, closeTab, newUntitled } from "../workspace"
+import { IconPlus } from "./icons"
+import { IconTipButton, TipButton } from "./Tip"
 
 export function TabStrip() {
   const tabs = useWorkspace((state) => state.tabs)
   const activeId = useWorkspace((state) => state.activeId)
   const dirty = useWorkspace((state) => state.dirty)
+  const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
+  const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   if (!tabs.length) return null
 
   return (
@@ -18,15 +23,27 @@ export function TabStrip() {
               {dirty[tab.id] ? <i /> : null}
               {noteTitle(tab.path, t("untitled"))}
             </button>
-            <button className="tab-close" onClick={() => void closeTab(tab.id)} title={t("close")} type="button">
+            <TipButton className="tab-close" onClick={() => void closeTab(tab.id)} placement="bottom" tip={t("close")}>
               ×
-            </button>
+            </TipButton>
           </div>
         ))}
-        <button className="icon-button" onClick={newUntitled} title={t("newFile")} type="button">
-          +
-        </button>
+        <IconTipButton onClick={newUntitled} placement="bottom" tip={t("newFile")}>
+          <IconPlus />
+        </IconTipButton>
       </div>
+      {!toolbarVisible ? (
+        <div className="tabstrip-right">
+          <TipButton
+            className={aiPanelOpen ? "is-on" : undefined}
+            onClick={() => toggleAiPanel()}
+            placement="bottom"
+            tip={`${t("aiPanel")} (Ctrl+Shift+A)`}
+          >
+            AI
+          </TipButton>
+        </div>
+      ) : null}
     </div>
   )
 }

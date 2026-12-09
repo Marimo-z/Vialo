@@ -1,6 +1,6 @@
 use std::path::PathBuf;
-use std::sync::atomic::AtomicU64;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::{Arc, Mutex};
 
 use notify::RecommendedWatcher;
 
@@ -9,6 +9,8 @@ pub struct AppState {
     pub watcher: Mutex<Option<RecommendedWatcher>>,
     /// Bumped at the start of each `search_notes` invoke so older scans can bail out.
     pub search_generation: AtomicU64,
+    pub ai_request_id: AtomicU64,
+    pub ai_cancel: Arc<AtomicBool>,
 }
 
 impl Default for AppState {
@@ -17,6 +19,8 @@ impl Default for AppState {
             roots: Mutex::new(Vec::new()),
             watcher: Mutex::new(None),
             search_generation: AtomicU64::new(0),
+            ai_request_id: AtomicU64::new(0),
+            ai_cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 }

@@ -3,10 +3,13 @@ import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
 import { activeMarks } from "../editor/format"
 import { t } from "../i18n"
+import { toggleAiPanel } from "../prefs"
 import { useWorkspace } from "../store"
+import { TipButton } from "./Tip"
 
 export function FormatToolbar() {
   const visible = useWorkspace((state) => state.toolbarVisible)
+  const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const activeId = useWorkspace((state) => state.activeId)
   const cursorHead = useSyncExternalStore(
     (listener) => documents.subscribe(listener),
@@ -29,82 +32,92 @@ export function FormatToolbar() {
 
   return (
     <div className="format-toolbar">
-      <button
+      <TipButton
         className={marks.heading === 1 ? "is-on" : undefined}
         onClick={() => editorBridge.current?.heading(1)}
-        title={t("heading1")}
-        type="button"
+        placement="bottom"
+        tip={t("heading1")}
       >
         H1
-      </button>
-      <button
+      </TipButton>
+      <TipButton
         className={marks.heading === 2 ? "is-on" : undefined}
         onClick={() => editorBridge.current?.heading(2)}
-        title={t("heading2")}
-        type="button"
+        placement="bottom"
+        tip={t("heading2")}
       >
         H2
-      </button>
-      <button
+      </TipButton>
+      <TipButton
         className={marks.heading === 3 ? "is-on" : undefined}
         onClick={() => editorBridge.current?.heading(3)}
-        title={t("heading3")}
-        type="button"
+        placement="bottom"
+        tip={t("heading3")}
       >
         H3
-      </button>
+      </TipButton>
       <span className="toolbar-sep" />
-      <button
+      <TipButton
         className={marks.bold ? "is-on" : undefined}
         onClick={() => editorBridge.current?.bold()}
-        title={t("bold")}
-        type="button"
+        placement="bottom"
+        tip={t("bold")}
       >
         B
-      </button>
-      <button
+      </TipButton>
+      <TipButton
         className={marks.italic ? "is-on" : undefined}
         onClick={() => editorBridge.current?.italic()}
-        title={t("italic")}
-        type="button"
+        placement="bottom"
+        tip={t("italic")}
       >
         I
-      </button>
-      <button
+      </TipButton>
+      <TipButton
         className={marks.strike ? "is-on" : undefined}
         onClick={() => editorBridge.current?.strike()}
-        title={t("strike")}
-        type="button"
+        placement="bottom"
+        tip={t("strike")}
       >
         S
-      </button>
-      <button
+      </TipButton>
+      <TipButton
         className={marks.code ? "is-on" : undefined}
         onClick={() => editorBridge.current?.code()}
-        title={t("inlineCode")}
-        type="button"
+        placement="bottom"
+        tip={t("inlineCode")}
       >
         {"<>"}
-      </button>
-      <button onClick={() => editorBridge.current?.link()} title={t("insertLink")} type="button">
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.link()} placement="bottom" tip={t("insertLink")}>
         Link
-      </button>
+      </TipButton>
       <span className="toolbar-sep" />
-      <button onClick={() => editorBridge.current?.bullet()} title={t("bulletList")} type="button">
+      <TipButton onClick={() => editorBridge.current?.bullet()} placement="bottom" tip={t("bulletList")}>
         •
-      </button>
-      <button onClick={() => editorBridge.current?.ordered()} title={t("orderedList")} type="button">
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.ordered()} placement="bottom" tip={t("orderedList")}>
         1.
-      </button>
-      <button onClick={() => editorBridge.current?.task()} title={t("taskList")} type="button">
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.task()} placement="bottom" tip={t("taskList")}>
         [ ]
-      </button>
-      <button onClick={() => editorBridge.current?.quote()} title={t("quote")} type="button">
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.quote()} placement="bottom" tip={t("quote")}>
         {">"}
-      </button>
-      <button onClick={() => editorBridge.current?.rule()} title={t("horizontalRule")} type="button">
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.rule()} placement="bottom" tip={t("horizontalRule")}>
         —
-      </button>
+      </TipButton>
+      <div className="format-toolbar-right">
+        <TipButton
+          className={aiPanelOpen ? "is-on" : undefined}
+          onClick={() => toggleAiPanel()}
+          placement="bottom"
+          tip={`${t("aiPanel")} (Ctrl+Shift+A)`}
+        >
+          AI
+        </TipButton>
+      </div>
     </div>
   )
 }

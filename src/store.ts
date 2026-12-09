@@ -67,7 +67,9 @@ type WorkspaceState = {
   customTheme: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
   settingsOpen: boolean
-  settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general"
+  settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
+  aiPanelOpen: boolean
+  aiPanelWidth: number
   paletteOpen: boolean
   paletteMode: "files" | "commands"
   root: string | null
@@ -111,8 +113,11 @@ type WorkspaceState = {
   setSplitPreview: (on: boolean) => void
   setCustomTheme: (on: boolean) => void
   setTabViews: (views: Record<string, { cursor: number; scrollTop: number }>) => void
-  setSettingsOpen: (open: boolean) => void
+  setSettingsOpen: (open: boolean, section?: WorkspaceState["settingsSection"]) => void
   setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
+  setAiPanelOpen: (open: boolean) => void
+  toggleAiPanel: () => void
+  setAiPanelWidth: (width: number) => void
   setPaletteOpen: (open: boolean, mode?: WorkspaceState["paletteMode"]) => void
   setRoot: (root: string | null) => void
   setRecent: (roots: string[]) => void
@@ -166,6 +171,8 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   tabViews: {},
   settingsOpen: false,
   settingsSection: "appearance",
+  aiPanelOpen: false,
+  aiPanelWidth: 360,
   paletteOpen: false,
   paletteMode: "files",
   root: null,
@@ -210,8 +217,15 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setSplitPreview: (splitPreview) => set({ splitPreview }),
   setCustomTheme: (customTheme) => set({ customTheme }),
   setTabViews: (tabViews) => set({ tabViews }),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setSettingsOpen: (settingsOpen, section) =>
+    set((state) => ({
+      settingsOpen,
+      settingsSection: section ?? state.settingsSection,
+    })),
   setSettingsSection: (settingsSection) => set({ settingsSection }),
+  setAiPanelOpen: (aiPanelOpen) => set({ aiPanelOpen }),
+  toggleAiPanel: () => set((state) => ({ aiPanelOpen: !state.aiPanelOpen })),
+  setAiPanelWidth: (aiPanelWidth) => set({ aiPanelWidth: Math.min(520, Math.max(280, Math.round(aiPanelWidth))) }),
   setPaletteOpen: (paletteOpen, mode) =>
     set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
   setRoot: (root) => set({ root }),

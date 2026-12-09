@@ -25,8 +25,9 @@ import {
   updateFileSort,
 } from "../workspace"
 import { FloatingMenu } from "./FloatingMenu"
+import { IconPlus } from "./icons"
 import { SearchPanel } from "./SearchPanel"
-import { TipButton } from "./Tip"
+import { IconTipButton, TipButton } from "./Tip"
 
 function useDoc(id: string | null) {
   const text = useSyncExternalStore(
@@ -67,14 +68,6 @@ function TwistIcon({ open }: { open: boolean }) {
   return (
     <svg aria-hidden="true" className={open ? "twist-icon is-open" : "twist-icon"} viewBox="0 0 10 10">
       <path d="M3.2 1.6 7.4 5 3.2 8.4z" fill="currentColor" />
-    </svg>
-  )
-}
-
-function IconPlus() {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 16 16">
-      <path d="M8 3.5v9M3.5 8h9" />
     </svg>
   )
 }
@@ -353,7 +346,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
                         <button className="tree-main" onClick={() => void openPath(note.path)} type="button">
                           <FileIcon />
                           <span className="tree-name">{noteTitle(note.path, note.name)}</span>
-                          {dirty ? <i className="tree-dirty" title={t("unsaved")} /> : null}
+                          {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
                         </button>
                       </div>
                     </div>
@@ -407,8 +400,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
 
       <div className="sidebar-footer">
         <div className="footer-side is-left">
-          <TipButton
-            className="icon-button"
+          <IconTipButton
             onClick={() => {
               if (!root) {
                 void openFolder()
@@ -419,7 +411,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
             tip={t("newFile")}
           >
             <IconPlus />
-          </TipButton>
+          </IconTipButton>
         </div>
         <TipButton
           className="footer-folder"
@@ -435,13 +427,13 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           {root ? baseName(root) : t("openFolder")}
         </TipButton>
         <div className="footer-side is-right">
-          <TipButton
-            className={filesView === "list" ? "icon-button is-on" : "icon-button"}
+          <IconTipButton
+            className={filesView === "list" ? "is-on" : undefined}
             onClick={toggleFilesView}
             tip={filesView === "tree" ? t("viewList") : t("viewTree")}
           >
             {filesView === "tree" ? <IconListView /> : <IconTreeView />}
-          </TipButton>
+          </IconTipButton>
         </div>
       </div>
 
@@ -662,38 +654,34 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
             <div className="folder-panel-sort">
               <span>{t("folderPanelSort")}</span>
               <div className="folder-panel-sort-icons">
-                <button
+                <TipButton
                   className={fileSort.foldersFirst ? "is-on" : undefined}
                   onClick={() => updateFileSort((prev) => ({ ...prev, foldersFirst: !prev.foldersFirst }))}
-                  title={t("sortFoldersFirst")}
-                  type="button"
+                  tip={t("sortFoldersFirst")}
                 >
                   <IconSortFolders />
-                </button>
-                <button
+                </TipButton>
+                <TipButton
                   className={fileSort.reverse ? "is-on" : undefined}
                   onClick={() => updateFileSort((prev) => ({ ...prev, reverse: !prev.reverse }))}
-                  title={t("sortReverse")}
-                  type="button"
+                  tip={t("sortReverse")}
                 >
                   <IconSortReverse />
-                </button>
-                <button
+                </TipButton>
+                <TipButton
                   className={fileSort.key === "name" ? "is-on" : undefined}
                   onClick={() => updateFileSort((prev) => ({ ...prev, key: "name" }))}
-                  title={t("sortByName")}
-                  type="button"
+                  tip={t("sortByName")}
                 >
                   <IconSortName />
-                </button>
-                <button
+                </TipButton>
+                <TipButton
                   className={fileSort.key === "title" ? "is-on" : undefined}
                   onClick={() => updateFileSort((prev) => ({ ...prev, key: "title" }))}
-                  title={t("sortByTitle")}
-                  type="button"
+                  tip={t("sortByTitle")}
                 >
                   <IconSortTitle />
-                </button>
+                </TipButton>
               </div>
             </div>
 
@@ -781,7 +769,7 @@ function TreeRow({
           >
             {node.isDir ? <FolderIcon /> : <FileIcon />}
             <span className="tree-name">{node.isDir ? node.name : noteTitle(node.path, node.name)}</span>
-            {dirty ? <i className="tree-dirty" title={t("unsaved")} /> : null}
+            {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
           </button>
         </div>
       </div>

@@ -79,10 +79,18 @@ pub struct Settings {
     pub file_sort_reverse: bool,
     #[serde(default)]
     pub tab_views: HashMap<String, TabView>,
+    #[serde(default)]
+    pub ai_panel_open: bool,
+    #[serde(default = "default_ai_panel_width")]
+    pub ai_panel_width: u32,
     pub recent_roots: Vec<String>,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
+}
+
+fn default_ai_panel_width() -> u32 {
+    360
 }
 
 fn default_sidebar_width() -> u32 {
@@ -152,6 +160,8 @@ impl Default for Settings {
             file_sort_key: default_file_sort_key(),
             file_sort_reverse: false,
             tab_views: HashMap::new(),
+            ai_panel_open: false,
+            ai_panel_width: default_ai_panel_width(),
             recent_roots: Vec::new(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -191,6 +201,10 @@ pub struct SessionPatch {
     pub file_sort_key: String,
     pub file_sort_reverse: bool,
     pub tab_views: HashMap<String, TabView>,
+    #[serde(default)]
+    pub ai_panel_open: bool,
+    #[serde(default = "default_ai_panel_width")]
+    pub ai_panel_width: u32,
     pub last_root: Option<String>,
     pub open_tabs: Vec<String>,
     pub active_tab: Option<String>,
@@ -306,6 +320,8 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         _ => default_file_sort_key(),
     };
     settings.file_sort_reverse = patch.file_sort_reverse;
+    settings.ai_panel_open = patch.ai_panel_open;
+    settings.ai_panel_width = patch.ai_panel_width.clamp(280, 520);
     settings.tab_views = patch
         .tab_views
         .into_iter()
