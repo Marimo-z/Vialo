@@ -249,7 +249,13 @@ export function EditorContextMenu() {
               setAiPanelOpen(true)
               void useAiSession
                 .getState()
-                .runPolish("polish", selected, view?.state.doc.toString() ?? "", selection?.from ?? 0)
+                .runPolish(
+                  "polish",
+                  selected,
+                  view?.state.doc.toString() ?? "",
+                  selection?.from ?? 0,
+                  selection && !selection.empty ? { from: selection.from, to: selection.to } : undefined,
+                )
               close()
             }}
             type="button"

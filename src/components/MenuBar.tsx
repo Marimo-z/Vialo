@@ -17,6 +17,7 @@ import {
   setTheme,
   toggleAiPanel,
   toggleFocusMode,
+  toggleReadOnlyMode,
   toggleSidebar,
   toggleSource,
   toggleSplitPreview,
@@ -50,6 +51,7 @@ export function MenuBar() {
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const autoSave = useWorkspace((state) => state.autoSave)
   const locale = useWorkspace((state) => state.locale)
@@ -271,6 +273,13 @@ export function MenuBar() {
           action: toggleTypewriterMode,
         },
         {
+          id: "readOnly",
+          label: t("readOnlyMode"),
+          shortcut: "Ctrl+Shift+R",
+          checked: readOnlyMode,
+          action: toggleReadOnlyMode,
+        },
+        {
           id: "preferences",
           label: t("preferences"),
           shortcut: "Ctrl+,",
@@ -300,6 +309,11 @@ export function MenuBar() {
       id: "help",
       label: menuLabel(t("menuHelp"), "H"),
       items: [
+        {
+          id: "shortcuts",
+          label: t("keyboardShortcuts"),
+          action: () => useWorkspace.getState().setShortcutsOpen(true),
+        },
         {
           id: "about",
           label: t("about"),

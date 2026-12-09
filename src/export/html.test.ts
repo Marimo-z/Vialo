@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { buildExportDocument } from "./html"
-import { renderMarkdown } from "./markdown"
+import { renderMarkdown, stripFrontMatter } from "./markdown"
 
 describe("renderMarkdown", () => {
   it("renders the writing subset and escapes raw HTML", () => {
@@ -24,6 +24,32 @@ describe("renderMarkdown", () => {
     const html = renderMarkdown("![Plot](assets/plot.png)\n")
     expect(html).toContain('src="assets/plot.png"')
     expect(html).toContain('alt="Plot"')
+  })
+
+  it("strips front matter and renders math when enabled", () => {
+    const html = renderMarkdown("---\ntitle: Note\n---\n\nEnergy $E=mc^2$ and\n\n$$a^2$$\n")
+    expect(stripFrontMatter("---\ntitle: Note\n---\n\n# Body\n").matter).toContain("title: Note")
+    expect(html).not.toContain("title")
+    expect(html).toContain("katex")
+    expect(html).toContain("vp-math")
+    expect(html).toContain("vp-math-block")
+  })
+
+  it("leaves math and mermaid as source when those flags are off", () => {
+    const math = renderMarkdown("$E=mc^2$", { inlineMath: false, blockMath: false })
+    expect(math).not.toContain("katex")
+    expect(math).toContain("$E=mc^2$")
+    const diagram = renderMarkdown("```mermaid\nflowchart LR\nA-->B\n```\n", { mermaidDiagrams: false })
+    expect(diagram).toContain("language-mermaid")
+    expect(diagram).not.toContain("data-mermaid")
+  })
+
+  it("turns mermaid fences into placeholders", () => {
+    const html = renderMarkdown("```mermaid\nflowchart LR\nA-->B\n```\n")
+    expect(html).toContain('class="vp-mermaid"')
+    expect(html).toContain("data-mermaid")
+    const encoded = /data-mermaid="([^"]*)"/.exec(html)?.[1] ?? ""
+    expect(decodeURIComponent(encoded)).toContain("flowchart LR")
   })
 })
 
@@ -52,5 +78,23 @@ describe("buildExportDocument", () => {
     })
     expect(document.html).toContain("<h1>Hello</h1>")
     expect(document.html).not.toContain("<style>")
+  })
+
+  it("includes katex css when the note contains math", async () => {
+    const styled = await buildExportDocument({
+      markdown: "Energy $E=mc^2$.\n",
+      title: "Math",
+      resolveImage: async (src) => ({ src }),
+    })
+    expect(styled.html).toContain("katex")
+    expect(styled.html).toContain(".katex")
+    const bare = await buildExportDocument({
+      markdown: "Energy $E=mc^2$.\n",
+      title: "Math",
+      bare: true,
+      resolveImage: async (src) => ({ src }),
+    })
+    expect(bare.html).toContain("katex")
+    expect(bare.html).not.toContain("<style>")
   })
 })

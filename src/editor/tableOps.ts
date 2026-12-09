@@ -344,6 +344,7 @@ export function setColumnAlign(view: EditorView, table: MdTable, align: ColAlign
 }
 
 export function setCellValue(view: EditorView, tablePos: number, row: number, col: number, value: string): boolean {
+  if (view.state.readOnly) return false
   const table = findTableAt(view.state.doc, tablePos)
   if (!table) return false
   const width = normalizeWidth(table.header, table.rows)
@@ -404,6 +405,8 @@ export function tableAction(
     | "alignCenter"
     | "alignRight",
 ): boolean {
+  // Copy is fine while reading; every mutating table op must respect read-only.
+  if (view.state.readOnly && action !== "copy") return false
   const table = findTableAt(view.state.doc, view.state.selection.main.head)
   if (!table) return false
   switch (action) {

@@ -19,5 +19,9 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Keep real file contents for `?raw` CSS imports such as KaTeX's stylesheet.
+    css: {
+      include: [/katex\.min\.css/],
+    },
   },
 })

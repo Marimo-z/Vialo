@@ -8,6 +8,82 @@ const WIDTH_MAP: Record<ContentWidth, string> = {
   wide: "880px",
 }
 
+const EDITOR_FONTS: Record<string, string> = {
+  default: '"Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", Georgia, serif',
+  serif: 'Georgia, "Times New Roman", "Songti SC", serif',
+  sans: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+  songti: '"Songti SC", SimSun, "Noto Serif CJK SC", serif',
+}
+
+const MONO_FONTS: Record<string, string> = {
+  default: '"Cascadia Code", "Sarasa Mono SC", Consolas, ui-monospace, monospace',
+  cascadiacode: '"Cascadia Code", Consolas, monospace',
+  consolas: 'Consolas, "Courier New", monospace',
+  jetbrains: '"JetBrains Mono", Consolas, monospace',
+}
+
+export const EDITOR_FONT_PRESETS = ["default", "serif", "sans", "songti"] as const
+export const MONO_FONT_PRESETS = ["default", "cascadiacode", "consolas", "jetbrains"] as const
+export const LINE_HEIGHT_PRESETS = [1.5, 1.7, 1.75, 1.9] as const
+export const FONT_SIZE_STEPS = [14, 16, 18, 19, 21, 24, 28, 32] as const
+export const AUTO_SAVE_DELAYS = [300, 900, 2000] as const
+
+export function clampFontSize(size: number) {
+  if (!Number.isFinite(size)) return 19
+  return Math.min(32, Math.max(14, Math.round(size)))
+}
+
+export function stepFontSize(current: number, direction: -1 | 1) {
+  const size = clampFontSize(current)
+  if (direction < 0) {
+    for (let index = FONT_SIZE_STEPS.length - 1; index >= 0; index -= 1) {
+      if (FONT_SIZE_STEPS[index] < size) return FONT_SIZE_STEPS[index]
+    }
+    return FONT_SIZE_STEPS[0]
+  }
+  for (const step of FONT_SIZE_STEPS) {
+    if (step > size) return step
+  }
+  return FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1]
+}
+
+export function normalizeDelay(ms: number) {
+  if (!Number.isFinite(ms)) return 900
+  let best: (typeof AUTO_SAVE_DELAYS)[number] = 900
+  let score = Infinity
+  for (const choice of AUTO_SAVE_DELAYS) {
+    const delta = Math.abs(choice - ms)
+    if (delta < score) {
+      score = delta
+      best = choice
+    }
+  }
+  return best
+}
+
+export function normalizeEditorFont(font: string | undefined) {
+  return EDITOR_FONT_PRESETS.includes(font as (typeof EDITOR_FONT_PRESETS)[number]) ? font! : "default"
+}
+
+export function normalizeMonoFont(font: string | undefined) {
+  return MONO_FONT_PRESETS.includes(font as (typeof MONO_FONT_PRESETS)[number]) ? font! : "default"
+}
+
+export function normalizeLineHeight(value: number) {
+  if (!Number.isFinite(value)) return 1.75
+  const clamped = Math.min(2.4, Math.max(1.4, value))
+  let best: number = 1.75
+  let score = Infinity
+  for (const choice of LINE_HEIGHT_PRESETS) {
+    const delta = Math.abs(choice - clamped)
+    if (delta < score) {
+      score = delta
+      best = choice
+    }
+  }
+  return score <= 0.05 ? best : Math.round(clamped * 100) / 100
+}
+
 /** Apply light/dark from an explicit choice or the OS preference. */
 export function applyTheme(theme: ThemeChoice) {
   const dark =
@@ -24,11 +100,16 @@ export function applyTypography(
   fontSize = useWorkspace.getState().fontSize,
   contentWidth = useWorkspace.getState().contentWidth,
 ) {
+  const state = useWorkspace.getState()
   const root = document.documentElement.style
   root.setProperty("--editor-font-size", `${fontSize}px`)
   root.setProperty("--content-width", WIDTH_MAP[contentWidth] ?? WIDTH_MAP.normal)
   root.setProperty("--content-pad-x", contentWidth === "wide" ? "48px" : contentWidth === "narrow" ? "36px" : "40px")
-  root.setProperty("--content-pad-y", fontSize >= 21 ? "64px" : "56px")
+  root.setProperty("--content-pad-y", fontSize >= 21 ? "52px" : "44px")
+  root.setProperty("--font-editor", EDITOR_FONTS[state.editorFont] ?? EDITOR_FONTS.default)
+  root.setProperty("--font-mono", MONO_FONTS[state.monoFont] ?? MONO_FONTS.default)
+  const lineHeight = Number.isFinite(state.lineHeight) ? state.lineHeight : 1.75
+  root.setProperty("--editor-line-height", String(lineHeight))
 }
 
 /** Inject or clear the user theme CSS from the app config folder. */

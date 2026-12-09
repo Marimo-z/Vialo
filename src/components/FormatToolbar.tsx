@@ -10,6 +10,7 @@ import { TipButton } from "./Tip"
 export function FormatToolbar() {
   const visible = useWorkspace((state) => state.toolbarVisible)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
+  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const activeId = useWorkspace((state) => state.activeId)
   const cursorHead = useSyncExternalStore(
     (listener) => documents.subscribe(listener),
@@ -31,10 +32,13 @@ export function FormatToolbar() {
   void text
 
   return (
-    <div className="format-toolbar">
+    <div className={readOnlyMode ? "format-toolbar is-readonly" : "format-toolbar"} aria-disabled={readOnlyMode || undefined}>
       <TipButton
         className={marks.heading === 1 ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.heading(1)}
+        onClick={() => {
+          if (readOnlyMode) return
+          editorBridge.current?.heading(1)
+        }}
         placement="bottom"
         tip={t("heading1")}
       >
@@ -107,6 +111,19 @@ export function FormatToolbar() {
       </TipButton>
       <TipButton onClick={() => editorBridge.current?.rule()} placement="bottom" tip={t("horizontalRule")}>
         —
+      </TipButton>
+      <span className="toolbar-sep" />
+      <TipButton onClick={() => editorBridge.current?.pickImage()} placement="bottom" tip={t("insertImage")}>
+        Img
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.insertTable()} placement="bottom" tip={t("insertTable")}>
+        Tbl
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.insertCodeBlock()} placement="bottom" tip={t("insertCodeBlock")}>
+        {"</>"}
+      </TipButton>
+      <TipButton onClick={() => editorBridge.current?.insertMathBlock()} placement="bottom" tip={t("insertMathBlock")}>
+        ∑
       </TipButton>
       <div className="format-toolbar-right">
         <TipButton

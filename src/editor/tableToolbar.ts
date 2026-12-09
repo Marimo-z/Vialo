@@ -91,6 +91,7 @@ class TableToolbarHost {
   private schedule() {
     this.view.requestMeasure({
       read: (view) => {
+        if (view.state.readOnly) return null
         const selection = view.state.selection.main
         const table = findTableAt(view.state.doc, selection.head)
         if (!table) return null

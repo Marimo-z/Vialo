@@ -7,6 +7,7 @@ import {
   cycleLineEnding,
   toggleAutoSave,
   toggleFocusMode,
+  toggleReadOnlyMode,
   toggleSidebar,
   toggleSource,
   toggleSplitPreview,
@@ -60,12 +61,22 @@ function IconTypewriter() {
   )
 }
 
+function IconReadOnly() {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 16 16">
+      <path d="M3.5 7.2h9v6.3h-9z" />
+      <path d="M5.4 7.2V5.6a2.6 2.6 0 0 1 5.2 0v1.6" />
+    </svg>
+  )
+}
+
 export function StatusBar() {
   const activeId = useWorkspace((state) => state.activeId)
   const status = useWorkspace((state) => state.status)
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const autoSave = useWorkspace((state) => state.autoSave)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const splitPreview = useWorkspace((state) => state.splitPreview)
@@ -75,8 +86,22 @@ export function StatusBar() {
     () => documents.get(activeId)?.text ?? "",
     () => "",
   )
+  const cursorLine = useSyncExternalStore(
+    (listener) => documents.subscribe(listener),
+    () => documents.get(activeId)?.cursorLine ?? 0,
+    () => 0,
+  )
+  const cursorHead = useSyncExternalStore(
+    (listener) => documents.subscribe(listener),
+    () => documents.get(activeId)?.cursorHead ?? 0,
+    () => 0,
+  )
   const counts = countText(text)
   const format = new Intl.NumberFormat(document.documentElement.lang || "en")
+  const cursorCol =
+    activeId && cursorLine > 0
+      ? cursorHead - (cursorHead <= 0 ? 0 : text.lastIndexOf("\n", cursorHead - 1) + 1) + 1
+      : 0
 
   return (
     <footer className="statusbar">
@@ -96,21 +121,33 @@ export function StatusBar() {
         <IconTipButton className={typewriterMode ? "is-on" : undefined} onClick={toggleTypewriterMode} tip={t("typewriterMode")}>
           <IconTypewriter />
         </IconTipButton>
+        <IconTipButton className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
+          <IconReadOnly />
+        </IconTipButton>
         {status ? <span className="status-note">{status}</span> : null}
       </div>
       <div className="status-right">
-        <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
-          {autoSave ? t("autoSave") : t("manualSave")}
-        </TipButton>
-        <TipButton className="status-chip" onClick={cycleLineEnding} tip={t("lineEnding")}>
-          {ending === "crlf" ? "CRLF" : "LF"}
-        </TipButton>
-        <span>
-          {format.format(counts.words)} {t("words")}
-        </span>
-        <span>
-          {format.format(counts.chars)} {t("chars")}
-        </span>
+        <div className="status-group">
+          <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
+            {autoSave ? t("autoSave") : t("manualSave")}
+          </TipButton>
+          <TipButton className="status-chip" onClick={cycleLineEnding} tip={t("lineEnding")}>
+            {ending === "crlf" ? "CRLF" : "LF"}
+          </TipButton>
+        </div>
+        {cursorLine > 0 ? (
+          <span className="status-meta status-cursor" title={t("cursorPosition")}>
+            {cursorLine}:{cursorCol}
+          </span>
+        ) : null}
+        <div className="status-group status-counts">
+          <span className="status-meta">
+            {format.format(counts.words)} {t("words")}
+          </span>
+          <span className="status-meta">
+            {format.format(counts.chars)} {t("chars")}
+          </span>
+        </div>
       </div>
     </footer>
   )

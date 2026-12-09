@@ -33,7 +33,8 @@ import {
   toggleTask,
 } from "../editor/format"
 import type { PreviewOptions } from "../editor/livePreview"
-import { createState, editorExtensions, modeEffects } from "../editor/setup"
+import { tableEditEffect } from "../editor/tableOps"
+import { createState, editorExtensions, modeEffects, spellcheckCompartment, spellcheckExtension } from "../editor/setup"
 import { useWorkspace } from "../store"
 
 type OpenSpec = {
@@ -43,6 +44,7 @@ type OpenSpec = {
   noteDir: string
   generation: number
   typewriter: boolean
+  readOnly: boolean
   preview: PreviewOptions
   autoPair: boolean
   smartPaste: boolean
@@ -56,6 +58,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
   let sourceMode = false
   let noteDir = ""
   let typewriter = false
+  let readOnly = false
   let autoPair = true
   let smartPaste = true
   let preview: PreviewOptions = { inlineMath: true, blockMath: true, mermaidDiagrams: true }
@@ -84,11 +87,17 @@ function createHandle(parent: HTMLElement): EditorHandle {
       sourceMode = spec.sourceMode
       noteDir = spec.noteDir
       typewriter = spec.typewriter
+      readOnly = spec.readOnly
       preview = spec.preview
       autoPair = spec.autoPair
       smartPaste = spec.smartPaste
       if (view.state !== state) view.setState(state)
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
+      view.dispatch({
+        effects: [
+          ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
+          spellcheckCompartment.reconfigure(spellcheckExtension(useWorkspace.getState().spellcheck)),
+        ],
+      })
       if (spec.viewState) {
         const cursor = Math.max(0, Math.min(spec.viewState.cursor, view.state.doc.length))
         view.dispatch({ selection: { anchor: cursor } })
@@ -207,16 +216,28 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     setTypewriter(on) {
       typewriter = on
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
+    },
+    setReadOnly(on) {
+      readOnly = on
+      view.dispatch({
+        effects: [
+          ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
+          ...(on ? [tableEditEffect.of(null)] : []),
+        ],
+      })
+    },
+    setSpellcheck(on) {
+      view.dispatch({ effects: spellcheckCompartment.reconfigure(spellcheckExtension(on)) })
     },
     setPreviewOptions(options) {
       preview = options
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
     },
     setBehavior(nextAutoPair, nextSmartPaste) {
       autoPair = nextAutoPair
       smartPaste = nextSmartPaste
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
     },
     forget(id) {
       states.delete(id)
@@ -242,6 +263,7 @@ export function EditorPane({
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<EditorHandle | null>(null)
   const typewriter = useWorkspace((state) => state.typewriterMode)
+  const readOnly = useWorkspace((state) => state.readOnlyMode)
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
@@ -274,13 +296,26 @@ export function EditorPane({
       noteDir,
       generation,
       typewriter,
+      readOnly,
       preview: { inlineMath, blockMath, mermaidDiagrams },
       autoPair,
       smartPaste,
       viewState,
     })
     restoredKey.current = key
-  }, [generation, id, noteDir, sourceMode, typewriter, inlineMath, blockMath, mermaidDiagrams, autoPair, smartPaste])
+  }, [
+    generation,
+    id,
+    noteDir,
+    sourceMode,
+    typewriter,
+    readOnly,
+    inlineMath,
+    blockMath,
+    mermaidDiagrams,
+    autoPair,
+    smartPaste,
+  ])
 
-  return <div className="editor-host" ref={host} />
+  return <div className={readOnly ? "editor-host is-readonly" : "editor-host"} ref={host} />
 }

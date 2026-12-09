@@ -21,6 +21,7 @@ export type EditorHandle = {
     noteDir: string
     generation: number
     typewriter: boolean
+    readOnly: boolean
     preview: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }
     autoPair: boolean
     smartPaste: boolean
@@ -59,6 +60,8 @@ export type EditorHandle = {
   task(): void
   rule(): void
   setTypewriter(on: boolean): void
+  setReadOnly(on: boolean): void
+  setSpellcheck(on: boolean): void
   setPreviewOptions(options: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }): void
   setBehavior(autoPair: boolean, smartPaste: boolean): void
   forget(id: string): void

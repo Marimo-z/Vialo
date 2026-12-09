@@ -30,8 +30,14 @@ export type Settings = {
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
+  readOnlyMode: boolean
   autoSave: boolean
+  autoSaveDelayMs: number
   fontSize: number
+  editorFont: string
+  monoFont: string
+  lineHeight: number
+  spellcheck: boolean
   contentWidth: ContentWidth
   inlineMath: boolean
   blockMath: boolean
@@ -120,8 +126,14 @@ export type SessionPatch = {
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
+  readOnlyMode: boolean
   autoSave: boolean
+  autoSaveDelayMs: number
   fontSize: number
+  editorFont: string
+  monoFont: string
+  lineHeight: number
+  spellcheck: boolean
   contentWidth: ContentWidth
   inlineMath: boolean
   blockMath: boolean

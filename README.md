@@ -1,100 +1,141 @@
-# Vialo
-
-轻量、专注写作的 Markdown 桌面编辑器。面向 Windows / macOS，用「同一份 Markdown 源码」做实时预览与源码编辑，体验接近 Typora，但完全自研、可开源。
-
-> Lightweight Markdown desktop editor for Windows & macOS. One buffer for live preview and source mode — Typora-like, built from scratch.
-
 <p align="center">
-  <img src="logo.svg" alt="Vialo" width="72" />
+  <img src="src/assets/brand/vialo-mark.svg" alt="Vialo" width="96" />
 </p>
 
-## 特性 · Features
+<h1 align="center">Vialo</h1>
 
-- **实时预览**：标题、强调、链接、图片、任务列表、代码块、表格等，光标所在处露出源码
-- **文件夹工作区**：侧栏文件树、多标签、最近打开、大纲跳转
-- **可靠保存**：自动保存、原子写入、UTF-8、外部修改冲突提示
-- **写作辅助**：查找替换、跨文件搜索、字数统计、格式工具栏、专注模式、打字机模式
-- **图片**：粘贴 / 拖放写入 `assets`，导出自包含 HTML
-- **外观**：浅色 / 深色 / 跟随系统，可调字号与行宽，中英界面
-- **公式与图**：KaTeX 数学公式、Mermaid 流程图（按需加载）
+<p align="center">
+  <strong>轻量 · 专注 · 可开源的 Markdown 桌面编辑器</strong><br />
+  <em>A lightweight, focused Markdown desktop editor — Typora-like, built from scratch.</em>
+</p>
 
-### 已完成
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
+  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
+  <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT%20(planned)-brightgreen" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1.0-informational" />
+</p>
 
-| 模块 | 说明 |
-|------|------|
-| 编辑核心 | CodeMirror 6 + GFM，Compartment 切换预览 / 源码 |
-| 工作区 | 打开文件夹、标签会话恢复、侧栏拖拽宽度 |
-| 表格 / 代码 | 可视化表格编辑、围栏语言高亮与选择 |
-| 公式与图 | KaTeX、Mermaid（按需加载） |
-| 导出 | 自包含 HTML（内联小资源） |
-| 测试 | Vitest（前端）+ Rust 路径测试 |
+<p align="center">
+  <a href="#features--特性">Features</a> ·
+  <a href="#stack--技术栈">Stack</a> ·
+  <a href="#getting-started--快速开始">Getting Started</a> ·
+  <a href="#project-layout--项目结构">Layout</a> ·
+  <a href="#contributing--贡献">Contributing</a>
+</p>
 
-### 规划中
+---
 
-- PDF / 富文本导出
-- `[[wikilink]]` 与链接补全
-- 安装包发布与自动更新
+## Why Vialo · 为什么做 Vialo
 
-## 技术栈 · Stack
+**中文**  
+同一份 Markdown 源码同时支撑实时预览与源码编辑：光标所在处自然露出语法，其余保持排版阅读体验。本地优先、文件夹工作区、中英界面，面向长时间写作。
 
-| 层 | 技术 |
-|----|------|
-| 壳 | [Tauri 2](https://tauri.app/)（Rust） |
+**English**  
+One Markdown buffer powers both live preview and source mode. Syntax peeks through where the caret sits; everywhere else stays readable. Local-first folder workspace with zh/en UI, built for long writing sessions.
+
+Brand colors from the logo: `#2c2c2c` · `#e0620d`.
+
+---
+
+## Features · 特性
+
+| | 中文 | English |
+| --- | --- | --- |
+| **Live preview** | 标题、强调、链接、图片、任务列表、代码块、表格等；光标处露源码 | Headings, emphasis, links, images, tasks, fences, tables; reveal source under the caret |
+| **Workspace** | 文件夹树、多标签、最近打开、大纲跳转 | Folder tree, tabs, recent files, outline jump |
+| **Save** | 自动 / 手动保存、原子写入、UTF-8、外部冲突提示 | Auto / manual save, atomic write, UTF-8, external change prompts |
+| **Writing aids** | 查找替换、跨文件搜索、字数、格式工具栏、专注 / 打字机 / 只读 | Find & replace, workspace search, counts, format bar, focus / typewriter / read-only |
+| **Images** | 粘贴 / 拖放写入 `assets`，导出自包含 HTML | Paste / drop into `assets`, self-contained HTML export |
+| **Appearance** | 浅色 / 深色 / 跟随系统，字号与行宽可调，中英界面 | Light / dark / system, tunable size & measure, zh/en |
+| **Math & diagrams** | KaTeX、Mermaid（按需加载） | KaTeX & Mermaid (lazy-loaded) |
+| **AI assist** | 多供应商流式润色（可选，密钥存系统钥匙串） | Optional multi-provider streaming polish (keys in OS keyring) |
+
+### Roadmap · 规划
+
+- PDF / rich-text export · PDF / 富文本导出  
+- `[[wikilink]]` completion · 双链补全  
+- Installer releases & auto-update · 安装包发布与自动更新  
+
+---
+
+## Stack · 技术栈
+
+| Layer · 层 | Tech · 技术 |
+| --- | --- |
+| Shell · 壳 | [Tauri 2](https://tauri.app/) (Rust) |
 | UI | React 19 · TypeScript · Vite · Zustand |
-| 编辑 | CodeMirror 6 · Lezer Markdown / GFM |
-| 导出 | markdown-it |
+| Editor · 编辑 | CodeMirror 6 · Lezer Markdown / GFM |
+| Export · 导出 | markdown-it |
 
-品牌色取自项目 Logo：`#2c2c2c` / `#e0620d`。
+---
 
-## 环境要求 · Requirements
+## Getting Started · 快速开始
 
-- Node.js 20+
-- Rust stable（[rustup](https://rustup.rs/)）
-- Windows：WebView2 + MSVC Build Tools  
-- macOS：Xcode Command Line Tools
+### Requirements · 环境
 
-## 快速开始 · Getting Started
+- Node.js **20+**
+- Rust **stable**（[rustup](https://rustup.rs/)）
+- **Windows**: WebView2 + MSVC Build Tools  
+- **macOS**: Xcode Command Line Tools  
+
+### Commands · 命令
 
 ```bash
-# 安装依赖
+# Install · 安装依赖
 npm install
 
-# 开发（启动 Vite + Tauri 窗口）
+# Dev (Vite + Tauri window) · 开发
 npm run tauri dev
 
-# 仅前端
+# Frontend only · 仅前端
 npm run dev
 
-# 测试
+# Tests · 测试
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# 构建安装包
+# Installer · 打包安装包
 npm run tauri build
 ```
 
-## 项目结构 · Layout
+---
 
-```
+## Project Layout · 项目结构
+
+```text
 Vialo/
-├── src/                 # React 前端
-│   ├── components/      # 菜单、侧栏、工具栏、状态栏等
-│   ├── editor/          # CodeMirror、实时预览、格式化
-│   ├── export/          # HTML 导出
-│   └── workspace.ts     # 工作区与会话逻辑
-├── src-tauri/           # Tauri / Rust
-│   └── src/             # 文件 IO、设置、目录监听
-├── logo.svg             # 品牌标识
+├── src/                      # React frontend · 前端
+│   ├── assets/brand/         # Brand assets · 品牌资源
+│   │   ├── vialo-icon.*      # App icon (with background) · 有底图标
+│   │   └── vialo-mark.*      # UI mark (transparent) · 透明标识
+│   ├── components/           # Chrome UI · 界面组件
+│   ├── editor/               # CodeMirror · live preview · format
+│   ├── export/               # HTML export · HTML 导出
+│   └── workspace.ts          # Workspace & session · 工作区会话
+├── src-tauri/                # Tauri / Rust
+│   ├── icons/                # Generated from vialo-icon · 由图标源生成
+│   └── src/                  # File IO, settings, watchers
+├── samples/                  # Sample notes · 示例笔记
 └── package.json
 ```
 
-## 安全说明 · Security
+---
 
-本地文件访问受 Tauri capability 与路径沙箱约束：仅在用户打开的工作区根目录内读写；图片与导出走受控命令，避免任意路径访问。
+## Security · 安全
 
-## 贡献 · Contributing
+Local file access is gated by Tauri capabilities and path sandboxing: reads/writes stay under the workspace the user opened; images and export go through controlled commands.
 
-欢迎 Issue 与 PR。建议先开 Issue 讨论较大改动。提交前请跑通：
+本地文件访问受 Tauri capability 与路径沙箱约束：仅在用户打开的工作区根内读写；图片与导出走受控命令。
+
+---
+
+## Contributing · 贡献
+
+Issues and PRs are welcome. Please open an issue first for larger changes. Before submitting:
+
+欢迎 Issue 与 PR。较大改动建议先开 Issue。提交前请跑通：
 
 ```bash
 npx tsc --noEmit
@@ -102,10 +143,13 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-## 许可 · License
+---
 
-计划以 **MIT** 开源。正式发布前将补充 `LICENSE` 文件。
+## License · 许可
+
+Planned **MIT**. A `LICENSE` file will be added before a formal release.  
+计划以 **MIT** 开源；正式发布前将补充 `LICENSE`。
 
 ---
 
-**Vialo** — write freely, stay light.
+<p align="center"><strong>Vialo</strong> — write freely, stay light.</p>

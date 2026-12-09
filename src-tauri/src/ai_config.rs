@@ -49,6 +49,8 @@ impl Default for AiConfig {
     }
 }
 
+const KEYRING_SERVICE: &str = "app.vialo.desktop";
+
 fn ai_path(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = app
         .path()
@@ -58,18 +60,51 @@ fn ai_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(directory.join("ai.json"))
 }
 
-pub fn load(app: &AppHandle) -> Result<AiConfig, String> {
-    let path = ai_path(app)?;
+fn log_keyring(error: &str) {
+    eprintln!("vialo keyring: {error}");
+}
+
+fn keyring_set(user: &str, secret: &str) -> Result<(), String> {
+    if user.trim().is_empty() {
+        return Err("empty keyring user".into());
+    }
+    let entry = keyring::Entry::new(KEYRING_SERVICE, user).map_err(|error| error.to_string())?;
+    entry.set_password(secret).map_err(|error| error.to_string())
+}
+
+fn keyring_get(user: &str) -> Result<Option<String>, String> {
+    if user.trim().is_empty() {
+        return Ok(None);
+    }
+    let entry = keyring::Entry::new(KEYRING_SERVICE, user).map_err(|error| error.to_string())?;
+    match entry.get_password() {
+        Ok(secret) => Ok(Some(secret)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn keyring_delete(user: &str) -> Result<(), String> {
+    if user.trim().is_empty() {
+        return Ok(());
+    }
+    let entry = keyring::Entry::new(KEYRING_SERVICE, user).map_err(|error| error.to_string())?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn read_raw(path: &std::path::Path) -> Result<AiConfig, String> {
     if !path.exists() {
         return Ok(AiConfig::default());
     }
-    let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+    let bytes = fs::read(path).map_err(|error| error.to_string())?;
     Ok(serde_json::from_slice(&bytes).unwrap_or_default())
 }
 
-pub fn store(app: &AppHandle, config: &AiConfig) -> Result<(), String> {
-    let _guard = ai_lock().lock().map_err(|_| "lock".to_string())?;
-    let path = ai_path(app)?;
+fn normalize(config: &AiConfig) -> AiConfig {
     let mut next = config.clone();
     next.providers.retain(|provider| !provider.id.trim().is_empty());
     if let Some(active) = next.active_provider_id.as_deref() {
@@ -92,10 +127,101 @@ pub fn store(app: &AppHandle, config: &AiConfig) -> Result<(), String> {
         } else {
             provider.name.trim().to_string()
         };
+        provider.api_key = provider.api_key.trim().to_string();
     }
     next.prompts.retain(|_, value| !value.trim().is_empty());
-    let json = serde_json::to_vec_pretty(&next).map_err(|error| error.to_string())?;
-    files::atomic_write(&path, &json)
+    next
+}
+
+/// Move plaintext keys into the keyring and fill empty keys from it.
+/// Returns true when ai.json should be rewritten without secrets.
+fn fill_keys(config: &mut AiConfig) -> bool {
+    let mut migrated = false;
+    for provider in &mut config.providers {
+        let plaintext = provider.api_key.trim().to_string();
+        if !plaintext.is_empty() {
+            match keyring_set(&provider.id, &plaintext) {
+                Ok(()) => {
+                    provider.api_key = plaintext;
+                    migrated = true;
+                }
+                Err(error) => {
+                    log_keyring(&error);
+                    provider.api_key = plaintext;
+                }
+            }
+            continue;
+        }
+        match keyring_get(&provider.id) {
+            Ok(Some(secret)) => provider.api_key = secret,
+            Ok(None) => provider.api_key.clear(),
+            Err(error) => {
+                log_keyring(&error);
+                provider.api_key.clear();
+            }
+        }
+    }
+    migrated
+}
+
+fn sync_keyring(previous: &AiConfig, next: &AiConfig) {
+    let next_ids: std::collections::HashSet<&str> =
+        next.providers.iter().map(|provider| provider.id.as_str()).collect();
+    for provider in &previous.providers {
+        if next_ids.contains(provider.id.as_str()) {
+            continue;
+        }
+        if let Err(error) = keyring_delete(&provider.id) {
+            log_keyring(&error);
+        }
+    }
+    for provider in &next.providers {
+        if provider.api_key.is_empty() {
+            if let Err(error) = keyring_delete(&provider.id) {
+                log_keyring(&error);
+            }
+            continue;
+        }
+        if let Err(error) = keyring_set(&provider.id, &provider.api_key) {
+            log_keyring(&error);
+        }
+    }
+}
+
+/// Persist config with apiKey blank when the keyring holds the secret.
+fn write_disk(path: &std::path::Path, config: &AiConfig) -> Result<(), String> {
+    let mut disk = config.clone();
+    for provider in &mut disk.providers {
+        match keyring_get(&provider.id) {
+            Ok(Some(secret)) if !secret.is_empty() => provider.api_key.clear(),
+            Ok(_) => {}
+            Err(error) => log_keyring(&error),
+        }
+    }
+    let json = serde_json::to_vec_pretty(&disk).map_err(|error| error.to_string())?;
+    files::atomic_write(path, &json)
+}
+
+pub fn load(app: &AppHandle) -> Result<AiConfig, String> {
+    let _guard = ai_lock().lock().map_err(|_| "lock".to_string())?;
+    let path = ai_path(app)?;
+    if !path.exists() {
+        return Ok(AiConfig::default());
+    }
+    let mut config = read_raw(&path)?;
+    if fill_keys(&mut config) {
+        write_disk(&path, &config)?;
+    }
+    Ok(config)
+}
+
+pub fn store(app: &AppHandle, config: &AiConfig) -> Result<(), String> {
+    let _guard = ai_lock().lock().map_err(|_| "lock".to_string())?;
+    let path = ai_path(app)?;
+    let previous = read_raw(&path)?;
+    let next = normalize(config);
+    sync_keyring(&previous, &next);
+    write_disk(&path, &next)
 }
 
 pub fn active_provider(app: &AppHandle) -> Result<Option<AiProvider>, String> {

@@ -5,6 +5,7 @@ import { createProvider, useAiSession } from "../ai/session"
 import { AI_VENDORS, getVendor, type AiPreset, type AiPromptKey, type AiProvider } from "../ai/types"
 import { errorMessage } from "../api"
 import type { ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "../api"
+import { EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../appearance"
 import { editorBridge } from "../editor/bridge"
 import { t, type Key } from "../i18n"
 import { useWorkspace } from "../store"
@@ -19,6 +20,11 @@ import {
   setDefaultLineEnding,
   setExportBareHtml,
   setFontSize,
+  setEditorFont,
+  setMonoFont,
+  setLineHeight,
+  setAutoSaveDelay,
+  setSpellcheck,
   setImageDotSlash,
   setInlineMath,
   setLocale,
@@ -48,6 +54,7 @@ const SECTIONS: { id: Section; label: Key }[] = [
 
 function FilePane() {
   const autoSave = useWorkspace((state) => state.autoSave)
+  const autoSaveDelayMs = useWorkspace((state) => state.autoSaveDelayMs)
   const recentCount = useWorkspace((state) => state.recentRoots.length)
   return (
     <>
@@ -62,6 +69,19 @@ function FilePane() {
         ]}
         value={autoSave ? "auto" : "manual"}
       />
+      {autoSave ? (
+        <ChoiceRow
+          hint={t("autoSaveDelayHint")}
+          label={t("autoSaveDelay")}
+          onChange={(value) => void setAutoSaveDelay(value)}
+          options={[
+            { id: 300, label: t("autoSaveDelayFast") },
+            { id: 900, label: t("autoSaveDelayNormal") },
+            { id: 2000, label: t("autoSaveDelaySlow") },
+          ]}
+          value={autoSaveDelayMs}
+        />
+      ) : null}
       <div className="settings-row">
         <span className="settings-label">{t("recent")}</span>
         <div className="settings-actions">
@@ -89,9 +109,11 @@ function EditorPaneSettings() {
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
+  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
   const autoPair = useWorkspace((state) => state.autoPair)
   const smartPaste = useWorkspace((state) => state.smartPaste)
+  const spellcheck = useWorkspace((state) => state.spellcheck)
   return (
     <>
       <h3>{t("settingsEditor")}</h3>
@@ -108,6 +130,7 @@ function EditorPaneSettings() {
       />
       <ToggleRow checked={autoPair} hint={t("autoPairHint")} label={t("autoPair")} onChange={(value) => void setAutoPair(value)} />
       <ToggleRow checked={smartPaste} hint={t("smartPasteHint")} label={t("smartPaste")} onChange={(value) => void setSmartPaste(value)} />
+      <ToggleRow checked={spellcheck} hint={t("spellcheckHint")} label={t("spellcheck")} onChange={(value) => void setSpellcheck(value)} />
       <ToggleRow
         checked={toolbarVisible}
         hint={t("toolbarHint")}
@@ -133,6 +156,16 @@ function EditorPaneSettings() {
         onChange={(value) => {
           useWorkspace.getState().setTypewriterMode(value)
           editorBridge.current?.setTypewriter(value)
+          void persistPreference()
+        }}
+      />
+      <ToggleRow
+        checked={readOnlyMode}
+        hint={t("readOnlyModeHint")}
+        label={t("readOnlyMode")}
+        onChange={(value) => {
+          useWorkspace.getState().setReadOnlyMode(value)
+          editorBridge.current?.setReadOnly(value)
           void persistPreference()
         }}
       />
@@ -213,9 +246,26 @@ function MarkdownPane() {
   )
 }
 
+const EDITOR_FONT_LABEL: Record<(typeof EDITOR_FONT_PRESETS)[number], Key> = {
+  default: "fontDefault",
+  serif: "fontSerif",
+  sans: "fontSans",
+  songti: "fontSongti",
+}
+
+const MONO_FONT_LABEL: Record<(typeof MONO_FONT_PRESETS)[number], Key> = {
+  default: "fontDefault",
+  cascadiacode: "fontCascadia",
+  consolas: "fontConsolas",
+  jetbrains: "fontJetBrains",
+}
+
 function AppearancePane() {
   const theme = useWorkspace((state) => state.theme)
   const fontSize = useWorkspace((state) => state.fontSize)
+  const editorFont = useWorkspace((state) => state.editorFont)
+  const monoFont = useWorkspace((state) => state.monoFont)
+  const lineHeight = useWorkspace((state) => state.lineHeight)
   const contentWidth = useWorkspace((state) => state.contentWidth)
   const customTheme = useWorkspace((state) => state.customTheme)
   return (
@@ -232,17 +282,43 @@ function AppearancePane() {
         ]}
         value={theme}
       />
+      <div className="settings-row">
+        <span className="settings-label">{t("fontSize")}</span>
+        <div className="settings-control">
+          <div className="settings-slider">
+            <input
+              aria-label={t("fontSize")}
+              max={32}
+              min={14}
+              onChange={(event) => void setFontSize(Number(event.target.value))}
+              type="range"
+              value={fontSize}
+            />
+            <span className="settings-slider-value">{fontSize}</span>
+          </div>
+          <span className="settings-hint">{t("fontSizeHint")}</span>
+        </div>
+      </div>
       <ChoiceRow
-        hint={t("fontSizeHint")}
-        label={t("fontSize")}
-        onChange={(value) => void setFontSize(value)}
-        options={[
-          { id: 16, label: "16" },
-          { id: 19, label: "19" },
-          { id: 21, label: "21" },
-          { id: 24, label: "24" },
-        ]}
-        value={fontSize}
+        hint={t("editorFontHint")}
+        label={t("editorFont")}
+        onChange={(value) => void setEditorFont(value)}
+        options={EDITOR_FONT_PRESETS.map((id) => ({ id, label: t(EDITOR_FONT_LABEL[id]) }))}
+        value={editorFont}
+      />
+      <ChoiceRow
+        hint={t("monoFontHint")}
+        label={t("monoFont")}
+        onChange={(value) => void setMonoFont(value)}
+        options={MONO_FONT_PRESETS.map((id) => ({ id, label: t(MONO_FONT_LABEL[id]) }))}
+        value={monoFont}
+      />
+      <ChoiceRow
+        hint={t("lineHeightHint")}
+        label={t("lineHeight")}
+        onChange={(value) => void setLineHeight(value)}
+        options={LINE_HEIGHT_PRESETS.map((id) => ({ id, label: String(id) }))}
+        value={lineHeight}
       />
       <ChoiceRow
         hint={t("contentWidthHint")}

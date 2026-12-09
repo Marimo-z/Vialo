@@ -6,7 +6,17 @@ import {
   type LocaleChoice,
   type ThemeChoice,
 } from "./api"
-import { applyCustomTheme, applyDocumentLang, applyTheme, applyTypography } from "./appearance"
+import {
+  applyCustomTheme,
+  applyDocumentLang,
+  applyTheme,
+  applyTypography,
+  clampFontSize,
+  normalizeDelay,
+  normalizeEditorFont,
+  normalizeLineHeight,
+  normalizeMonoFont,
+} from "./appearance"
 import { editorBridge } from "./editor/bridge"
 import { explainError } from "./i18n"
 import { persistPreference } from "./session"
@@ -82,23 +92,26 @@ export function toggleSource() {
   const state = useWorkspace.getState()
   const tab = state.tabs.find((item) => item.id === state.activeId)
   if (!tab) return
+  // Leaving split should not flip the saved source/live preference.
   if (state.splitPreview) {
     state.setSplitPreview(false)
     persistPreference()
+    return
   }
   state.setTabs(state.tabs.map((item) => (item.id === tab.id ? { ...item, sourceMode: !item.sourceMode } : item)))
 }
 
 export function toggleSplitPreview() {
-  const next = !useWorkspace.getState().splitPreview
-  useWorkspace.getState().setSplitPreview(next)
-  if (next) {
-    const state = useWorkspace.getState()
-    const tab = state.tabs.find((item) => item.id === state.activeId)
-    if (tab && !tab.sourceMode) {
-      state.setTabs(state.tabs.map((item) => (item.id === tab.id ? { ...item, sourceMode: true } : item)))
-    }
-  }
+  // Split forces the left pane into source via App (`sourceMode || splitPreview`).
+  // Do not write that into the tab — exiting split must restore the prior mode.
+  useWorkspace.getState().setSplitPreview(!useWorkspace.getState().splitPreview)
+  persistPreference()
+}
+
+export function toggleReadOnlyMode() {
+  const next = !useWorkspace.getState().readOnlyMode
+  useWorkspace.getState().setReadOnlyMode(next)
+  editorBridge.current?.setReadOnly(next)
   persistPreference()
 }
 
@@ -115,8 +128,38 @@ export async function setLocale(locale: LocaleChoice) {
 }
 
 export async function setFontSize(size: number) {
-  useWorkspace.getState().setFontSize(size)
-  applyTypography(size, useWorkspace.getState().contentWidth)
+  const next = clampFontSize(size)
+  useWorkspace.getState().setFontSize(next)
+  applyTypography(next, useWorkspace.getState().contentWidth)
+  persistPreference()
+}
+
+export async function setEditorFont(font: string) {
+  useWorkspace.getState().setEditorFont(normalizeEditorFont(font))
+  applyTypography()
+  persistPreference()
+}
+
+export async function setMonoFont(font: string) {
+  useWorkspace.getState().setMonoFont(normalizeMonoFont(font))
+  applyTypography()
+  persistPreference()
+}
+
+export async function setLineHeight(lineHeight: number) {
+  useWorkspace.getState().setLineHeight(normalizeLineHeight(lineHeight))
+  applyTypography()
+  persistPreference()
+}
+
+export async function setAutoSaveDelay(ms: number) {
+  useWorkspace.getState().setAutoSaveDelayMs(normalizeDelay(ms))
+  persistPreference()
+}
+
+export async function setSpellcheck(on: boolean) {
+  useWorkspace.getState().setSpellcheck(on)
+  editorBridge.current?.setSpellcheck?.(on)
   persistPreference()
 }
 

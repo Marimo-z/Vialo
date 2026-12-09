@@ -1,9 +1,21 @@
 import { useAiSession } from "./ai/session"
 import { api, errorMessage, type LineEnding, type NoteFile } from "./api"
-import { applyCustomTheme, applyDocumentLang, applyTheme, applyTypography } from "./appearance"
+import {
+  applyCustomTheme,
+  applyDocumentLang,
+  applyTheme,
+  applyTypography,
+  clampFontSize,
+  normalizeDelay,
+  normalizeEditorFont,
+  normalizeLineHeight,
+  normalizeMonoFont,
+  stepFontSize,
+} from "./appearance"
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { buildExportDocument, INLINE_LIMIT } from "./export/html"
+import { workspaceRenderOptions } from "./export/markdown"
 import { bindLocaleReader, explainError, t } from "./i18n"
 import {
   baseName,
@@ -31,6 +43,11 @@ import {
   setDefaultLineEnding,
   setExportBareHtml,
   setFontSize,
+  setEditorFont,
+  setMonoFont,
+  setLineHeight,
+  setAutoSaveDelay,
+  setSpellcheck,
   setImageDotSlash,
   setInlineMath,
   setLocale,
@@ -45,6 +62,7 @@ import {
   toggleAiPanel,
   toggleFilesView,
   toggleFocusMode,
+  toggleReadOnlyMode,
   toggleSidebar,
   toggleSource,
   toggleSplitPreview,
@@ -80,6 +98,11 @@ export {
   setDefaultLineEnding,
   setExportBareHtml,
   setFontSize,
+  setEditorFont,
+  setMonoFont,
+  setLineHeight,
+  setAutoSaveDelay,
+  setSpellcheck,
   setImageDotSlash,
   setInlineMath,
   setLocale,
@@ -94,6 +117,7 @@ export {
   toggleAiPanel,
   toggleFilesView,
   toggleFocusMode,
+  toggleReadOnlyMode,
   toggleSidebar,
   toggleSource,
   toggleSplitPreview,
@@ -356,7 +380,7 @@ function scheduleSave(id: string) {
         setSaveStatus(t("unsaved"))
         toast(explain(error))
       })
-    }, 900),
+    }, normalizeDelay(useWorkspace.getState().autoSaveDelayMs)),
   )
 }
 
@@ -634,6 +658,7 @@ export async function exportActive() {
       markdown: doc.text,
       title,
       bare: useWorkspace.getState().exportBareHtml,
+      ...workspaceRenderOptions(),
       resolveImage: async (src) => {
         if (/^(https?:|data:)/i.test(src)) return { src }
         const absolute = noteDir ? resolveNoteUrl(noteDir, src) : null
@@ -913,12 +938,15 @@ function onKey(event: KeyboardEvent) {
     toggleTypewriterMode()
     return
   }
+  if (key === "r" && event.shiftKey) {
+    event.preventDefault()
+    toggleReadOnlyMode()
+    return
+  }
   if (event.key === "=" || event.key === "+" || event.key === "-") {
     event.preventDefault()
-    const sizes = [16, 18, 19, 21, 24]
     const current = useWorkspace.getState().fontSize
-    const index = Math.max(0, sizes.indexOf(current as (typeof sizes)[number]))
-    const next = event.key === "-" ? sizes[Math.max(0, index - 1)] : sizes[Math.min(sizes.length - 1, index + 1)]
+    const next = stepFontSize(current, event.key === "-" ? -1 : 1)
     void setFontSize(next)
     return
   }
@@ -1081,8 +1109,14 @@ export function startWorkspace() {
       useWorkspace.getState().setToolbarVisible(!!settings.toolbarVisible)
       useWorkspace.getState().setFocusMode(!!settings.focusMode)
       useWorkspace.getState().setTypewriterMode(!!settings.typewriterMode)
+      useWorkspace.getState().setReadOnlyMode(!!settings.readOnlyMode)
       useWorkspace.getState().setAutoSave(!!settings.autoSave)
-      useWorkspace.getState().setFontSize([16, 18, 19, 21, 24].includes(settings.fontSize) ? settings.fontSize : 19)
+      useWorkspace.getState().setAutoSaveDelayMs(normalizeDelay(settings.autoSaveDelayMs))
+      useWorkspace.getState().setFontSize(clampFontSize(settings.fontSize))
+      useWorkspace.getState().setEditorFont(normalizeEditorFont(settings.editorFont))
+      useWorkspace.getState().setMonoFont(normalizeMonoFont(settings.monoFont))
+      useWorkspace.getState().setLineHeight(normalizeLineHeight(settings.lineHeight))
+      useWorkspace.getState().setSpellcheck(!!settings.spellcheck)
       useWorkspace.getState().setContentWidth(
         settings.contentWidth === "narrow" || settings.contentWidth === "wide" ? settings.contentWidth : "normal",
       )

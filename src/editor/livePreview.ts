@@ -3,6 +3,8 @@ import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/st
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { fenceInfo, findMathRanges, renderKatex, renderMermaid } from "./diagrams"
+import { fenceBodyRange, findFences } from "./format"
+import { useWorkspace } from "../store"
 import {
   findTableAt,
   parseTableSource,
@@ -122,19 +124,21 @@ export function parseHtmlImage(html: string): {
 }
 
 class TaskWidget extends WidgetType {
-  constructor(readonly checked: boolean, readonly from: number) {
+  constructor(readonly checked: boolean, readonly from: number, readonly readOnly = false) {
     super()
   }
   eq(other: TaskWidget) {
-    return other.checked === this.checked && other.from === this.from
+    return other.checked === this.checked && other.from === this.from && other.readOnly === this.readOnly
   }
   toDOM(view: EditorView) {
     const input = document.createElement("input")
     input.type = "checkbox"
     input.className = "vp-task"
     input.checked = this.checked
+    input.disabled = this.readOnly || view.state.readOnly
     input.addEventListener("mousedown", (event) => event.preventDefault())
     input.addEventListener("change", () => {
+      if (view.state.readOnly || this.readOnly) return
       const current = view.state.doc.sliceString(this.from, this.from + 3)
       const next = current.toLowerCase().includes("x") ? "[ ]" : "[x]"
       view.dispatch({ changes: { from: this.from, to: this.from + 3, insert: next } })
@@ -171,7 +175,8 @@ class RuleWidget extends WidgetType {
     return rule
   }
   ignoreEvent() {
-    return false
+    // Keep clicks from collapsing the widget back into editable `---` source.
+    return true
   }
 }
 
@@ -198,6 +203,8 @@ class TableWidget extends WidgetType {
     readonly source: string,
     readonly from: number,
     readonly editing: { row: number; col: number } | null = null,
+    readonly spellcheck = false,
+    readonly readOnly = false,
   ) {
     super()
   }
@@ -206,12 +213,14 @@ class TableWidget extends WidgetType {
       other.source === this.source &&
       other.from === this.from &&
       other.editing?.row === this.editing?.row &&
-      other.editing?.col === this.editing?.col
+      other.editing?.col === this.editing?.col &&
+      other.spellcheck === this.spellcheck &&
+      other.readOnly === this.readOnly
     )
   }
   toDOM(view: EditorView) {
     const wrap = document.createElement("div")
-    wrap.className = "vp-table-wrap"
+    wrap.className = this.readOnly ? "vp-table-wrap is-readonly" : "vp-table-wrap"
     wrap.dataset.tableFrom = String(this.from)
     const parsed = parseTableSource(this.source)
     if (!parsed) {
@@ -222,6 +231,7 @@ class TableWidget extends WidgetType {
     const head = document.createElement("thead")
     const body = document.createElement("tbody")
     const editingCell: { current: HTMLTableCellElement | null } = { current: null }
+    const canEdit = !this.readOnly && !view.state.readOnly
     const paintRow = (cells: string[], rowIndex: number, section: HTMLElement) => {
       const row = document.createElement("tr")
       cells.forEach((cell, colIndex) => {
@@ -231,10 +241,10 @@ class TableWidget extends WidgetType {
         element.dataset.col = String(colIndex)
         const align = parsed.aligns[colIndex] ?? "none"
         if (align !== "none") element.style.textAlign = align
-        if (this.editing && this.editing.row === rowIndex && this.editing.col === colIndex) {
+        if (canEdit && this.editing && this.editing.row === rowIndex && this.editing.col === colIndex) {
           element.classList.add("is-editing")
           element.setAttribute("contenteditable", "true")
-          element.spellcheck = false
+          element.spellcheck = this.spellcheck
           editingCell.current = element
         }
         row.appendChild(element)
@@ -303,6 +313,14 @@ class TableWidget extends WidgetType {
       if (!(target instanceof Element)) return
       const cell = target.closest("th, td")
       if (!(cell instanceof HTMLTableCellElement) || !wrap.contains(cell)) return
+      if (!canEdit) {
+        // Keep the caret on the table without entering cell edit.
+        event.preventDefault()
+        event.stopPropagation()
+        const { row, col } = readCell(cell)
+        selectCell(row, col, false)
+        return
+      }
       if (cell.getAttribute("contenteditable") === "true") return
       event.preventDefault()
       event.stopPropagation()
@@ -406,6 +424,9 @@ function fenceBody(doc: EditorState["doc"], startLine: number, endLine: number):
 }
 
 function insideCode(state: EditorState, from: number, to: number): boolean {
+  for (const fence of findFences(state.doc)) {
+    if (from >= fence.from && to <= fence.to) return true
+  }
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1)
   for (; node; node = node.parent) {
     if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") {
@@ -413,6 +434,46 @@ function insideCode(state: EditorState, from: number, to: number): boolean {
     }
   }
   return false
+}
+
+/** Line-based fence chrome — syntax trees often truncate nested-language fences. */
+function paintFenceChrome(
+  state: EditorState,
+  lines: Map<number, Set<string>>,
+  replaces: ReplaceSpan[],
+) {
+  const doc = state.doc
+  for (const fence of findFences(doc)) {
+    const startLine = doc.lineAt(fence.from)
+    const endLine = doc.lineAt(Math.max(fence.from, fence.to - 1))
+    if (endLine.number <= startLine.number) continue
+    // Whole-fence widgets (mermaid/math) already replaced the span — skip chrome.
+    if (replaces.some((span) => span.from <= fence.from && span.to >= fence.to)) continue
+
+    const body = fenceBodyRange(doc, fence)
+    if (!body) continue
+    const contentStart = doc.lineAt(body.from).number
+    const contentEnd = doc.lineAt(body.to).number
+    for (let line = contentStart; line <= contentEnd; line += 1) {
+      addLine(lines, doc.line(line).from, "vp-code-line")
+      if (line === contentStart) addLine(lines, doc.line(line).from, "vp-code-start")
+      if (line === contentEnd) addLine(lines, doc.line(line).from, "vp-code-end")
+    }
+
+    // Typora-style: hide ``` markers while editing body; reveal when caret is on them.
+    // Only replace marker text (not the trailing newline). Eating the newline joins the
+    // next source line onto the fence line and drops Decoration.line on the body head.
+    const concealFence =
+      endLine.number > startLine.number + 1 &&
+      !selectionCovers(state, startLine.from, startLine.to) &&
+      !selectionCovers(state, endLine.from, endLine.to)
+    if (concealFence) {
+      addLine(lines, startLine.from, "vp-fence-marker")
+      addLine(lines, endLine.from, "vp-fence-marker")
+      replaces.push(hide(startLine.from, startLine.to))
+      replaces.push(hide(endLine.from, endLine.to))
+    }
+  }
 }
 
 type Range = { from: number; to: number }
@@ -433,16 +494,14 @@ function frontMatter(state: EditorState): { from: number; to: number; inner: str
   return null
 }
 
-/** Reveal source marks only for an empty caret on the node's lines — never for range drags. */
+/** Reveal source only when an empty caret sits inside [from, to). Range drags never reveal. */
 function selectionCovers(state: EditorState, from: number, to: number): boolean {
-  const start = state.doc.lineAt(from).number
-  const end = state.doc.lineAt(Math.max(from, Math.min(state.doc.length, Math.max(from, to - 1)))).number
+  if (to <= from) return false
   for (const range of state.selection.ranges) {
     // Non-empty selections must keep live preview stable, or mid-drag DOM
     // rebuilds jump the caret and the doc looks like source mode.
     if (!range.empty) continue
-    const line = state.doc.lineAt(range.head).number
-    if (line >= start && line <= end) return true
+    if (range.head >= from && range.head < to) return true
   }
   return false
 }
@@ -546,7 +605,8 @@ function paintTableFocus(view: EditorView) {
     if (!(wrap instanceof HTMLElement)) continue
     const from = Number(wrap.dataset.tableFrom ?? "")
     const on = !!focus && from === focus.from
-    wrap.classList.toggle("is-active", on)
+    // No whole-table border flash — only the active cell is marked.
+    wrap.classList.remove("is-active")
     for (const cell of wrap.querySelectorAll("th, td")) {
       if (!(cell instanceof HTMLElement)) continue
       const row = Number(cell.dataset.row ?? "-1")
@@ -650,10 +710,11 @@ function build(state: EditorState): DecorationSet {
         const raw = url ? doc.sliceString(url.from, url.to).trim() : ""
         const src = state.facet(resolveImageFacet)(raw)
         const resolveAsync = state.facet(resolveImageAsyncFacet)
+        // Skip captions for Markdown images — badge rows look like Typora without alt dump.
         replaces.push({
           from: node.from,
           to: node.to,
-          deco: Decoration.replace({ widget: new ImageWidget(src, alt, undefined, false, true, resolveAsync, raw) }),
+          deco: Decoration.replace({ widget: new ImageWidget(src, alt, undefined, false, false, resolveAsync, raw) }),
         })
         return false
       }
@@ -676,10 +737,11 @@ function build(state: EditorState): DecorationSet {
       }
       if (node.name === "TaskMarker") {
         const marker = doc.sliceString(node.from, node.to)
+        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
         replaces.push({
           from: node.from,
           to: node.to,
-          deco: Decoration.replace({ widget: new TaskWidget(/x/i.test(marker), node.from) }),
+          deco: Decoration.replace({ widget: new TaskWidget(/x/i.test(marker), node.from, readOnly) }),
         })
         return false
       }
@@ -696,11 +758,19 @@ function build(state: EditorState): DecorationSet {
         const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
         for (let line = start; line <= end; line += 1) addLine(lines, doc.line(line).from, "vp-quote")
       }
-      if (node.name === "HorizontalRule" && !concealedMatter && !active && !selecting) {
+      // Keep HR rendered in read-only even when the caret sits on the line, so `---`
+      // never reappears as editable source. In edit mode, reveal only under the caret.
+      if (
+        node.name === "HorizontalRule" &&
+        !concealedMatter &&
+        (state.readOnly || useWorkspace.getState().readOnlyMode || (!active && !selecting))
+      ) {
         const line = doc.lineAt(node.from)
         replaces.push({ from: line.from, to: line.to, deco: Decoration.replace({ widget: new RuleWidget(), block: true }) })
         return false
       }
+      // Mermaid/math widgets only — ordinary fence chrome is painted via findFences
+      // after the tree walk so nested-language fences aren't truncated by a partial tree.
       if (node.name === "FencedCode") {
         const startLine = doc.lineAt(node.from)
         const endLine = doc.lineAt(Math.max(node.from, node.to - 1))
@@ -724,38 +794,28 @@ function build(state: EditorState): DecorationSet {
             return false
           }
         }
-        // Typora-style: keep fence markers hidden while editing body; only reveal when caret is on them.
-        const concealFence =
-          endLine.number > startLine.number + 1 &&
-          !selectionCovers(state, startLine.from, startLine.to) &&
-          !selectionCovers(state, endLine.from, endLine.to)
-        const contentStart = concealFence ? startLine.number + 1 : startLine.number
-        const contentEnd = concealFence ? endLine.number - 1 : endLine.number
-        if (contentEnd >= contentStart) {
-          for (let line = contentStart; line <= contentEnd; line += 1) {
-            addLine(lines, doc.line(line).from, "vp-code-line")
-            if (line === contentStart) addLine(lines, doc.line(line).from, "vp-code-start")
-            if (line === contentEnd) addLine(lines, doc.line(line).from, "vp-code-end")
-          }
-        }
-        if (concealFence) {
-          replaces.push(hide(startLine.from, Math.min(doc.length, startLine.to + 1)))
-          replaces.push(hide(endLine.from, Math.min(doc.length, endLine.to + 1)))
-        }
       }
-      // Keep the visual table in live mode even when the caret is inside it.
-      // Source mode still shows raw markdown; range selections temporarily reveal text.
-      // Caret focus styling is painted by TableFocusPainter so moving inside a table
-      // does not rebuild the whole decoration set.
-      if (node.name === "Table" && !selecting) {
+      // Always keep the visual table in live mode (caret inside or range select).
+      // Revealing raw pipes during selection made tables flicker into "source".
+      // Caret/cell focus is painted by TableFocusPainter without rebuilding decorations.
+      if (node.name === "Table") {
         const edit = state.field(tableEditField, false)
+        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
         const editing =
-          edit && edit.from >= node.from && edit.from <= node.to ? { row: edit.row, col: edit.col } : null
+          !readOnly && edit && edit.from >= node.from && edit.from <= node.to
+            ? { row: edit.row, col: edit.col }
+            : null
         replaces.push({
           from: node.from,
           to: node.to,
           deco: Decoration.replace({
-            widget: new TableWidget(doc.sliceString(node.from, node.to), node.from, editing),
+            widget: new TableWidget(
+              doc.sliceString(node.from, node.to),
+              node.from,
+              editing,
+              useWorkspace.getState().spellcheck,
+              readOnly,
+            ),
             block: true,
           }),
         })
@@ -764,6 +824,8 @@ function build(state: EditorState): DecorationSet {
       return undefined
     },
   })
+
+  paintFenceChrome(state, lines, replaces)
 
   if ((preview.inlineMath || preview.blockMath) && docHasDollar(doc)) {
     for (const range of findMathRanges(doc.toString())) {
@@ -807,17 +869,20 @@ const liveField = StateField.define<DecorationSet>({
       return safeBuild(transaction.state)
     }
     if (transaction.selection) {
-      const prev = transaction.startState.selection.main
-      const next = transaction.state.selection.main
-      // Rebuild when entering/leaving a range drag, or when the caret changes line.
+      const prev = transaction.startState.selection
+      const next = transaction.state.selection
+      const prevDrag = prev.ranges.some((range) => !range.empty)
+      const nextDrag = next.ranges.some((range) => !range.empty)
+      // Rebuild when entering/leaving a range drag, or when an empty caret moves,
+      // including along the same line so marks reveal only under the caret.
       // Skip per-mousemove rebuilds during an active range drag — those rip the DOM
       // mid-gesture and make the editor look like source mode / kill the selection.
-      // Table cell focus is painted separately and must not force a full rebuild.
-      if (prev.empty !== next.empty) return safeBuild(transaction.state)
-      if (next.empty) {
-        const prevLine = transaction.startState.doc.lineAt(prev.head).number
-        const nextLine = transaction.state.doc.lineAt(next.head).number
-        if (prevLine !== nextLine) return safeBuild(transaction.state)
+      if (prevDrag !== nextDrag) return safeBuild(transaction.state)
+      if (!nextDrag) {
+        if (prev.ranges.length !== next.ranges.length) return safeBuild(transaction.state)
+        for (let index = 0; index < next.ranges.length; index += 1) {
+          if (prev.ranges[index]?.head !== next.ranges[index]?.head) return safeBuild(transaction.state)
+        }
       }
       return value
     }

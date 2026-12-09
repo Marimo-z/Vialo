@@ -21,6 +21,7 @@ type SendPayload = {
   selection: string
   document: string
   cursor: number
+  range?: { from: number; to: number }
 }
 
 type AiSessionState = {
@@ -55,7 +56,13 @@ type AiSessionState = {
   retry: () => Promise<void>
   continueWriting: (options: SendPayload) => Promise<void>
   stop: () => Promise<void>
-  runPolish: (kind: AiPolishKind, selection: string, document: string, cursor: number) => Promise<void>
+  runPolish: (
+    kind: AiPolishKind,
+    selection: string,
+    document: string,
+    cursor: number,
+    range?: { from: number; to: number },
+  ) => Promise<void>
 }
 
 function normalizeConfig(config: Partial<AiConfig> | null | undefined): AiConfig {
@@ -318,7 +325,7 @@ export const useAiSession = create<AiSessionState>((set, get) => ({
     }
     set({ busy: false, disposeStream: null })
   },
-  async runPolish(kind, selection, document, cursor) {
+  async runPolish(kind, selection, document, cursor, range) {
     if (!selection.trim()) {
       useWorkspace.getState().setToast(t("aiNoSelection"))
       set({ mode: "polish", polishKind: kind, contextMode: "selection" })
@@ -330,6 +337,7 @@ export const useAiSession = create<AiSessionState>((set, get) => ({
       selection,
       document,
       cursor,
+      range,
     })
   },
 }))

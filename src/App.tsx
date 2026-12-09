@@ -1,15 +1,18 @@
 import { useEffect, useRef } from "react"
-import logo from "../logo.svg"
+import brandMark from "./assets/brand/vialo-mark.svg"
 import { AiPanel } from "./components/AiPanel"
 import { CommandPalette } from "./components/CommandPalette"
 import { EditorContextMenu } from "./components/EditorContextMenu"
 import { EditorPane } from "./components/EditorPane"
 import { FindBar } from "./components/FindBar"
 import { FormatToolbar } from "./components/FormatToolbar"
+import { FrontmatterBar } from "./components/FrontmatterBar"
+import { SelectionAiBar } from "./components/SelectionAiBar"
 import { MenuBar } from "./components/MenuBar"
 import { PreviewPane } from "./components/PreviewPane"
 import { Prompt, Toast } from "./components/Prompt"
 import { SettingsPanel } from "./components/SettingsPanel"
+import { ShortcutsHelp } from "./components/ShortcutsHelp"
 import { Sidebar } from "./components/Sidebar"
 import { StatusBar } from "./components/StatusBar"
 import { TabStrip } from "./components/TabStrip"
@@ -24,6 +27,7 @@ export function App() {
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const focusMode = useWorkspace((state) => state.focusMode)
+  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const width = useWorkspace((state) => state.sidebarWidth)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
   const generation = useWorkspace((state) => (active ? state.docGen[active.id] ?? 0 : 0))
@@ -31,6 +35,9 @@ export function App() {
   const locale = useWorkspace((state) => state.locale)
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
   const fontSize = useWorkspace((state) => state.fontSize)
+  const editorFont = useWorkspace((state) => state.editorFont)
+  const monoFont = useWorkspace((state) => state.monoFont)
+  const lineHeight = useWorkspace((state) => state.lineHeight)
   const contentWidth = useWorkspace((state) => state.contentWidth)
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const dirty = useWorkspace((state) => (active ? !!state.dirty[active.id] : false))
@@ -41,7 +48,10 @@ export function App() {
   useEffect(() => {
     applyDocumentLang()
   }, [locale, localeEpoch])
-  useEffect(() => applyTypography(fontSize, contentWidth), [fontSize, contentWidth])
+  useEffect(
+    () => applyTypography(fontSize, contentWidth),
+    [fontSize, contentWidth, editorFont, monoFont, lineHeight],
+  )
   useEffect(() => {
     syncWindowTitle()
   }, [active?.id, active?.path, dirty])
@@ -67,7 +77,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="splash">
-        <img src={logo} alt="" />
+        <img src={brandMark} alt="" />
         <strong>Vialo</strong>
         <span>{t("loading")}</span>
       </div>
@@ -78,6 +88,7 @@ export function App() {
     "shell",
     collapsed ? "is-collapsed" : "",
     focusMode ? "is-focus" : "",
+    readOnlyMode ? "is-readonly" : "",
   ]
     .filter(Boolean)
     .join(" ")
@@ -102,6 +113,7 @@ export function App() {
         <div className="workspace">
           <TabStrip />
           <FormatToolbar />
+          <FrontmatterBar />
           <FindBar />
           {active ? (
             <div className={splitPreview ? "editor-split" : "editor-main"}>
@@ -118,7 +130,7 @@ export function App() {
           ) : (
             <section className="welcome">
               <div className="welcome-mark" aria-hidden="true">
-                <img src={logo} alt="" />
+                <img src={brandMark} alt="" />
               </div>
               <p className="welcome-brand">Vialo</p>
               <div className="welcome-actions">
@@ -137,8 +149,10 @@ export function App() {
       </div>
       <Prompt />
       <SettingsPanel />
+      <ShortcutsHelp />
       <CommandPalette />
       <EditorContextMenu />
+      <SelectionAiBar />
       <Toast />
     </div>
   )

@@ -3,37 +3,67 @@ import { t } from "../i18n"
 import { filterCodeLanguages } from "./codeLanguages"
 import { fenceAt, fenceBodyRange, findFences, setFenceLanguage, type FenceInfo } from "./format"
 
-const PICKER_WIDTH = 148
+const PICKER_WIDTH = 120
+const PICKER_INSET = 8
 const DIAGRAM_LANGS = new Set(["mermaid", "math", "katex", "latex"])
 
 type Box = { top: number; left: number; width: number; height: number }
+type Corner = { right: number; bottom: number }
 
 type Measure = {
   backgrounds: { key: string; box: Box }[]
-  active: { fence: FenceInfo; box: Box } | null
+  active: { fence: FenceInfo; box: Box; corner: Corner } | null
+}
+
+function scrollPoint(view: EditorView, clientX: number, clientY: number) {
+  const scroll = view.scrollDOM.getBoundingClientRect()
+  return {
+    x: clientX - scroll.left + view.scrollDOM.scrollLeft,
+    y: clientY - scroll.top + view.scrollDOM.scrollTop,
+  }
+}
+
+function lineElementAt(view: EditorView, pos: number): HTMLElement | null {
+  try {
+    const found = view.domAtPos(pos)
+    const node = found.node instanceof Element ? found.node : found.node.parentElement
+    const line = node?.closest(".cm-line")
+    return line instanceof HTMLElement ? line : null
+  } catch {
+    return null
+  }
 }
 
 function measureBody(view: EditorView, fence: FenceInfo): Box | null {
   const body = fenceBodyRange(view.state.doc, fence)
   if (!body) return null
-  const start = view.coordsAtPos(body.from)
-  const end = view.coordsAtPos(body.to)
-  if (!start || !end) return null
+  const startBlock = view.lineBlockAt(body.from)
+  const endBlock = view.lineBlockAt(body.to)
   const scroll = view.scrollDOM.getBoundingClientRect()
   const content = view.contentDOM.getBoundingClientRect()
   const style = getComputedStyle(view.contentDOM)
   const padLeft = Number.parseFloat(style.paddingLeft) || 0
   const padRight = Number.parseFloat(style.paddingRight) || 0
-  const top = start.top - scroll.top + view.scrollDOM.scrollTop - 12
-  const bottom = end.bottom - scroll.top + view.scrollDOM.scrollTop + 14
-  const left = content.left - scroll.left + view.scrollDOM.scrollLeft + padLeft
-  const width = Math.max(160, content.width - padLeft - padRight)
+  const top = startBlock.top - 10
+  const bottom = endBlock.bottom + 12
   return {
     top,
-    left,
-    width,
+    left: content.left - scroll.left + view.scrollDOM.scrollLeft + padLeft,
+    width: Math.max(160, content.width - padLeft - padRight),
     height: Math.max(28, bottom - top),
   }
+}
+
+/** Bottom-right of the painted code card (last body line), in scroller coords. */
+function measureCorner(view: EditorView, fence: FenceInfo, box: Box): Corner {
+  const body = fenceBodyRange(view.state.doc, fence)
+  const endLine = body ? lineElementAt(view, body.to) : null
+  if (endLine) {
+    const rect = endLine.getBoundingClientRect()
+    const point = scrollPoint(view, rect.right, rect.bottom)
+    return { right: point.x, bottom: point.y }
+  }
+  return { right: box.left + box.width, bottom: box.top + box.height }
 }
 
 class FenceLangPickerHost {
@@ -112,7 +142,13 @@ class FenceLangPickerHost {
   }
 
   update(update: ViewUpdate) {
-    if (update.docChanged || update.selectionSet || update.geometryChanged || update.viewportChanged) {
+    if (
+      update.docChanged ||
+      update.selectionSet ||
+      update.geometryChanged ||
+      update.viewportChanged ||
+      update.heightChanged
+    ) {
       if (update.docChanged || update.selectionSet) this.resetQuery = true
       this.schedule()
     }
@@ -137,9 +173,13 @@ class FenceLangPickerHost {
         // Hide language picker while dragging a range so it doesn't steal selection.
         const activeFence = selection.empty ? fenceAt(view, selection.head) : null
         const activeBox = activeFence ? measureBody(view, activeFence) : null
+        const activeCorner = activeFence && activeBox ? measureCorner(view, activeFence, activeBox) : null
         return {
           backgrounds,
-          active: activeFence && activeBox ? { fence: activeFence, box: activeBox } : null,
+          active:
+            activeFence && activeBox && activeCorner
+              ? { fence: activeFence, box: activeBox, corner: activeCorner }
+              : null,
         }
       },
       write: (measure) => {
@@ -177,7 +217,7 @@ class FenceLangPickerHost {
       return
     }
 
-    const { fence, box } = measure.active
+    const { fence, corner } = measure.active
     const sameFence =
       this.fence &&
       this.fence.from === fence.from &&
@@ -194,8 +234,10 @@ class FenceLangPickerHost {
 
     this.picker.style.display = "flex"
     this.picker.style.width = `${PICKER_WIDTH}px`
-    this.picker.style.left = `${box.left + box.width - PICKER_WIDTH - 14}px`
-    this.picker.style.top = `${box.top + box.height - 40}px`
+    // Pin to the painted last-line bottom-right (not a padded block estimate).
+    const pickerHeight = this.input.offsetHeight || 30
+    this.picker.style.left = `${corner.right - PICKER_WIDTH - PICKER_INSET}px`
+    this.picker.style.top = `${corner.bottom - pickerHeight - PICKER_INSET}px`
     if (this.focused) this.renderList()
   }
 

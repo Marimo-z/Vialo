@@ -39,10 +39,35 @@ describe("live preview", () => {
     expect(editor.dom.textContent).not.toContain("# Title")
   })
 
-  it("reveals markers on the active line", () => {
-    const editor = mount("# Title\n\n**bold**")
-    editor.dispatch({ selection: { anchor: editor.state.doc.line(3).from } })
+  it("reveals a mark only when the caret intersects it", () => {
+    const editor = mount("hello **bold** tail")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.textContent).not.toContain("**")
+    const inside = editor.state.doc.toString().indexOf("**") + 2
+    editor.dispatch({ selection: { anchor: inside } })
     expect(editor.dom.textContent).toContain("**")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.textContent).not.toContain("**")
+  })
+
+  it("keeps a heading mark hidden when the caret is elsewhere on the line", () => {
+    const editor = mount("# Title")
+    const title = editor.state.doc.toString().indexOf("T")
+    editor.dispatch({ selection: { anchor: title } })
+    expect(editor.dom.textContent).not.toContain("#")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.textContent).toContain("#")
+  })
+
+  it("keeps inline math rendered until the caret enters it", () => {
+    const editor = mount("before $x$ after")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.querySelector(".vp-math")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("$")
+    const inside = editor.state.doc.toString().indexOf("$") + 1
+    editor.dispatch({ selection: { anchor: inside } })
+    expect(editor.dom.querySelector(".vp-math")).toBeFalsy()
+    expect(editor.dom.textContent).toContain("$x$")
   })
 
   it("keeps live marks hidden while dragging a range selection", () => {
@@ -95,6 +120,19 @@ describe("live preview", () => {
     expect(editor.dom.querySelector(".tok-number")).toBeTruthy()
   })
 
+  it("styles every body line of an xml fence including the header", async () => {
+    await resolveCodeLanguage("xml")?.load()
+    const editor = mount(
+      "```xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n</project>\n```\n",
+    )
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const codeLines = [...editor.dom.querySelectorAll(".cm-line.vp-code-line")]
+    expect(codeLines.length).toBeGreaterThanOrEqual(4)
+    expect(codeLines[0]?.textContent).toContain("<?xml")
+    expect(codeLines[0]?.classList.contains("vp-code-start")).toBe(true)
+    expect(editor.dom.textContent).not.toContain("```xml")
+  })
+
   it("edits a table cell without revealing markdown", () => {
     const editor = mount("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
     const cell = editor.dom.querySelector(".vp-table-wrap td") as HTMLTableCellElement | null
@@ -117,9 +155,19 @@ describe("live preview", () => {
     editor.dispatch({ selection: { anchor: inside } })
     const wrap = editor.dom.querySelector(".vp-table-wrap") as HTMLElement | null
     expect(wrap).toBeTruthy()
-    expect(wrap?.classList.contains("is-active")).toBe(true)
+    expect(wrap?.classList.contains("is-active")).toBe(false)
+    expect(editor.dom.querySelector(".vp-table-wrap .is-cell-on")).toBeTruthy()
     expect(editor.dom.textContent).not.toContain("| :---")
     const cells = [...editor.dom.querySelectorAll(".vp-table-wrap th, .vp-table-wrap td")] as HTMLElement[]
     expect(cells.map((cell) => cell.style.textAlign)).toEqual(["left", "center", "right", "left", "center", "right"])
+  })
+
+  it("keeps the visual table while dragging a range selection", () => {
+    const editor = mount("before\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nafter\n")
+    editor.dispatch({
+      selection: { anchor: 0, head: editor.state.doc.length },
+    })
+    expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("| ---")
   })
 })

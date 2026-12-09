@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from "react"
-import { applyAiText } from "../ai/apply"
+import { applyAiText, type AiTextRange } from "../ai/apply"
 import { resolveContext } from "../ai/context"
 import { useAiSession } from "../ai/session"
 import { providerLabel, type AiContextMode, type AiMode, type AiPolishKind } from "../ai/types"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
+import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
 import { setAiPanelWidth, toggleAiPanel } from "../prefs"
@@ -31,17 +32,27 @@ function cursorPos(): number {
   return view.state.selection.main.head
 }
 
+function selectionRange(): AiTextRange | undefined {
+  const view = editorBridge.current?.view
+  if (!view) return undefined
+  const selection = view.state.selection.main
+  if (selection.empty) return undefined
+  return { from: selection.from, to: selection.to }
+}
+
 function editorSnapshot() {
   return {
     selection: selectionText(),
     document: documentText(),
     cursor: cursorPos(),
+    range: selectionRange(),
   }
 }
 
 function applyDraft(preferReplace: boolean) {
   const draft = useAiSession.getState().draft
-  const applied = applyAiText(draft, preferReplace)
+  const range = preferReplace ? useAiSession.getState().lastPayload?.range : undefined
+  const applied = applyAiText(draft, preferReplace, range)
   if (applied === "replace") useWorkspace.getState().setToast(t("aiAppliedReplace"))
   else if (applied === "insert") useWorkspace.getState().setToast(t("aiAppliedInsert"))
   if (applied !== "none") useAiSession.getState().clearDraft()
@@ -58,8 +69,18 @@ async function copyText(text: string) {
 }
 
 function MarkdownBody({ source }: { source: string }) {
-  const html = useMemo(() => renderMarkdown(source), [source])
-  return <div className="ai-md" dangerouslySetInnerHTML={{ __html: html }} />
+  const inlineMath = useWorkspace((state) => state.inlineMath)
+  const blockMath = useWorkspace((state) => state.blockMath)
+  const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
+  const html = useMemo(
+    () => renderMarkdown(source, { inlineMath, blockMath, mermaidDiagrams }),
+    [source, inlineMath, blockMath, mermaidDiagrams],
+  )
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (ref.current) enhanceMermaid(ref.current)
+  }, [html])
+  return <div className="ai-md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 export function AiPanel() {
@@ -238,7 +259,7 @@ export function AiPanel() {
                     key={item.id}
                     onClick={() => {
                       const snap = editorSnapshot()
-                      void useAiSession.getState().runPolish(item.id, snap.selection, snap.document, snap.cursor)
+                      void useAiSession.getState().runPolish(item.id, snap.selection, snap.document, snap.cursor, snap.range)
                     }}
                     type="button"
                   >
@@ -308,7 +329,7 @@ export function AiPanel() {
                   onClick={() => {
                     const last = [...messages].reverse().find((message) => message.role === "assistant")
                     if (!last) return
-                    const applied = applyAiText(last.content, true)
+                    const applied = applyAiText(last.content, true, useAiSession.getState().lastPayload?.range)
                     if (applied === "replace") useWorkspace.getState().setToast(t("aiAppliedReplace"))
                     else if (applied === "insert") useWorkspace.getState().setToast(t("aiAppliedInsert"))
                   }}

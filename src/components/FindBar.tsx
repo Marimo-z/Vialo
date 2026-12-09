@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
-import { collectMatches, replaceMatches } from "../editor/find"
+import { collectMatches, replaceMatches, setFindHighlightsEffect } from "../editor/find"
 import { t } from "../i18n"
 import { useWorkspace } from "../store"
 
@@ -40,6 +40,21 @@ export function FindBar() {
     view.dispatch({ selection: { anchor: match.from, head: match.to }, scrollIntoView: true })
     // Re-run when the query or the requested match changes, not on every keystroke.
   }, [caseSensitive, index, query, regexp, version])
+
+  useEffect(() => {
+    const view = editorBridge.current?.view
+    if (!view) return
+    if (!open || !matches?.length) {
+      view.dispatch({ effects: setFindHighlightsEffect.of(null) })
+      return
+    }
+    view.dispatch({
+      effects: setFindHighlightsEffect.of({
+        matches,
+        active: Math.max(0, Math.min(index, matches.length - 1)),
+      }),
+    })
+  }, [index, matches, open])
 
   if (!open) return null
   const invalid = matches === null

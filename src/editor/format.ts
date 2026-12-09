@@ -11,14 +11,15 @@ export type FenceInfo = {
   info: string
 }
 
-/** Line-based fence scan — reliable even when the syntax tree is incomplete. */
+/** Line-based fence scan — reliable even when the syntax tree is incomplete.
+ *  Leading indent is allowed so fences inside list items (common in notes) still match. */
 export function findFences(doc: Text): FenceInfo[] {
   const fences: FenceInfo[] = []
   let open: { from: number; marker: string; infoFrom: number; infoTo: number; info: string } | null = null
   for (let number = 1; number <= doc.lines; number += 1) {
     const line = doc.line(number)
     if (open) {
-      const close = /^(```+|~~~+)\s*$/.exec(line.text)
+      const close = /^[ \t]*(```+|~~~+)\s*$/.exec(line.text)
       if (close && close[1][0] === open.marker[0] && close[1].length >= open.marker.length) {
         fences.push({
           from: open.from,
@@ -31,20 +32,27 @@ export function findFences(doc: Text): FenceInfo[] {
       }
       continue
     }
-    const match = /^(```+|~~~+)([^\n]*)$/.exec(line.text)
+    const match = /^([ \t]*)(```+|~~~+)([^\n]*)$/.exec(line.text)
     if (!match) continue
+    const indent = match[1]
+    const marker = match[2]
     open = {
       from: line.from,
-      marker: match[1],
-      infoFrom: line.from + match[1].length,
+      marker,
+      infoFrom: line.from + indent.length + marker.length,
       infoTo: line.from + match[0].length,
-      info: match[2].trim(),
+      info: match[3].trim(),
     }
   }
   return fences
 }
 
+function canEdit(view: EditorView): boolean {
+  return !view.state.readOnly
+}
+
 function wrap(view: EditorView, before: string, after = before): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   const text = view.state.doc.sliceString(selection.from, selection.to)
   if (selection.empty) {
@@ -92,6 +100,7 @@ function leadingMarkupLength(text: string) {
 }
 
 function toggleLinePrefix(view: EditorView, prefix: string, pattern: RegExp) {
+  if (!canEdit(view)) return false
   const lines = selectedLines(view)
   const allOn = lines.every((line) => pattern.test(line.text))
   const head = view.state.selection.main.head
@@ -144,6 +153,7 @@ export function toggleInlineCode(view: EditorView): boolean {
 }
 
 export function insertLink(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   const text = view.state.doc.sliceString(selection.from, selection.to) || "text"
   const insert = `[${text}](url)`
@@ -156,6 +166,7 @@ export function insertLink(view: EditorView): boolean {
 }
 
 export function setHeading(view: EditorView, level: number): boolean {
+  if (!canEdit(view)) return false
   const line = view.state.doc.lineAt(view.state.selection.main.head)
   const stripped = line.text.replace(/^#{1,6}[ \t]+/, "").replace(/\s+#+\s*$/, "")
   const current = /^(#{1,6})[ \t]+/.exec(line.text)
@@ -187,6 +198,7 @@ export function toggleTask(view: EditorView): boolean {
 }
 
 export function insertHorizontalRule(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const line = view.state.doc.lineAt(view.state.selection.main.head)
   const insert = `${line.from === 0 || line.text === "" ? "" : "\n"}\n---\n\n`
   view.dispatch({
@@ -197,6 +209,7 @@ export function insertHorizontalRule(view: EditorView): boolean {
 }
 
 export function clearHeading(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const line = view.state.doc.lineAt(view.state.selection.main.head)
   const stripped = line.text.replace(/^#{1,6}[ \t]+/, "").replace(/\s+#+\s*$/, "")
   if (stripped === line.text) return false
@@ -208,6 +221,7 @@ export function clearHeading(view: EditorView): boolean {
 }
 
 export function insertCodeBlock(view: EditorView, language = ""): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   const selected = view.state.doc.sliceString(selection.from, selection.to)
   const lang = language.trim()
@@ -222,6 +236,7 @@ export function insertCodeBlock(view: EditorView, language = ""): boolean {
 }
 
 export function insertMathBlock(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   const selected = view.state.doc.sliceString(selection.from, selection.to) || ""
   const insert = `$$\n${selected}\n$$\n`
@@ -233,6 +248,7 @@ export function insertMathBlock(view: EditorView): boolean {
 }
 
 export function insertTable(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   const insert = "|  |  |\n| --- | --- |\n|  |  |\n"
   view.dispatch({
@@ -243,6 +259,7 @@ export function insertTable(view: EditorView): boolean {
 }
 
 export function insertFootnote(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const doc = view.state.doc
   const selection = view.state.selection.main
   let max = 0
@@ -263,6 +280,7 @@ export function insertFootnote(view: EditorView): boolean {
 }
 
 export function insertLinkReference(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const doc = view.state.doc
   const selection = view.state.selection.main
   const selected = doc.sliceString(selection.from, selection.to).trim() || "label"
@@ -281,6 +299,7 @@ export function insertLinkReference(view: EditorView): boolean {
 }
 
 export function insertToc(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   const prefix = selection.from > 0 && view.state.doc.sliceString(selection.from - 1, selection.from) !== "\n" ? "\n\n" : ""
   const insert = `${prefix}[TOC]\n\n`
@@ -297,6 +316,7 @@ export function insertYamlFrontMatter(view: EditorView): boolean {
     view.dispatch({ selection: { anchor: doc.line(2).to } })
     return true
   }
+  if (!canEdit(view)) return false
   const insert = "---\ntitle: \n---\n\n"
   view.dispatch({
     changes: { from: 0, insert },
@@ -306,6 +326,7 @@ export function insertYamlFrontMatter(view: EditorView): boolean {
 }
 
 export function insertParagraphAbove(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const doc = view.state.doc
   const line = doc.lineAt(view.state.selection.main.head)
   let start = line.number
@@ -319,6 +340,7 @@ export function insertParagraphAbove(view: EditorView): boolean {
 }
 
 export function insertParagraphBelow(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const doc = view.state.doc
   const line = doc.lineAt(view.state.selection.main.head)
   let end = line.number
@@ -341,14 +363,14 @@ export function fenceAt(view: EditorView, pos: number): FenceInfo | null {
   while (node && node.name !== "FencedCode") node = node.parent
   if (!node || node.name !== "FencedCode") return null
   const start = view.state.doc.lineAt(node.from)
-  const match = /^(```+|~~~+)([^\n]*)/.exec(start.text)
+  const match = /^([ \t]*)(```+|~~~+)([^\n]*)/.exec(start.text)
   if (!match) return null
   return {
     from: node.from,
     to: node.to,
-    infoFrom: start.from + match[1].length,
+    infoFrom: start.from + match[1].length + match[2].length,
     infoTo: start.from + match[0].length,
-    info: match[2].trim(),
+    info: match[3].trim(),
   }
 }
 
@@ -362,6 +384,7 @@ export function fenceBodyRange(doc: Text, fence: FenceInfo): { from: number; to:
 }
 
 export function setFenceLanguage(view: EditorView, fence: FenceInfo, language: string): boolean {
+  if (!canEdit(view)) return false
   const next = language.trim()
   view.dispatch({
     changes: { from: fence.infoFrom, to: fence.infoTo, insert: next ? ` ${next}` : "" },
@@ -400,6 +423,7 @@ export function activeMarks(view: EditorView): ActiveMarks {
 
 /** Strip common inline wrappers from the selection (or unwrap caret neighbors). */
 export function clearInlineMarks(view: EditorView): boolean {
+  if (!canEdit(view)) return false
   const selection = view.state.selection.main
   if (!selection.empty) {
     const text = view.state.doc.sliceString(selection.from, selection.to)

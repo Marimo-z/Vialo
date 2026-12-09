@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
+import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { resolveDisplayImageSrc } from "../lib/imageSrc"
 import { useWorkspace } from "../store"
@@ -29,12 +30,16 @@ export function PreviewPane({ id, noteDir }: { id: string; noteDir: string }) {
     () => "",
   )
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
+  const inlineMath = useWorkspace((state) => state.inlineMath)
+  const blockMath = useWorkspace((state) => state.blockMath)
+  const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
   const [html, setHtml] = useState("")
+  const articleRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     let cancelled = false
     const timer = window.setTimeout(() => {
-      const rendered = renderMarkdown(text)
+      const rendered = renderMarkdown(text, { inlineMath, blockMath, mermaidDiagrams })
       void rewriteImages(rendered, noteDir).then((next) => {
         if (!cancelled) setHtml(next)
       })
@@ -43,11 +48,15 @@ export function PreviewPane({ id, noteDir }: { id: string; noteDir: string }) {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [text, noteDir, localeEpoch])
+  }, [text, noteDir, localeEpoch, inlineMath, blockMath, mermaidDiagrams])
+
+  useEffect(() => {
+    if (articleRef.current) enhanceMermaid(articleRef.current)
+  }, [html])
 
   return (
     <div className="preview-pane" key={localeEpoch}>
-      <article className="preview-article" dangerouslySetInnerHTML={{ __html: html }} />
+      <article className="preview-article" ref={articleRef} dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   )
 }

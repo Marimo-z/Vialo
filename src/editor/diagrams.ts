@@ -1,51 +1,100 @@
-let katexReady: Promise<typeof import("katex")> | null = null
+import katex from "katex"
 
-function loadKatex() {
-  if (!katexReady) {
-    katexReady = Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([mod]) => mod)
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case "&":
+        return "&amp;"
+      case "<":
+        return "&lt;"
+      case ">":
+        return "&gt;"
+      case '"':
+        return "&quot;"
+      default:
+        return "&#39;"
+    }
+  })
+}
+
+export function katexToHtml(tex: string, displayMode: boolean): string {
+  try {
+    return katex.renderToString(tex, { throwOnError: false, displayMode, output: "html" })
+  } catch {
+    return escapeHtml(tex)
   }
-  return katexReady
+}
+
+function loadKatexCss() {
+  if (typeof window === "undefined") return
+  void import("katex/dist/katex.min.css").catch(() => undefined)
 }
 
 export function renderKatex(tex: string, displayMode: boolean): HTMLElement {
   const host = document.createElement(displayMode ? "div" : "span")
   host.className = displayMode ? "vp-math vp-math-block" : "vp-math vp-math-inline"
-  host.textContent = tex
-  void loadKatex()
-    .then((katex) => {
-      if (!host.isConnected) return
-      host.textContent = ""
-      try {
-        katex.default.render(tex, host, { throwOnError: false, displayMode, output: "html" })
-      } catch {
-        host.textContent = tex
-      }
-    })
-    .catch(() => {
-      if (host.isConnected) host.textContent = tex
-    })
+  loadKatexCss()
+  try {
+    host.innerHTML = katexToHtml(tex, displayMode)
+  } catch {
+    host.textContent = tex
+  }
   return host
+}
+
+export async function renderMermaidSvg(source: string): Promise<string> {
+  const mod = await import("mermaid")
+  const mermaid = mod.default
+  const dark = typeof document !== "undefined" && document.documentElement.dataset.theme === "dark"
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    theme: dark ? "dark" : "default",
+  })
+  const id = `vialo-mmd-${Math.random().toString(36).slice(2)}`
+  const { svg } = await mermaid.render(id, source.trim())
+  return svg
 }
 
 export function renderMermaid(source: string, host: HTMLElement) {
   host.className = "vp-mermaid"
   host.textContent = "…"
-  void import("mermaid")
-    .then(async (mod) => {
-      const mermaid = mod.default
-      const dark = document.documentElement.dataset.theme === "dark"
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        theme: dark ? "dark" : "default",
-      })
-      const id = `vialo-mmd-${Math.random().toString(36).slice(2)}`
-      const { svg } = await mermaid.render(id, source.trim())
+  void renderMermaidSvg(source)
+    .then((svg) => {
       if (host.isConnected) host.innerHTML = svg
     })
     .catch(() => {
       if (host.isConnected) host.textContent = source
     })
+}
+
+const MERMAID_BLOCK = /<div class="vp-mermaid" data-mermaid="([^"]*)"><\/div>/g
+
+/** Replace mermaid placeholders produced by renderMarkdown with SVG. */
+export async function embedMermaid(html: string): Promise<string> {
+  const matches = [...html.matchAll(MERMAID_BLOCK)]
+  if (!matches.length) return html
+  let next = html
+  for (const match of matches) {
+    const source = decodeURIComponent(match[1] ?? "")
+    try {
+      const svg = await renderMermaidSvg(source)
+      next = next.replace(match[0], `<div class="vp-mermaid">${svg}</div>`)
+    } catch {
+      next = next.replace(match[0], `<pre><code class="language-mermaid">${escapeHtml(source)}</code></pre>`)
+    }
+  }
+  return next
+}
+
+/** Fill `.vp-mermaid[data-mermaid]` nodes already in the document. */
+export function enhanceMermaid(root: ParentNode) {
+  for (const node of root.querySelectorAll<HTMLElement>(".vp-mermaid[data-mermaid]")) {
+    if (node.dataset.rendered === "1") continue
+    const source = decodeURIComponent(node.dataset.mermaid || "")
+    node.dataset.rendered = "1"
+    renderMermaid(source, node)
+  }
 }
 
 export function fenceInfo(line: string): string {

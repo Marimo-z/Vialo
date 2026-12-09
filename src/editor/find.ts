@@ -1,5 +1,6 @@
 import { RegExpCursor, SearchCursor } from "@codemirror/search"
-import type { EditorView } from "@codemirror/view"
+import { StateEffect, StateField } from "@codemirror/state"
+import { Decoration, EditorView, type DecorationSet } from "@codemirror/view"
 
 export type FindQuery = {
   query: string
@@ -29,6 +30,51 @@ export function collectMatches(view: EditorView, query: FindQuery): { from: numb
   } catch {
     return null
   }
+}
+
+export const setFindHighlightsEffect = StateEffect.define<{ matches: { from: number; to: number }[]; active: number } | null>()
+
+const findMatchMark = Decoration.mark({ class: "find-match" })
+const findMatchActiveMark = Decoration.mark({ class: "find-match find-match-active" })
+
+function highlightSet(spec: { matches: { from: number; to: number }[]; active: number } | null, docLength: number): DecorationSet {
+  if (!spec?.matches.length) return Decoration.none
+  const ranges = spec.matches
+    .map((match, index) => ({
+      from: Math.max(0, Math.min(match.from, docLength)),
+      to: Math.max(0, Math.min(match.to, docLength)),
+      active: index === spec.active,
+    }))
+    .filter((match) => match.to > match.from)
+    .sort((a, b) => a.from - b.from || a.to - b.to)
+  const marks = []
+  let end = -1
+  for (const range of ranges) {
+    if (range.from < end) continue
+    const deco = range.active ? findMatchActiveMark : findMatchMark
+    marks.push(deco.range(range.from, range.to))
+    end = range.to
+  }
+  return Decoration.set(marks, true)
+}
+
+const findHighlightField = StateField.define<DecorationSet>({
+  create() {
+    return Decoration.none
+  },
+  update(value, transaction) {
+    for (const effect of transaction.effects) {
+      if (!effect.is(setFindHighlightsEffect)) continue
+      return highlightSet(effect.value, transaction.state.doc.length)
+    }
+    if (transaction.docChanged) return value.map(transaction.changes)
+    return value
+  },
+  provide: (field) => EditorView.decorations.from(field),
+})
+
+export function findHighlight() {
+  return findHighlightField
 }
 
 export function replaceMatches(view: EditorView, matches: { from: number; to: number }[], replacement: string, only?: { from: number; to: number }) {

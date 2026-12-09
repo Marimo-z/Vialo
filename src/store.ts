@@ -50,8 +50,14 @@ type WorkspaceState = {
   toolbarVisible: boolean
   focusMode: boolean
   typewriterMode: boolean
+  readOnlyMode: boolean
   autoSave: boolean
+  autoSaveDelayMs: number
   fontSize: number
+  editorFont: string
+  monoFont: string
+  lineHeight: number
+  spellcheck: boolean
   contentWidth: ContentWidth
   inlineMath: boolean
   blockMath: boolean
@@ -72,6 +78,7 @@ type WorkspaceState = {
   aiPanelWidth: number
   paletteOpen: boolean
   paletteMode: "files" | "commands"
+  shortcutsOpen: boolean
   root: string | null
   recentRoots: string[]
   tree: TreeNode | null
@@ -97,8 +104,14 @@ type WorkspaceState = {
   setToolbarVisible: (visible: boolean) => void
   setFocusMode: (on: boolean) => void
   setTypewriterMode: (on: boolean) => void
+  setReadOnlyMode: (on: boolean) => void
   setAutoSave: (on: boolean) => void
+  setAutoSaveDelayMs: (ms: number) => void
   setFontSize: (size: number) => void
+  setEditorFont: (font: string) => void
+  setMonoFont: (font: string) => void
+  setLineHeight: (lineHeight: number) => void
+  setSpellcheck: (on: boolean) => void
   setContentWidth: (width: ContentWidth) => void
   setInlineMath: (on: boolean) => void
   setBlockMath: (on: boolean) => void
@@ -119,6 +132,7 @@ type WorkspaceState = {
   toggleAiPanel: () => void
   setAiPanelWidth: (width: number) => void
   setPaletteOpen: (open: boolean, mode?: WorkspaceState["paletteMode"]) => void
+  setShortcutsOpen: (open: boolean) => void
   setRoot: (root: string | null) => void
   setRecent: (roots: string[]) => void
   setTree: (tree: TreeNode | null) => void
@@ -153,8 +167,14 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   toolbarVisible: false,
   focusMode: false,
   typewriterMode: false,
+  readOnlyMode: false,
   autoSave: false,
+  autoSaveDelayMs: 900,
   fontSize: 19,
+  editorFont: "default",
+  monoFont: "default",
+  lineHeight: 1.75,
+  spellcheck: false,
   contentWidth: "normal",
   inlineMath: true,
   blockMath: true,
@@ -175,6 +195,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   aiPanelWidth: 360,
   paletteOpen: false,
   paletteMode: "files",
+  shortcutsOpen: false,
   root: null,
   recentRoots: [],
   tree: null,
@@ -201,8 +222,14 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setToolbarVisible: (toolbarVisible) => set({ toolbarVisible }),
   setFocusMode: (focusMode) => set({ focusMode }),
   setTypewriterMode: (typewriterMode) => set({ typewriterMode }),
+  setReadOnlyMode: (readOnlyMode) => set({ readOnlyMode }),
   setAutoSave: (autoSave) => set({ autoSave }),
+  setAutoSaveDelayMs: (autoSaveDelayMs) => set({ autoSaveDelayMs }),
   setFontSize: (fontSize) => set({ fontSize }),
+  setEditorFont: (editorFont) => set({ editorFont }),
+  setMonoFont: (monoFont) => set({ monoFont }),
+  setLineHeight: (lineHeight) => set({ lineHeight }),
+  setSpellcheck: (spellcheck) => set({ spellcheck }),
   setContentWidth: (contentWidth) => set({ contentWidth }),
   setInlineMath: (inlineMath) => set({ inlineMath }),
   setBlockMath: (blockMath) => set({ blockMath }),
@@ -228,6 +255,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setAiPanelWidth: (aiPanelWidth) => set({ aiPanelWidth: Math.min(520, Math.max(280, Math.round(aiPanelWidth))) }),
   setPaletteOpen: (paletteOpen, mode) =>
     set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setRoot: (root) => set({ root }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),

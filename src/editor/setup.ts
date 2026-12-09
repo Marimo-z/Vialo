@@ -1,8 +1,19 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language"
-import { Compartment, EditorState, type Extension } from "@codemirror/state"
-import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder } from "@codemirror/view"
+import { Compartment, EditorState, type Extension, type Range } from "@codemirror/state"
+import {
+  Decoration,
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+  placeholder,
+  ViewPlugin,
+  type DecorationSet,
+  type ViewUpdate,
+} from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { codeHighlighter, preloadFenceLanguages, resolveCodeLanguage } from "./codeHighlight"
 import { GFM } from "@lezer/markdown"
@@ -23,6 +34,7 @@ import {
   resolveImageFacet,
   type PreviewOptions,
 } from "./livePreview"
+import { findHighlight } from "./find"
 import { formatSmartPaste } from "./smartPaste"
 import { typewriterExtension } from "./typewriter"
 
@@ -31,8 +43,68 @@ export const imageCompartment = new Compartment()
 export const gutterCompartment = new Compartment()
 export const appearanceCompartment = new Compartment()
 export const typewriterCompartment = new Compartment()
+export const readOnlyCompartment = new Compartment()
 export const previewOptionsCompartment = new Compartment()
 export const behaviorCompartment = new Compartment()
+export const spellcheckCompartment = new Compartment()
+
+export function readOnlyExtension(on: boolean): Extension {
+  return on
+    ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
+    : [EditorState.readOnly.of(false), EditorView.editable.of(true)]
+}
+
+export function spellcheckExtension(on: boolean): Extension {
+  return EditorView.contentAttributes.of({
+    spellcheck: on ? "true" : "false",
+    autocapitalize: "off",
+  })
+}
+
+/** Keep fenced and indented code out of the spellchecker when prose checking is on. */
+function fenceSpellcheckOff() {
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet
+      constructor(view: EditorView) {
+        this.decorations = fenceSpellcheckDecos(view)
+      }
+      update(update: ViewUpdate) {
+        const treeChanged = syntaxTree(update.state) !== syntaxTree(update.startState)
+        if (update.docChanged || update.viewportChanged || treeChanged) {
+          this.decorations = fenceSpellcheckDecos(update.view)
+        }
+      }
+    },
+    { decorations: (value) => value.decorations },
+  )
+}
+
+function fenceSpellcheckDecos(view: EditorView): DecorationSet {
+  const decos: Range<Decoration>[] = []
+  const seen = new Set<number>()
+  const tree = syntaxTree(view.state)
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({
+      from,
+      to,
+      enter(node) {
+        if (node.name !== "FencedCode" && node.name !== "CodeBlock") return
+        const doc = view.state.doc
+        const start = doc.lineAt(node.from).number
+        const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
+        for (let line = start; line <= end; line += 1) {
+          const pos = doc.line(line).from
+          if (seen.has(pos)) continue
+          seen.add(pos)
+          decos.push(Decoration.line({ attributes: { spellcheck: "false" } }).range(pos))
+        }
+        return false
+      },
+    })
+  }
+  return Decoration.set(decos, true)
+}
 
 export function imageResolver(noteDir: string) {
   return (url: string) => syncImageSrc(noteDir, url)
@@ -83,13 +155,19 @@ export function modeEffects(
   preview: PreviewOptions = defaultPreviewOptions,
   autoPairOn = true,
   smartPasteOn = true,
+  readOnly = false,
 ) {
   return [
     liveCompartment.reconfigure(sourceMode ? [] : livePreview()),
     imageCompartment.reconfigure(imageExtensions(noteDir)),
     gutterCompartment.reconfigure(sourceMode ? lineNumbers() : []),
-    appearanceCompartment.reconfigure(EditorView.editorAttributes.of({ class: sourceMode ? "is-source" : "is-live" })),
+    appearanceCompartment.reconfigure(
+      EditorView.editorAttributes.of({
+        class: `${sourceMode ? "is-source" : "is-live"}${readOnly ? " is-readonly" : ""}`,
+      }),
+    ),
     typewriterCompartment.reconfigure(typewriter ? typewriterExtension() : []),
+    readOnlyCompartment.reconfigure(readOnlyExtension(readOnly)),
     previewOptionsCompartment.reconfigure(previewOptionsFacet.of(preview)),
     behaviorCompartment.reconfigure(behaviorExtensions(autoPairOn, smartPasteOn)),
   ]
@@ -116,13 +194,17 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
   return [
     // Must update before live preview so a cell-edit effect is visible while decorations rebuild.
     tableEditField,
+    findHighlight(),
     liveCompartment.of(livePreview()),
     imageCompartment.of(imageExtensions("")),
     gutterCompartment.of([]),
     appearanceCompartment.of(EditorView.editorAttributes.of({ class: "is-live" })),
     typewriterCompartment.of([]),
+    readOnlyCompartment.of(readOnlyExtension(useWorkspace.getState().readOnlyMode)),
     previewOptionsCompartment.of(previewOptionsFacet.of(defaultPreviewOptions)),
     behaviorCompartment.of(behaviorExtensions(autoPairOn, smartPasteOn)),
+    spellcheckCompartment.of(spellcheckExtension(useWorkspace.getState().spellcheck)),
+    fenceSpellcheckOff(),
     markdown({
       codeLanguages: (info) => resolveCodeLanguage(info),
       extensions: GFM,
@@ -138,7 +220,6 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     highlightActiveLine(),
     indentOnInput(),
     EditorView.lineWrapping,
-    EditorView.contentAttributes.of({ spellcheck: "false", autocapitalize: "off" }),
     EditorView.theme({
       ".cm-content": { caretColor: "var(--caret)" },
       ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--caret) !important" },
