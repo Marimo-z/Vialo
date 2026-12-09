@@ -1,6 +1,6 @@
-import { useEffect } from "react"
 import { t, type Key } from "../i18n"
 import { useWorkspace } from "../store"
+import { useDialogFocus } from "./useDialogFocus"
 
 type ShortcutRow = { label: Key; shortcut: string }
 
@@ -84,14 +84,8 @@ export function ShortcutsHelp() {
   const open = useWorkspace((state) => state.shortcutsOpen)
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") useWorkspace.getState().setShortcutsOpen(false)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [open])
+  const close = () => useWorkspace.getState().setShortcutsOpen(false)
+  const dialog = useDialogFocus<HTMLDivElement>(open, close)
 
   if (!open) return null
   void localeEpoch
@@ -100,15 +94,17 @@ export function ShortcutsHelp() {
     <div
       className="dialog-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) useWorkspace.getState().setShortcutsOpen(false)
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        close()
       }}
     >
-      <div className="dialog shortcuts-dialog" role="dialog" aria-label={t("keyboardShortcuts")}>
+      <div className="dialog shortcuts-dialog" role="dialog" aria-modal="true" aria-label={t("keyboardShortcuts")} ref={dialog} tabIndex={-1}>
         <div className="shortcuts-header">
           <h2>{t("keyboardShortcuts")}</h2>
           <button
             className="ghost"
-            onClick={() => useWorkspace.getState().setShortcutsOpen(false)}
+            onClick={close}
             type="button"
           >
             {t("close")}

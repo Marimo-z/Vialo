@@ -3,11 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::files::{self, BytesDto, DirEntryDto, LineEnding, NoteDto};
+use crate::resources::{write_bundle, Format, ImageEdit};
 use crate::settings::{self, SessionPatch, Settings};
 use crate::state::AppState;
 use crate::watcher;
@@ -28,13 +29,8 @@ pub struct SavedNote {
     pub path: String,
     pub root: String,
     pub root_changed: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportCopy {
-    pub source: String,
-    pub file_name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub image_paths: Vec<String>,
 }
 
 fn file_path(file: FilePath) -> Result<PathBuf, String> {
@@ -399,6 +395,8 @@ pub async fn save_note_as(
     line_ending: String,
     suggested_name: String,
     current_root: Option<String>,
+    note_path: Option<String>,
+    images: Vec<ImageEdit>,
 ) -> Result<Option<SavedNote>, String> {
     let file_name = if suggested_name.is_empty() {
         "untitled.md".into()
@@ -446,9 +444,19 @@ pub async fn save_note_as(
             .unwrap_or("untitled.md");
         picked.with_file_name(files::ensure_markdown_name(name))
     };
+    // Choosing an output folder must not broaden the sandbox used to read source images.
+    let roots = state.roots.lock().map_err(|_| "lock")?.clone();
     let (path, root) = place_note(&app, &state, &picked)?;
-    files::write_note_at(&path, &text, LineEnding::parse(&line_ending))?;
+    let image_paths = write_bundle(
+        &roots,
+        note_path.as_deref().map(Path::new),
+        &path,
+        &text,
+        &images,
+        Format::Note(LineEnding::parse(&line_ending)),
+    )?;
     Ok(Some(SavedNote {
+        image_paths,
         path: files::path_string(&path),
         root_changed: root_changed(current_root.as_deref(), &root),
         root: files::path_string(&root),
@@ -462,7 +470,8 @@ pub async fn export_html(
     title: String,
     html: String,
     suggested_name: String,
-    copies: Vec<ExportCopy>,
+    note_path: Option<String>,
+    images: Vec<ImageEdit>,
 ) -> Result<Option<String>, String> {
     let name = if suggested_name.to_ascii_lowercase().ends_with(".html") {
         suggested_name
@@ -486,22 +495,15 @@ pub async fn export_html(
     let Some(destination) = destination else {
         return Ok(None);
     };
-    files::atomic_write(&destination, html.as_bytes())?;
-    if !copies.is_empty() {
-        let assets = destination
-            .parent()
-            .ok_or_else(|| "bad-path".to_string())?
-            .join("assets");
-        fs::create_dir_all(&assets).map_err(|error| error.to_string())?;
-        for copy in copies {
-            let source = {
-                let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
-                files::resolve_image_file(&roots, Path::new(&copy.source))?
-            };
-            let file_name = files::sanitize_file_name(&copy.file_name)?;
-            fs::copy(&source, assets.join(file_name)).map_err(|error| error.to_string())?;
-        }
-    }
+    let roots = state.roots.lock().map_err(|_| "lock")?.clone();
+    write_bundle(
+        &roots,
+        note_path.as_deref().map(Path::new),
+        &destination,
+        &html,
+        &images,
+        Format::Html,
+    )?;
     Ok(Some(files::path_string(&destination)))
 }
 

@@ -2,8 +2,10 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import { getCurrentWindow } from "@tauri-apps/api/window"
 import { openUrl } from "@tauri-apps/plugin-opener"
+import type { ImageEdit } from "./lib/noteResources"
 
 export type LineEnding = "lf" | "crlf"
+export type Draft = { text: string; lineEnding: LineEnding; sourcePath: string | null }
 export type LineEndingChoice = "auto" | LineEnding
 export type ThemeChoice = "system" | "light" | "dark"
 export type LocaleChoice = "system" | "zh" | "en"
@@ -104,6 +106,7 @@ export type SavedNote = {
   path: string
   root: string
   rootChanged: boolean
+  imagePaths?: string[]
 }
 
 export type FileBytes = {
@@ -161,6 +164,8 @@ export type SessionPatch = {
 }
 
 export const api = {
+  checkpointDraft: (id: string, draft: Draft | null) => invoke<void>("checkpoint_draft", { id, draft }),
+  recoverDrafts: () => invoke<Array<Draft & { id: string }>>("recover_drafts"),
   pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
   openKnownRoot: (path: string) => invoke<string>("open_known_root", { path }),
   pickMarkdownFile: (title: string, currentRoot: string | null) =>
@@ -178,10 +183,10 @@ export const api = {
     invoke<string>("write_image", { notePath, bytesB64, ext }),
   exposeImage: (path: string) => invoke<string>("expose_image", { path }),
   readBytes: (path: string) => invoke<FileBytes>("read_bytes", { path }),
-  saveNoteAs: (title: string, text: string, lineEnding: LineEnding, suggestedName: string, currentRoot: string | null) =>
-    invoke<SavedNote | null>("save_note_as", { title, text, lineEnding, suggestedName, currentRoot }),
-  exportHtml: (title: string, html: string, suggestedName: string, copies: { source: string; fileName: string }[]) =>
-    invoke<string | null>("export_html", { title, html, suggestedName, copies }),
+  saveNoteAs: (title: string, text: string, lineEnding: LineEnding, suggestedName: string, currentRoot: string | null, notePath: string | null, images: ImageEdit[]) =>
+    invoke<SavedNote | null>("save_note_as", { title, text, lineEnding, suggestedName, currentRoot, notePath, images }),
+  exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[]) =>
+    invoke<string | null>("export_html", { title, html, suggestedName, notePath, images }),
   searchNotes: (root: string, query: string) => invoke<SearchHit[]>("search_notes", { root, query }),
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),

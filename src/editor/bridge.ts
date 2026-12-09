@@ -29,6 +29,7 @@ export type EditorHandle = {
   }): void
   insert(text: string): void
   scrollTo(pos: number): void
+  scrollToDocument(id: string, pos: number): void
   getViewState(): EditorViewState
   undo(): void
   redo(): void

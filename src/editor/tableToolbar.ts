@@ -11,7 +11,7 @@ function measureTable(view: EditorView, table: MdTable): Box | null {
   const padLeft = Number.parseFloat(style.paddingLeft) || 0
   const padRight = Number.parseFloat(style.paddingRight) || 0
   const left = content.left - scroll.left + view.scrollDOM.scrollLeft + padLeft
-  const width = Math.max(200, content.width - padLeft - padRight)
+  const width = Math.max(0, content.width - padLeft - padRight)
 
   const domAt = view.domAtPos(table.from)
   const widget =

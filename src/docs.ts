@@ -2,7 +2,7 @@ import type { LineEnding } from "./api"
 
 export type Doc = {
   text: string
-  savedText: string
+  savedText: string | null
   lineEnding: LineEnding
   savedLineEnding: LineEnding
   cursorLine: number
@@ -12,12 +12,18 @@ export type Doc = {
 
 const docs = new Map<string, Doc>()
 const listeners = new Set<() => void>()
+const contentListeners = new Set<(id: string) => void>()
 
-function emit() {
+function emit(id?: string) {
+  if (id) for (const listener of contentListeners) listener(id)
   for (const listener of listeners) listener()
 }
 
 export const documents = {
+  onContentChange(listener: (id: string) => void) {
+    contentListeners.add(listener)
+    return () => { contentListeners.delete(listener) }
+  },
   subscribe(listener: () => void) {
     listeners.add(listener)
     return () => listeners.delete(listener)
@@ -26,10 +32,10 @@ export const documents = {
     if (!id) return undefined
     return docs.get(id)
   },
-  create(id: string, text: string, lineEnding: LineEnding) {
+  create(id: string, text: string, lineEnding: LineEnding, recovered = false) {
     docs.set(id, {
       text,
-      savedText: text,
+      savedText: recovered ? null : text,
       lineEnding,
       savedLineEnding: lineEnding,
       cursorLine: 1,
@@ -41,7 +47,7 @@ export const documents = {
     const doc = docs.get(id)
     if (!doc || doc.text === text) return
     doc.text = text
-    emit()
+    emit(id)
   },
   setCursor(id: string, line: number, head = 0) {
     const doc = docs.get(id)
@@ -51,19 +57,18 @@ export const documents = {
     doc.cursorHead = head
     emit()
   },
-  markSaved(id: string, text: string) {
+  markSaved(id: string, text: string, lineEnding: LineEnding) {
     const doc = docs.get(id)
     if (!doc) return
-    doc.text = text
     doc.savedText = text
-    doc.savedLineEnding = doc.lineEnding
-    emit()
+    doc.savedLineEnding = lineEnding
+    emit(id)
   },
   setLineEnding(id: string, lineEnding: LineEnding) {
     const doc = docs.get(id)
     if (!doc || doc.lineEnding === lineEnding) return
     doc.lineEnding = lineEnding
-    emit()
+    emit(id)
   },
   replace(id: string, text: string, lineEnding: LineEnding, saved: boolean) {
     const doc = docs.get(id)
@@ -74,7 +79,7 @@ export const documents = {
       doc.savedLineEnding = lineEnding
     }
     doc.lineEnding = lineEnding
-    emit()
+    emit(id)
   },
   isDirty(id: string) {
     const doc = docs.get(id)
@@ -83,12 +88,12 @@ export const documents = {
   revert(id: string) {
     const doc = docs.get(id)
     if (!doc) return
-    doc.text = doc.savedText
+    doc.text = doc.savedText ?? ""
     doc.lineEnding = doc.savedLineEnding
-    emit()
+    emit(id)
   },
   remove(id: string) {
     docs.delete(id)
-    emit()
+    emit(id)
   },
 }

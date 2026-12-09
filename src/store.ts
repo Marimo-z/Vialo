@@ -1,9 +1,12 @@
 import { create } from "zustand"
+import { panelSizes } from "./lib/panelLayout"
 import type { ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "./api"
 
 export type TabInfo = {
   id: string
   path: string | null
+  /** Display only. A recovered copy never writes to the original implicitly. */
+  recoveredFrom?: string | null
   lineEnding: "lf" | "crlf"
   sourceMode: boolean
 }
@@ -34,6 +37,8 @@ export type DialogRequest = {
   value?: string
   placeholder?: string
   actions: DialogAction[]
+  /** Existing action that safely dismisses this prompt. Defaults to "cancel". */
+  dismissAction?: string
   resolve: (result: { action: string; value: string }) => void
 }
 
@@ -160,7 +165,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   locale: "system",
   localeEpoch: 0,
   sidebarCollapsed: false,
-  sidebarWidth: 260,
+  sidebarWidth: panelSizes.sidebar.initial,
   sidebarMode: "files",
   filesView: "tree",
   fileSort: { foldersFirst: true, key: "name", reverse: false },
@@ -192,7 +197,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   settingsOpen: false,
   settingsSection: "appearance",
   aiPanelOpen: false,
-  aiPanelWidth: 360,
+  aiPanelWidth: panelSizes.ai.initial,
   paletteOpen: false,
   paletteMode: "files",
   shortcutsOpen: false,
@@ -214,7 +219,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setLocale: (locale) => set((state) => ({ locale, localeEpoch: state.localeEpoch + 1 })),
   bumpLocale: () => set((state) => ({ localeEpoch: state.localeEpoch + 1 })),
   setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
-  setSidebarWidth: (sidebarWidth) => set({ sidebarWidth: Math.min(480, Math.max(180, Math.round(sidebarWidth))) }),
+  setSidebarWidth: (width) => set({ sidebarWidth: Math.min(panelSizes.sidebar.max, Math.max(panelSizes.sidebar.min, Math.round(width))) }),
   setSidebarMode: (sidebarMode) => set({ sidebarMode }),
   setFilesView: (filesView) => set({ filesView }),
   setFileSort: (fileSort) =>
@@ -252,7 +257,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setSettingsSection: (settingsSection) => set({ settingsSection }),
   setAiPanelOpen: (aiPanelOpen) => set({ aiPanelOpen }),
   toggleAiPanel: () => set((state) => ({ aiPanelOpen: !state.aiPanelOpen })),
-  setAiPanelWidth: (aiPanelWidth) => set({ aiPanelWidth: Math.min(520, Math.max(280, Math.round(aiPanelWidth))) }),
+  setAiPanelWidth: (width) => set({ aiPanelWidth: Math.min(panelSizes.ai.max, Math.max(panelSizes.ai.min, Math.round(width))) }),
   setPaletteOpen: (paletteOpen, mode) =>
     set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),

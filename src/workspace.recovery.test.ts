@@ -1,0 +1,126 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { api } from "./api"
+import { documents } from "./docs"
+import { useWorkspace } from "./store"
+import { newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+
+vi.mock("./api", async importOriginal => {
+  const actual = await importOriginal<typeof import("./api")>()
+  return { ...actual, api: { ...actual.api,
+    setTitle: vi.fn(async () => {}), writeNote: vi.fn(async () => {}),
+    checkpointDraft: vi.fn(async () => {}), recoverDrafts: vi.fn(async () => []),
+    listDir: vi.fn(async () => []), saveNoteAs: vi.fn(), saveSession: vi.fn(async () => {}),
+  } }
+})
+
+const initialState = useWorkspace.getState()
+let cleanup: (() => void) | undefined
+beforeEach(() => {
+  useWorkspace.setState(initialState)
+  vi.clearAllMocks()
+})
+afterEach(() => {
+  cleanup?.()
+  cleanup = undefined
+  for (const { id } of useWorkspace.getState().tabs) documents.remove(id)
+  vi.restoreAllMocks()
+})
+
+function named() {
+  return openTabFromNote("C:\\notes\\readme.md", { text: "第一稿", lineEnding: "lf" })
+}
+
+async function choose(action: string) {
+  await vi.waitFor(() => expect(useWorkspace.getState().dialog?.actions.some(a => a.id === action)).toBe(true))
+  const dialog = useWorkspace.getState().dialog!
+  useWorkspace.getState().setDialog(null)
+  dialog.resolve({ action, value: "" })
+}
+
+describe("closing and reopening documents", () => {
+  it("waits for the running save, then writes edits made while it was in flight", async () => {
+    const id = named()
+    documents.setText(id, "第二稿")
+    let finish!: () => void
+    vi.mocked(api.writeNote).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const first = saveActive()
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"))
+    documents.setText(id, "第一稿") // Undo to the old baseline while the second draft is writing.
+    const quit = prepareToQuit()
+    finish()
+    await first
+    expect(await quit).toBe(true)
+    expect(vi.mocked(api.writeNote).mock.calls.map(call => call[1])).toEqual(["第二稿", "第一稿"])
+    expect(documents.isDirty(id)).toBe(false)
+  })
+
+  it("keeps all text when a named note cannot be saved and the user stays", async () => {
+    const id = named()
+    documents.setText(id, "保留这段")
+    vi.mocked(api.writeNote).mockRejectedValueOnce(new Error("Access denied"))
+    const quit = prepareToQuit()
+    await choose("cancel")
+    expect(await quit).toBe(false)
+    expect(documents.get(id)?.text).toBe("保留这段")
+    expect(documents.isDirty(id)).toBe(true)
+  })
+
+  it("can save a failed note to a different file without losing the text", async () => {
+    const id = named()
+    documents.setText(id, "另存此版本")
+    vi.mocked(api.writeNote).mockRejectedValueOnce(new Error("disk full"))
+    vi.mocked(api.saveNoteAs).mockResolvedValueOnce({
+      path: "D:\\backup\\copy.md", root: "D:\\backup", rootChanged: true,
+      imagePaths: [],
+    })
+    const quit = prepareToQuit()
+    await choose("as")
+    expect(await quit).toBe(true)
+    expect(vi.mocked(api.saveNoteAs).mock.calls[0][1]).toBe("另存此版本")
+    expect(documents.isDirty(id)).toBe(false)
+    expect(useWorkspace.getState().tabs[0].path).toBe("D:\\backup\\copy.md")
+  })
+
+  it("writes a line-ending-only change", async () => {
+    const id = named()
+    documents.setLineEnding(id, "crlf")
+    await saveActive()
+    expect(api.writeNote).toHaveBeenCalledWith("C:\\notes\\readme.md", "第一稿", "crlf")
+    expect(documents.isDirty(id)).toBe(false)
+  })
+
+  it("checkpoints untitled text with auto-save off and refuses to quit if the backup fails", async () => {
+    newUntitled()
+    const id = useWorkspace.getState().activeId!
+    documents.setText(id, "未命名草稿")
+    const quit = prepareToQuit()
+    vi.mocked(api.checkpointDraft).mockRejectedValueOnce(new Error("disk full"))
+    await choose("keep")
+    expect(await quit).toBe(false)
+    expect(api.checkpointDraft).toHaveBeenCalledWith(id, expect.objectContaining({ text: "未命名草稿" }))
+    expect(api.writeNote).not.toHaveBeenCalled()
+    expect(documents.isDirty(id)).toBe(true)
+  })
+
+  it("opens a recovered note as an unsaved copy, never silently overwriting the original", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    vi.spyOn(api, "loadSettings").mockResolvedValue({
+      ...initialState, openTabs: [], lastRoot: null,
+    } as unknown as Awaited<ReturnType<typeof api.loadSettings>>)
+    vi.spyOn(api, "onFilesChanged").mockResolvedValue(() => {})
+    vi.spyOn(api, "onCloseRequested").mockResolvedValue(() => {})
+    vi.spyOn(api, "readCustomTheme").mockResolvedValue("")
+    vi.mocked(api.recoverDrafts).mockResolvedValueOnce([
+      { id: "note-recover", sourcePath: "C:\\notes\\readme.md", text: "恢复内容", lineEnding: "crlf" },
+    ])
+    cleanup = startWorkspace()
+    await vi.waitFor(() => expect(useWorkspace.getState().ready).toBe(true))
+    const tab = useWorkspace.getState().tabs[0]
+    expect(tab).toMatchObject({ id: "note-recover", path: null, recoveredFrom: "C:\\notes\\readme.md" })
+    expect(documents.get(tab.id)).toMatchObject({ text: "恢复内容", lineEnding: "crlf" })
+    expect(documents.isDirty(tab.id)).toBe(true)
+    expect(api.writeNote).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})

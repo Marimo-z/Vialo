@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react"
-import brandMark from "./assets/brand/vialo-mark.svg"
+import { useEffect, useLayoutEffect, useState } from "react"
 import { AiPanel } from "./components/AiPanel"
 import { CommandPalette } from "./components/CommandPalette"
 import { EditorContextMenu } from "./components/EditorContextMenu"
@@ -16,11 +15,14 @@ import { ShortcutsHelp } from "./components/ShortcutsHelp"
 import { Sidebar } from "./components/Sidebar"
 import { StatusBar } from "./components/StatusBar"
 import { TabStrip } from "./components/TabStrip"
+import { Welcome } from "./components/Welcome"
+import { PanelResizer } from "./components/PanelResizer"
 import { editorBridge } from "./editor/bridge"
-import { t } from "./i18n"
+import { dismissLaunchScreen } from "./launch"
+import { panelLayout } from "./lib/panelLayout"
 import { parentDir } from "./lib/paths"
 import { useWorkspace } from "./store"
-import { applyDocumentLang, applyTheme, applyTypography, newUntitled, openFolder, startWorkspace, syncWindowTitle } from "./workspace"
+import { applyDocumentLang, applyTheme, applyTypography, startWorkspace, syncWindowTitle } from "./workspace"
 
 export function App() {
   const ready = useWorkspace((state) => state.ready)
@@ -29,7 +31,10 @@ export function App() {
   const focusMode = useWorkspace((state) => state.focusMode)
   const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const width = useWorkspace((state) => state.sidebarWidth)
+  const aiWidth = useWorkspace((state) => state.aiPanelWidth)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
+  const sourcePath = active?.path ?? active?.recoveredFrom
+  const noteDir = sourcePath ? parentDir(sourcePath) : ""
   const generation = useWorkspace((state) => (active ? state.docGen[active.id] ?? 0 : 0))
   const theme = useWorkspace((state) => state.theme)
   const locale = useWorkspace((state) => state.locale)
@@ -41,13 +46,15 @@ export function App() {
   const contentWidth = useWorkspace((state) => state.contentWidth)
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const dirty = useWorkspace((state) => (active ? !!state.dirty[active.id] : false))
-  const dragging = useRef(false)
+  const [viewport, setViewport] = useState(() => window.innerWidth)
+  const panels = panelLayout(viewport, collapsed ? null : width, aiPanelOpen ? aiWidth : null)
 
   useEffect(() => startWorkspace(), [])
-  useEffect(() => applyTheme(theme), [theme])
+  useLayoutEffect(() => { if (ready) return dismissLaunchScreen() }, [ready])
+  useEffect(() => { if (ready) applyTheme(theme) }, [ready, theme])
   useEffect(() => {
-    applyDocumentLang()
-  }, [locale, localeEpoch])
+    if (ready) applyDocumentLang()
+  }, [ready, locale, localeEpoch])
   useEffect(
     () => applyTypography(fontSize, contentWidth),
     [fontSize, contentWidth, editorFont, monoFont, lineHeight],
@@ -57,32 +64,12 @@ export function App() {
   }, [active?.id, active?.path, dirty])
 
   useEffect(() => {
-    const onMove = (event: PointerEvent) => {
-      if (!dragging.current) return
-      useWorkspace.getState().setSidebarWidth(event.clientX)
-    }
-    const onUp = () => {
-      if (!dragging.current) return
-      dragging.current = false
-      document.body.classList.remove("is-resizing", "is-resizing-sidebar")
-    }
-    window.addEventListener("pointermove", onMove)
-    window.addEventListener("pointerup", onUp)
-    return () => {
-      window.removeEventListener("pointermove", onMove)
-      window.removeEventListener("pointerup", onUp)
-    }
+    const onResize = () => setViewport(window.innerWidth)
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
   }, [])
 
-  if (!ready) {
-    return (
-      <div className="splash">
-        <img src={brandMark} alt="" />
-        <strong>Vialo</strong>
-        <span>{t("loading")}</span>
-      </div>
-    )
-  }
+  if (!ready) return null // The static launch screen is already visible.
 
   const shellClass = [
     "shell",
@@ -99,15 +86,8 @@ export function App() {
       <div className="shell-body">
         {collapsed ? null : (
           <>
-            <Sidebar onJump={(pos) => editorBridge.current?.scrollTo(pos)} width={width} />
-            <div
-              className="sidebar-resizer"
-              onPointerDown={(event) => {
-                event.preventDefault()
-                dragging.current = true
-                document.body.classList.add("is-resizing", "is-resizing-sidebar")
-              }}
-            />
+            <Sidebar onJump={(pos) => editorBridge.current?.scrollTo(pos)} width={panels.left} />
+            <PanelResizer panel="sidebar" width={panels.left} max={panels.leftMax} />
           </>
         )}
         <div className="workspace">
@@ -120,32 +100,17 @@ export function App() {
               <EditorPane
                 generation={generation}
                 id={active.id}
-                noteDir={active.path ? parentDir(active.path) : ""}
+                noteDir={noteDir}
                 sourceMode={active.sourceMode || splitPreview}
               />
               {splitPreview ? (
-                <PreviewPane id={active.id} noteDir={active.path ? parentDir(active.path) : ""} />
+                <PreviewPane id={active.id} noteDir={noteDir} />
               ) : null}
             </div>
-          ) : (
-            <section className="welcome">
-              <div className="welcome-mark" aria-hidden="true">
-                <img src={brandMark} alt="" />
-              </div>
-              <p className="welcome-brand">Vialo</p>
-              <div className="welcome-actions">
-                <button className="primary" onClick={() => void openFolder()} type="button">
-                  {t("openFolder")}
-                </button>
-                <button onClick={newUntitled} type="button">
-                  {t("newFile")}
-                </button>
-              </div>
-            </section>
-          )}
+          ) : <Welcome />}
           <StatusBar />
         </div>
-        {aiPanelOpen ? <AiPanel /> : null}
+        {aiPanelOpen ? <AiPanel width={panels.right} maxWidth={panels.rightMax} /> : null}
       </div>
       <Prompt />
       <SettingsPanel />

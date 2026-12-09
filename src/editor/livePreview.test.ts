@@ -3,6 +3,7 @@ import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { resolveCodeLanguage } from "./codeHighlight"
+import { editorBridge } from "./bridge"
 import { parseTableSource, tableEditField } from "./tableOps"
 import { previewOptionsFacet } from "./livePreview"
 import { editorExtensions, previewOptionsCompartment } from "./setup"
@@ -29,6 +30,31 @@ function mount(doc: string) {
 }
 
 describe("live preview", () => {
+  it("renders a live nested TOC, refreshes edited headings and jumps to a duplicate", () => {
+    const doc = "[TOC]\n\n# 安装\n### 安装\n\n```md\n[TOC]\n# 围栏\n```\n"
+    const editor = mount(doc)
+    const list = () => [...editor.dom.querySelectorAll<HTMLAnchorElement>(".vp-toc a")]
+    expect(editor.dom.querySelectorAll(".vp-toc")).toHaveLength(1)
+    expect(list().map((a) => a.hash)).toEqual(["#" + encodeURIComponent("安装"), "#" + encodeURIComponent("安装-1")])
+    expect(editor.dom.querySelector(".vp-toc li ul a")?.textContent).toBe("安装")
+    list()[1].click()
+    expect(editor.state.selection.main.head).toBe(doc.indexOf("### 安装"))
+    editor.dispatch({ changes: { from: doc.indexOf("### 安装") + 4, to: doc.indexOf("### 安装") + 6, insert: "配置" } })
+    expect(list().map((a) => a.textContent)).toEqual(["安装", "配置"])
+    editor.dispatch({ selection: { anchor: 2 } })
+    expect(editor.dom.querySelector(".vp-toc")).toBeNull()
+    expect(editor.dom.textContent).toContain("[TOC]")
+  })
+
+  it("routes an ordinary click on rendered note fragments without opening a browser URL", () => {
+    const editor = mount("正文\n\n[页内](#安装) 和 [跨页](指南.md#安装)\n\n## 安装")
+    const open = vi.spyOn(editorBridge, "onLink").mockImplementation(() => undefined)
+    try {
+      for (const link of editor.dom.querySelectorAll<HTMLAnchorElement>("a[data-note-link]")) link.click()
+      expect(open.mock.calls).toEqual([["#安装"], ["指南.md#安装"]])
+    } finally { open.mockRestore() }
+  })
+
   it("styles a heading, emphasis, task, and table without throwing", () => {
     const editor = mount("# Title\n\n**bold** text\n\n- [ ] task\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })

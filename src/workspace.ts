@@ -14,7 +14,8 @@ import {
 } from "./appearance"
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
-import { buildExportDocument, INLINE_LIMIT } from "./export/html"
+import { decodeFragment, parseOutline } from "./editor/outline"
+import { buildExportDocument } from "./export/html"
 import { workspaceRenderOptions } from "./export/markdown"
 import { bindLocaleReader, explainError, t } from "./i18n"
 import {
@@ -29,6 +30,8 @@ import {
   samePath,
 } from "./lib/paths"
 import { selfWrites } from "./lib/selfWrite"
+import { localImageTarget, noteImageEdits, relocateImages } from "./lib/noteResources"
+import { DocumentWrites, DraftCheckpoints } from "./recovery"
 import {
   clearRecentRoots,
   flushPreferences,
@@ -128,9 +131,15 @@ export {
 
 bindLocaleReader(() => useWorkspace.getState().locale)
 
-let tabCount = 0
 const saveTimers = new Map<string, number>()
-const saveInFlight = new Set<string>()
+const documentWrites = new DocumentWrites()
+const checkpoints = new DraftCheckpoints(id => {
+  const doc = documents.get(id)
+  const tab = useWorkspace.getState().tabs.find(item => item.id === id)
+  return doc && tab && documents.isDirty(id)
+    ? { text: doc.text, lineEnding: doc.lineEnding, sourcePath: tab.path ?? tab.recoveredFrom ?? null }
+    : null
+}, api.checkpointDraft, error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
 let statusClearTimer = 0
 
 function setSaveStatus(message: string, clearAfterMs = 0) {
@@ -146,8 +155,7 @@ function setSaveStatus(message: string, clearAfterMs = 0) {
 }
 
 function nextId() {
-  tabCount += 1
-  return `note-${Date.now().toString(36)}-${tabCount}`
+  return `note-${crypto.randomUUID()}`
 }
 
 export function platformEnding(): LineEnding {
@@ -271,6 +279,7 @@ async function handleMissingTab(id: string) {
   const choice = await askDialog({
     title: t("missingFileTitle"),
     body: t("missingFileBody"),
+    dismissAction: "keep",
     actions: [
       { id: "keep", label: t("keepUntitled"), tone: "primary" },
       { id: "close", label: t("closeMissing"), tone: "danger" },
@@ -431,26 +440,25 @@ export async function openPathAtLine(path: string, line: number) {
 }
 
 async function saveTab(id: string) {
+  return documentWrites.run(id, () => writeTab(id))
+}
+
+async function writeTab(id: string) {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
-  if (!tab?.path || !doc || doc.text === doc.savedText) return
-  if (saveInFlight.has(id)) {
-    if (useWorkspace.getState().autoSave) scheduleSave(id)
-    return
-  }
+  if (!tab?.path || !doc || !documents.isDirty(id)) return
   const text = doc.text
   const path = tab.path
   const ending = doc.lineEnding
-  saveInFlight.add(id)
   setSaveStatus(t("saving"))
   try {
     await api.writeNote(path, text, ending)
     selfWrites.remember(path)
-    const current = documents.get(id)
-    if (!current) return
-    if (current.text === text) {
-      documents.markSaved(id, text)
-      useWorkspace.getState().setDirty(id, false)
+    if (useWorkspace.getState().tabs.find(item => item.id === id)?.path !== path) return
+    documents.markSaved(id, text, ending)
+    const dirty = documents.isDirty(id)
+    useWorkspace.getState().setDirty(id, dirty)
+    if (!dirty) {
       setSaveStatus(t("saved"), 2400)
       syncWindowTitle()
     } else if (useWorkspace.getState().autoSave) {
@@ -464,8 +472,6 @@ async function saveTab(id: string) {
       return
     }
     throw error
-  } finally {
-    saveInFlight.delete(id)
   }
 }
 
@@ -529,7 +535,14 @@ export async function saveActive() {
 export async function saveActiveAs() {
   const tab = activeTab()
   if (!tab) return false
-  return saveAs(tab.id)
+  return documentWrites.run(tab.id, () => saveAs(tab.id))
+}
+
+function resourceError(error: unknown) {
+  const [kind, reason, ...path] = errorMessage(error).split("\n")
+  return kind === "image-resource"
+    ? `${t("imageResourceFailed")}: ${path.join("\n")} (${explain(reason)})`
+    : explain(error)
 }
 
 async function saveAs(id: string) {
@@ -537,36 +550,44 @@ async function saveAs(id: string) {
   const doc = documents.get(id)
   if (!tab || !doc) return false
   try {
-    const saved = await api.saveNoteAs(t("saveAs"), doc.text, doc.lineEnding, tab.path ? baseName(tab.path) : t("untitled"), useWorkspace.getState().root)
+    const { text, lineEnding } = doc
+    const sourcePath = tab.path ?? tab.recoveredFrom ?? null
+    const images = sourcePath ? noteImageEdits(text) : []
+    const saved = await api.saveNoteAs(t("saveAs"), text, lineEnding, sourcePath ? baseName(sourcePath) : t("untitled"), useWorkspace.getState().root, sourcePath, images)
     if (!saved) return false
     selfWrites.remember(saved.path)
-    documents.markSaved(id, doc.text)
-    useWorkspace.getState().setDirty(id, false)
-    useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === id ? { ...item, path: saved.path } : item))
-    setSaveStatus(t("saved"), 2400)
+    const current = documents.get(id)
+    if (!current) return true
+    const names = new Map((saved.imagePaths ?? []).map((name, i) => [images[i].source, name]))
+    const written = names.size ? relocateImages(text, images, names) : text
+    const live = current.text === text ? written : names.size
+      ? relocateImages(current.text, noteImageEdits(current.text), names) : current.text
+    const state = useWorkspace.getState()
+    state.setTabs(state.tabs.map(item => item.id === id ? { ...item, path: saved.path, recoveredFrom: undefined } : item))
+    if (live !== current.text) {
+      documents.setText(id, live)
+      state.bumpDoc(id)
+    }
+    documents.markSaved(id, written, lineEnding)
+    const dirty = documents.isDirty(id)
+    state.setDirty(id, dirty)
+    if (dirty) scheduleSave(id)
+    else setSaveStatus(t("saved"), 2400)
     syncWindowTitle()
-    if (!useWorkspace.getState().root || saved.rootChanged) await showRoot(saved.root)
-    else await refreshTree()
+    await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
+    try {
+      if (!state.root || saved.rootChanged) await showRoot(saved.root)
+      else await refreshTree()
+    } catch (error) { toast(explain(error)) }
     return true
   } catch (error) {
-    toast(explain(error))
+    toast(resourceError(error))
     return false
   }
 }
 
-export async function flushAll() {
-  const ids = useWorkspace.getState().tabs.map((tab) => tab.id)
-  for (const id of ids) {
-    window.clearTimeout(saveTimers.get(id))
-    try {
-      await saveTab(id)
-    } catch (error) {
-      toast(explain(error))
-    }
-  }
-}
-
 async function confirmCloseDirty(id: string): Promise<boolean> {
+  await documentWrites.settle(id)
   if (!documents.isDirty(id)) return true
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   if (!tab) return true
@@ -583,8 +604,8 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
   if (choice.action === "cancel") return false
   if (choice.action === "discard") return true
   if (!tab.path) {
-    const saved = await saveAs(id)
-    return saved
+    const saved = await documentWrites.run(id, () => saveAs(id))
+    return saved && !documents.isDirty(id)
   }
   try {
     await saveTab(id)
@@ -610,6 +631,7 @@ export async function closeTab(id: string) {
     useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
   }
   syncWindowTitle()
+  await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
 }
 
 export async function closeOtherTabs(id: string) {
@@ -642,6 +664,8 @@ export async function closeAllTabs() {
 
 export async function activateTab(id: string) {
   if (useWorkspace.getState().activeId === id) return
+  // Persist the leaving tab's viewport before React swaps the editor document.
+  useWorkspace.getState().setTabViews(captureActiveView())
   useWorkspace.getState().setActive(id)
   syncWindowTitle()
 }
@@ -784,6 +808,7 @@ export async function showProperties(path: string) {
   await askDialog({
     title: t("properties"),
     body: path,
+    dismissAction: "ok",
     actions: [{ id: "ok", label: t("confirm"), tone: "primary" }],
   })
 }
@@ -792,8 +817,7 @@ export async function exportActive() {
   const tab = activeTab()
   const doc = tab ? documents.get(tab.id) : undefined
   if (!tab || !doc) return
-  const title = noteTitle(tab.path, t("untitled"))
-  const noteDir = tab.path ? parentDir(tab.path) : ""
+  const title = noteTitle(tab.path ?? tab.recoveredFrom ?? null, t("untitled"))
   try {
     const built = await buildExportDocument({
       markdown: doc.text,
@@ -801,28 +825,18 @@ export async function exportActive() {
       bare: useWorkspace.getState().exportBareHtml,
       ...workspaceRenderOptions(),
       resolveImage: async (src) => {
-        if (/^(https?:|data:)/i.test(src)) return { src }
-        const absolute = noteDir ? resolveNoteUrl(noteDir, src) : null
-        if (!absolute) return { src }
-        try {
-          const file = await api.readBytes(absolute)
-          if (file.bytes <= INLINE_LIMIT && file.mime.startsWith("image/")) {
-            return { src: `data:${file.mime};base64,${file.base64}` }
-          }
-          const fileName = baseName(absolute)
-          return { src: `assets/${fileName}`, copy: { source: absolute, fileName } }
-        } catch {
-          return { src }
-        }
+        const target = localImageTarget(src, false)
+        if (!target) return { src }
+        return { src, suffix: target.suffix, copy: { source: target.source, fileName: baseName(target.source) } }
       },
     })
-    const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, built.copies)
+    const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images)
     if (destination) {
       toast(t("exportDone"))
       if (useWorkspace.getState().openExportFolder) await reveal(destination)
     }
   } catch (error) {
-    toast(explain(error))
+    toast(resourceError(error))
   }
 }
 
@@ -858,18 +872,45 @@ async function insertImage(file: File) {
   }
 }
 
-async function openLink(url: string) {
+let linkRequest = 0
+
+export async function openLink(rawUrl: string, sourceId = useWorkspace.getState().activeId) {
+  const request = ++linkRequest
+  const url = rawUrl.trim().replace(/^<|>$/g, "")
   try {
     if (/^(https?:|mailto:)/i.test(url)) {
       await api.openExternal(url)
       return
     }
-    const tab = activeTab()
-    if (!tab?.path) return
-    const absolute = resolveNoteUrl(parentDir(tab.path), url.split("#")[0] ?? url)
-    if (!absolute || !/\.(md|markdown)$/i.test(absolute)) return
-    const note = await api.readNote(absolute)
-    openTabFromNote(absolute, note, true)
+    const state = useWorkspace.getState()
+    const tab = state.tabs.find((item) => item.id === sourceId)
+    if (!tab || state.activeId !== sourceId) return
+    const hash = url.indexOf("#")
+    const path = hash < 0 ? url : url.slice(0, hash)
+    const fragment = hash < 0 ? "" : decodeFragment(url.slice(hash + 1))
+    let id = tab.id
+    if (path) {
+      const sourcePath = tab.path ?? tab.recoveredFrom
+      if (!sourcePath) return
+      const absolute = resolveNoteUrl(parentDir(sourcePath), path)
+      if (!absolute || !/\.(md|markdown)$/i.test(absolute)) return
+      const existing = state.tabs.find((item) => item.path && samePath(item.path, absolute))
+      if (existing) {
+        id = existing.id
+        void activateTab(id)
+      } else {
+        const note = await api.readNote(absolute)
+        if (linkRequest !== request || useWorkspace.getState().activeId !== sourceId) return
+        id = openTabFromNote(absolute, note, true)
+      }
+    }
+    const doc = documents.get(id)
+    if (!doc || !fragment) return
+    const heading = parseOutline(doc.text).headings.find(({ slug }) => slug === fragment)
+    if (!heading) return
+    documents.setCursor(id, heading.line, heading.pos)
+    editorBridge.current?.scrollToDocument(id, heading.pos)
+    return { id, slug: heading.slug }
   } catch (error) {
     toast(explain(error))
   }
@@ -882,7 +923,7 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
   const doc = documents.get(id)
   if (!doc || doc.text === text) return
   documents.setText(id, text)
-  const dirty = text !== documents.get(id)?.savedText
+  const dirty = documents.isDirty(id)
   useWorkspace.getState().setDirty(id, dirty)
   syncWindowTitle()
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
@@ -940,6 +981,7 @@ async function onFilesChanged(paths: string[]) {
       const choice = await askDialog({
         title: t("conflictTitle"),
         body: t("conflictBody"),
+        dismissAction: "keep",
         actions: [
           { id: "keep", label: t("keepMine"), tone: "ghost" },
           { id: "reload", label: t("reloadDisk"), tone: "primary" },
@@ -982,16 +1024,11 @@ export function syncWindowTitle() {
 }
 
 function onKey(event: KeyboardEvent) {
+  const state = useWorkspace.getState()
+  // This is a window capture listener, so modal controls cannot stop it
+  // themselves. Let the active modal own both Escape and its input shortcuts.
+  if (state.dialog || state.shortcutsOpen || state.settingsOpen || state.paletteOpen) return
   if (event.key === "Escape") {
-    if (useWorkspace.getState().dialog) return
-    if (useWorkspace.getState().paletteOpen) {
-      useWorkspace.getState().setPaletteOpen(false)
-      return
-    }
-    if (useWorkspace.getState().settingsOpen) {
-      useWorkspace.getState().setSettingsOpen(false)
-      return
-    }
     useWorkspace.getState().setFind(false)
     return
   }
@@ -1054,7 +1091,8 @@ function onKey(event: KeyboardEvent) {
     useWorkspace.getState().setFind(true, true)
     return
   }
-  if (event.key === "\\" && event.shiftKey) {
+  // On US/Chinese Windows layouts Shift+Backslash reports "|" as the key.
+  if (event.shiftKey && (event.key === "\\" || event.key === "|" || event.code === "Backslash")) {
     event.preventDefault()
     toggleSplitPreview()
     return
@@ -1180,11 +1218,96 @@ function onKey(event: KeyboardEvent) {
   }
 }
 
-let closing = false
+/** Keep the window alive until each named document has reached disk and every
+ * remaining untitled draft has reached its independent recovery file. */
+export async function prepareToQuit(): Promise<boolean> {
+  let keepDrafts = false
+  for (;;) {
+    for (const { id } of useWorkspace.getState().tabs) {
+      clearSaveTimer(id)
+      try {
+        await saveTab(id) // also joins a manual save / Save As already in flight
+      } catch (error) {
+        const path = useWorkspace.getState().tabs.find(item => item.id === id)?.path
+        const choice = await askDialog({
+          title: t("saveFailed"),
+          body: `${path ?? t("untitled")}\n${explain(error)}`,
+          actions: [
+            { id: "cancel", label: t("cancel"), tone: "ghost" },
+            { id: "as", label: t("saveAs"), tone: "secondary" },
+            { id: "retry", label: t("retrySave"), tone: "primary" },
+          ],
+        })
+        if (choice.action === "retry") continue
+        if (choice.action !== "as" || !(await documentWrites.run(id, () => saveAs(id)))) return false
+      }
+    }
+
+    const dirtyTabs = () => useWorkspace.getState().tabs.filter(tab => documents.isDirty(tab.id))
+    const dirty = dirtyTabs()
+    if (dirty.some(tab => tab.path)) continue
+    if (dirty.length && !keepDrafts) {
+      const choice = await askDialog({
+        title: t("quitTitle"), body: t("quitDraftBody"),
+        dismissAction: "stay",
+        actions: [
+          { id: "stay", label: t("cancel"), tone: "ghost" },
+          { id: "keep", label: t("keepDraftAndQuit"), tone: "primary" },
+        ],
+      })
+      if (choice.action !== "keep") return false
+      keepDrafts = true
+    }
+    const snapshots = new Map(dirty.map(tab => {
+      const { text, lineEnding } = documents.get(tab.id)!
+      return [tab.id, { text, lineEnding }] as const
+    }))
+    try {
+      for (const id of snapshots.keys()) checkpoints.changed(id)
+      await checkpoints.flushPending()
+    } catch (error) {
+      toast(`${t("recoveryFailed")}: ${explain(error)}`)
+      return false
+    }
+    await flushPersistSession()
+    if (dirtyTabs().every(tab => {
+      const snapshot = snapshots.get(tab.id)
+      const doc = documents.get(tab.id)
+      return !tab.path && snapshot && doc && snapshot.text === doc.text && snapshot.lineEnding === doc.lineEnding
+    })) return true
+  }
+}
+
+async function restoreDrafts(cancelled: () => boolean) {
+  try {
+    const entries = await api.recoverDrafts()
+    if (cancelled()) return
+    for (const { id, text, lineEnding, sourcePath } of entries) {
+      if (documents.get(id)) continue
+      checkpoints.restored(id)
+      const disk = sourcePath && useWorkspace.getState().tabs.find(tab => tab.path && samePath(tab.path, sourcePath))
+      const original = disk ? documents.get(disk.id) : null
+      if (original?.savedText === text && original.savedLineEnding === lineEnding) {
+        // A crash between saving the note and retiring its checkpoint.
+        checkpoints.changed(id)
+        continue
+      }
+      documents.create(id, text, lineEnding, true)
+      const state = useWorkspace.getState()
+      state.setTabs([...state.tabs, { id, path: null, recoveredFrom: sourcePath, lineEnding, sourceMode: false }])
+      state.setDirty(id, true)
+      state.setActive(id)
+    }
+  } catch (error) {
+    if (!cancelled()) toast(`${t("recoveryFailed")}: ${explain(error)}`)
+  }
+}
 
 export function startWorkspace() {
   let cancelled = false
+  let closing = false
   const cleanups: Array<() => void> = []
+  cleanups.push(documents.onContentChange(id => checkpoints.changed(id)))
 
   configureSessionPersist(() => {
     const tabViews = captureActiveView()
@@ -1224,29 +1347,17 @@ export function startWorkspace() {
     else cleanups.push(unlisten)
   })
   void api.onCloseRequested((event) => {
-    if (closing) return
     event.preventDefault()
+    if (closing || !useWorkspace.getState().ready || useWorkspace.getState().dialog) return
+    closing = true
     void (async () => {
-      await flushAll()
-      const unsaved = useWorkspace.getState().tabs.some((tab) => !tab.path && documents.isDirty(tab.id) && documents.get(tab.id)?.text.trim())
-      if (unsaved) {
-        const choice = await askDialog({
-          title: t("quitTitle"),
-          body: t("quitBody"),
-          actions: [
-            { id: "stay", label: t("cancel"), tone: "ghost" },
-            { id: "quit", label: t("stillQuit"), tone: "danger" },
-          ],
-        })
-        if (choice.action !== "quit") return
-      }
       try {
-        await flushPersistSession()
-      } catch {
-        /* Closing should still succeed if settings cannot be written. */
+        if (await prepareToQuit()) await api.destroyWindow()
+      } catch (error) {
+        toast(explain(error))
+      } finally {
+        closing = false
       }
-      closing = true
-      await api.destroyWindow()
     })()
   }).then((unlisten) => {
     if (cancelled) unlisten()
@@ -1329,6 +1440,7 @@ export function startWorkspace() {
         }
       }
     } finally {
+      if (!cancelled) await restoreDrafts(() => cancelled)
       if (!cancelled) useWorkspace.getState().setReady(true)
     }
   })()

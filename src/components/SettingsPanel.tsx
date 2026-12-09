@@ -9,6 +9,7 @@ import { EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../
 import { editorBridge } from "../editor/bridge"
 import { t, type Key } from "../i18n"
 import { useWorkspace } from "../store"
+import { useDialogFocus } from "./useDialogFocus"
 import {
   clearRecentRoots,
   persistPreference,
@@ -480,15 +481,18 @@ function AiModelDialog({
 }) {
   const [testing, setTesting] = useState(false)
   const vendor = getVendor(draft.preset)
+  const dialog = useDialogFocus<HTMLDivElement>(true, onClose)
 
   return (
     <div
       className="settings-ai-dialog-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        onClose()
       }}
     >
-      <div className="settings-ai-dialog" role="dialog">
+      <div className="settings-ai-dialog" role="dialog" aria-modal="true" aria-label={draft.id ? t("aiEditModel") : t("aiAddModel")} ref={dialog} tabIndex={-1}>
         <header>
           <h4>{draft.id ? t("aiEditModel") : t("aiAddModel")}</h4>
           <button aria-label={t("close")} onClick={onClose} type="button">
@@ -499,6 +503,7 @@ function AiModelDialog({
           <label>
             <span>{t("aiProviderPreset")}</span>
             <select
+              data-dialog-initial
               onChange={(event) => {
                 const preset = event.target.value
                 const next = getVendor(preset)
@@ -753,6 +758,8 @@ function SectionBody({ section }: { section: Section }) {
 export function SettingsPanel() {
   const open = useWorkspace((state) => state.settingsOpen)
   const section = useWorkspace((state) => state.settingsSection)
+  const close = () => useWorkspace.getState().setSettingsOpen(false)
+  const dialog = useDialogFocus<HTMLDivElement>(open, close)
 
   if (!open) return null
 
@@ -760,16 +767,18 @@ export function SettingsPanel() {
     <div
       className="dialog-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) useWorkspace.getState().setSettingsOpen(false)
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        close()
       }}
     >
-      <div className="dialog settings-dialog" role="dialog">
+      <div className="dialog settings-dialog" role="dialog" aria-modal="true" aria-label={t("settings")} ref={dialog} tabIndex={-1}>
         <header className="settings-header">
           <h2>{t("settings")}</h2>
           <button
             aria-label={t("close")}
             className="settings-close"
-            onClick={() => useWorkspace.getState().setSettingsOpen(false)}
+            onClick={close}
             type="button"
           >
             ×

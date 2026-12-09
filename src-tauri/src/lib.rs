@@ -2,6 +2,8 @@ mod ai_chat;
 mod ai_config;
 mod commands;
 mod files;
+mod resources;
+mod recovery;
 mod settings;
 mod state;
 mod watcher;
@@ -14,7 +16,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .manage(recovery::Recovery::default())
         .invoke_handler(tauri::generate_handler![
+            recovery::checkpoint_draft,
+            recovery::recover_drafts,
             commands::pick_folder,
             commands::open_known_root,
             commands::pick_markdown_file,

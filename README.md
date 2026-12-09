@@ -44,17 +44,18 @@ Brand colors from the logo: `#2c2c2c` · `#e0620d`.
 | | 中文 | English |
 | --- | --- | --- |
 | **Live preview** | 标题、强调、链接、图片、任务列表、代码块、表格等；光标处露源码 | Headings, emphasis, links, images, tasks, fences, tables; reveal source under the caret |
-| **Workspace** | 文件夹树、多标签、最近打开、大纲跳转 | Folder tree, tabs, recent files, outline jump |
-| **Save** | 自动 / 手动保存、原子写入、UTF-8、外部冲突提示 | Auto / manual save, atomic write, UTF-8, external change prompts |
+| **Workspace** | 文件夹树、多标签、大纲、正文 `[TOC]` 与跨笔记章节跳转 | Folder tree, tabs, outline, live `[TOC]` and cross-note heading links |
+| **Save** | 手动 / 自动保存；写入失败可重试或另存。异常退出后恢复最近的本地草稿，不覆盖原文件 | Manual / auto-save, retry or Save As on failure, and crash recovery into separate drafts |
 | **Writing aids** | 查找替换、跨文件搜索、字数、格式工具栏、专注 / 打字机 / 只读 | Find & replace, workspace search, counts, format bar, focus / typewriter / read-only |
-| **Images** | 粘贴 / 拖放写入 `assets`，导出自包含 HTML | Paste / drop into `assets`, self-contained HTML export |
+| **Images** | 跨目录另存随文复制相对图片。导出 HTML 时，小图内嵌；大图保存在同级 `assets/`，交付时一并带走 | Relative images travel with Save As. HTML embeds small local images; distribute its `assets/` folder for large ones. |
+| **PDF** | 文件菜单或命令面板 → 导出 PDF（打印）→ 选择“另存为 PDF”或 PDF 打印机。正文可搜索，长表跨页重复表头。 | File menu or command palette → Export PDF (Print) → choose Save as PDF or a PDF printer. Text stays searchable and table headers repeat. |
 | **Appearance** | 浅色 / 深色 / 跟随系统，字号与行宽可调，中英界面 | Light / dark / system, tunable size & measure, zh/en |
 | **Math & diagrams** | KaTeX、Mermaid（按需加载） | KaTeX & Mermaid (lazy-loaded) |
 | **AI assist** | 多供应商流式润色（可选，密钥存系统钥匙串） | Optional multi-provider streaming polish (keys in OS keyring) |
 
 ### Roadmap · 规划
 
-- PDF / rich-text export · PDF / 富文本导出  
+- Word / rich-text export · Word / 富文本导出
 - `[[wikilink]]` completion · 双链补全  
 - Installer releases & auto-update · 安装包发布与自动更新  
 

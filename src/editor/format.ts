@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language"
-import type { Text } from "@codemirror/state"
+import { EditorSelection, type ChangeSet, type Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 
@@ -51,29 +51,58 @@ function canEdit(view: EditorView): boolean {
   return !view.state.readOnly
 }
 
-function wrap(view: EditorView, before: string, after = before): boolean {
+// An empty pair or a pair touching other Markdown markers can be ambiguous to
+// the parser. Keep its exact inverse while the document and selection match.
+const lastWrap = new WeakMap<EditorView, {
+  doc: Text
+  marker: string
+  selection: EditorSelection
+  inverse: ChangeSet
+  original: EditorSelection
+}>()
+
+function selectedWrapper(view: EditorView, nodeName: string) {
+  const { from, to, empty } = view.state.selection.main
+  if (empty) return null
+  let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(from, 1)
+  for (; node; node = node.parent) {
+    if (node.name !== nodeName) continue
+    const open = node.firstChild
+    const close = node.lastChild
+    if (!open || !close || open.to > close.from) continue
+    if ((from === node.from && to === node.to) || (from === open.to && to === close.from)) {
+      return { open, close }
+    }
+  }
+  return null
+}
+
+function wrap(view: EditorView, marker: string, nodeName: string): boolean {
   if (!canEdit(view)) return false
-  const selection = view.state.selection.main
-  const text = view.state.doc.sliceString(selection.from, selection.to)
-  if (selection.empty) {
-    view.dispatch({
-      changes: { from: selection.from, insert: before + after },
-      selection: { anchor: selection.from + before.length },
-    })
+  const { state } = view
+  const last = lastWrap.get(view)
+  if (last && last.doc === state.doc && last.marker === marker && last.selection.eq(state.selection)) {
+    view.dispatch({ changes: last.inverse, selection: last.original })
+    lastWrap.delete(view)
     return true
   }
-  const wrapped = text.startsWith(before) && text.endsWith(after) && text.length >= before.length + after.length
-  if (wrapped) {
-    const inner = text.slice(before.length, text.length - after.length)
-    view.dispatch({
-      changes: { from: selection.from, to: selection.to, insert: inner },
-      selection: { anchor: selection.from, head: selection.from + inner.length },
-    })
-    return true
-  }
-  view.dispatch({
-    changes: { from: selection.from, to: selection.to, insert: before + text + after },
-    selection: { anchor: selection.from + before.length, head: selection.to + before.length },
+
+  const { from, to, anchor, head } = state.selection.main
+  const pair = selectedWrapper(view, nodeName)
+  const changes = state.changes(pair
+    ? [{ from: pair.open.from, to: pair.open.to }, { from: pair.close.from, to: pair.close.to }]
+    : [{ from, insert: marker }, { from: to, insert: marker }])
+  const transaction = state.update({
+    changes,
+    selection: pair ? state.selection.map(changes) : EditorSelection.single(anchor + marker.length, head + marker.length),
+  })
+  view.dispatch(transaction)
+  lastWrap.set(view, {
+    doc: transaction.newDoc,
+    marker,
+    selection: transaction.newSelection,
+    inverse: transaction.changes.invert(state.doc),
+    original: state.selection,
   })
   return true
 }
@@ -137,19 +166,19 @@ function toggleLinePrefix(view: EditorView, prefix: string, pattern: RegExp) {
 }
 
 export function toggleBold(view: EditorView): boolean {
-  return wrap(view, "**")
+  return wrap(view, "**", "StrongEmphasis")
 }
 
 export function toggleItalic(view: EditorView): boolean {
-  return wrap(view, "*")
+  return wrap(view, "*", "Emphasis")
 }
 
 export function toggleStrike(view: EditorView): boolean {
-  return wrap(view, "~~")
+  return wrap(view, "~~", "Strikethrough")
 }
 
 export function toggleInlineCode(view: EditorView): boolean {
-  return wrap(view, "`")
+  return wrap(view, "`", "InlineCode")
 }
 
 export function insertLink(view: EditorView): boolean {
@@ -173,7 +202,7 @@ export function setHeading(view: EditorView, level: number): boolean {
   const next =
     current && current[1].length === level
       ? stripped
-      : `${"#".repeat(level)} ${stripped}`.trimEnd()
+      : `${"#".repeat(level)} ${stripped}`
   view.dispatch({
     changes: { from: line.from, to: line.to, insert: next },
     selection: { anchor: line.from + next.length },

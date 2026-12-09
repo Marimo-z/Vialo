@@ -1,10 +1,7 @@
 import katexCss from "katex/dist/katex.min.css?raw"
 import { currentLang } from "../i18n"
+import { decodeHtmlAttribute, type ImageEdit } from "../lib/noteResources"
 import { finalizeRenderedMarkdown, type RenderMarkdownOptions } from "./markdown"
-
-const INLINE_LIMIT = 5 * 1024 * 1024
-
-export { INLINE_LIMIT }
 
 export type ExportCopy = {
   source: string
@@ -14,6 +11,7 @@ export type ExportCopy = {
 export type ResolvedImage = {
   src: string
   copy?: ExportCopy
+  suffix?: string
 }
 
 function escapeHtml(value: string): string {
@@ -31,19 +29,6 @@ function escapeHtml(value: string): string {
         return "&#39;"
     }
   })
-}
-
-function replaceImages(html: string, map: Map<string, string>): string {
-  return html.replace(/<img\b[^>]*>/g, (tag) => tag.replace(/\ssrc="([^"]*)"/, (_match, src: string) => ` src="${map.get(src) ?? src}"`))
-}
-
-function imageSources(html: string): string[] {
-  const sources = new Set<string>()
-  for (const tag of html.match(/<img\b[^>]*>/g) ?? []) {
-    const match = /\ssrc="([^"]*)"/.exec(tag)
-    if (match) sources.add(match[1])
-  }
-  return [...sources]
 }
 
 const exportCss = `
@@ -73,7 +58,7 @@ export async function buildExportDocument(options: {
   title: string
   resolveImage: (src: string) => Promise<ResolvedImage>
   bare?: boolean
-} & RenderMarkdownOptions): Promise<{ html: string; copies: ExportCopy[] }> {
+} & RenderMarkdownOptions): Promise<{ html: string; copies: ExportCopy[]; images: ImageEdit[] }> {
   const body = await finalizeRenderedMarkdown(options.markdown, {
     inlineMath: options.inlineMath,
     blockMath: options.blockMath,
@@ -81,16 +66,11 @@ export async function buildExportDocument(options: {
   })
   const hasMath = body.includes("katex")
   const copies: ExportCopy[] = []
-  const map = new Map<string, string>()
-  for (const src of imageSources(body)) {
-    const resolved = await options.resolveImage(src)
-    map.set(src, resolved.src)
-    if (resolved.copy) copies.push(resolved.copy)
-  }
+  const images: ImageEdit[] = []
   const language = currentLang() === "zh" ? "zh-CN" : "en"
   const mathCss = hasMath ? `\n${katexCss.replace(/<\/style/gi, "<\\/style")}` : ""
   const style = options.bare ? "" : `<style>${exportCss}${mathCss}</style>\n`
-  const html = `<!DOCTYPE html>
+  let html = `<!DOCTYPE html>
 <html lang="${language}">
 <head>
 <meta charset="utf-8">
@@ -99,9 +79,42 @@ export async function buildExportDocument(options: {
 ${style}</head>
 <body>
 <article>
-${replaceImages(body, map)}
+`
+  const cache = new Map<string, ResolvedImage>()
+  const names = new Map<string, string>(), used = new Set<string>()
+  let last = 0
+  for (const match of body.matchAll(/<img\b[^>]*?\ssrc="([^"]*)"/g)) {
+    const raw = match[1], src = decodeHtmlAttribute(raw)
+    let resolved = cache.get(src)
+    if (!resolved) {
+      resolved = await options.resolveImage(src)
+      cache.set(src, resolved)
+    }
+    const end = match.index! + match[0].length - 1
+    html += body.slice(last, end - raw.length)
+    if (resolved.copy) {
+      const { source, fileName } = resolved.copy
+      let name = names.get(source)
+      if (!name) {
+        const dot = fileName.lastIndexOf("."), stem = dot > 0 ? fileName.slice(0, dot) : fileName
+        const ext = dot > 0 ? fileName.slice(dot) : ""
+        name = fileName
+        for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem}-${n}${ext}`
+        names.set(source, name)
+        used.add(name.toLowerCase())
+        copies.push({ source, fileName: name })
+      }
+      const replacement = escapeHtml(`assets/${encodeURIComponent(name)}`)
+      images.push({ from: html.length, to: html.length + replacement.length, source })
+      html += replacement + escapeHtml(resolved.suffix ?? "")
+    } else {
+      html += escapeHtml(resolved.src)
+    }
+    last = end
+  }
+  html += `${body.slice(last)}
 </article>
 </body>
 </html>`
-  return { html, copies }
+  return { html, copies, images }
 }

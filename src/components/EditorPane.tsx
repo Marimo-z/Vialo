@@ -1,9 +1,10 @@
 import { moveLineDown, moveLineUp, redo, selectAll, undo } from "@codemirror/commands"
-import type { EditorState } from "@codemirror/state"
+import type { EditorState, StateEffect } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { useEffect, useRef } from "react"
 import { documents } from "../docs"
 import { editorBridge, type EditorHandle, type EditorViewState } from "../editor/bridge"
+import { applyScrollTop } from "../editor/scrollRestore"
 import {
   copyAsHtml,
   copyAsMarkdown,
@@ -55,7 +56,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
   const states = new Map<string, EditorState>()
   const generations = new Map<string, number>()
   const scrolls = new Map<string, number>()
+  const snapshots = new Map<string, StateEffect<unknown>>()
   let currentId: string | null = null
+  let pendingJump: { id: string; pos: number } | null = null
   let sourceMode = false
   let noteDir = ""
   let typewriter = false
@@ -72,17 +75,23 @@ function createHandle(parent: HTMLElement): EditorHandle {
     editorBridge.onDoc(currentId, text, line, update.docChanged)
   })
   const view = new EditorView({ parent, state: createState("", editorExtensions(listener)) })
+
+  function rememberScroll(id: string) {
+    scrolls.set(id, view.scrollDOM.scrollTop)
+    snapshots.set(id, view.scrollSnapshot())
+  }
+
   return {
     view,
     open(spec: OpenSpec) {
-      if (currentId && currentId !== spec.id) {
-        scrolls.set(currentId, view.scrollDOM.scrollTop)
-      }
+      if (currentId) rememberScroll(currentId)
       if (generations.get(spec.id) !== spec.generation) {
         states.delete(spec.id)
         scrolls.delete(spec.id)
+        snapshots.delete(spec.id)
         generations.set(spec.id, spec.generation)
       }
+      const hadState = states.has(spec.id)
       let state = states.get(spec.id)
       if (!state) {
         state = createState(spec.text, editorExtensions(listener))
@@ -97,22 +106,32 @@ function createHandle(parent: HTMLElement): EditorHandle {
       autoPair = spec.autoPair
       smartPaste = spec.smartPaste
       if (view.state !== state) view.setState(state)
-      view.dispatch({
-        effects: [
-          ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
-          spellcheckCompartment.reconfigure(spellcheckExtension(useWorkspace.getState().spellcheck)),
-        ],
-      })
-      if (spec.viewState) {
+
+      const snapshot = snapshots.get(spec.id)
+      const effects = [
+        ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
+        spellcheckCompartment.reconfigure(spellcheckExtension(useWorkspace.getState().spellcheck)),
+        ...(snapshot ? [snapshot] : []),
+      ]
+      // Fresh documents need the session cursor; cached tabs already carry it.
+      // Never scrollIntoView here — that would discard the saved viewport.
+      if (!hadState && spec.viewState) {
         const cursor = Math.max(0, Math.min(spec.viewState.cursor, view.state.doc.length))
-        view.dispatch({ selection: { anchor: cursor } })
-        view.scrollDOM.scrollTop = spec.viewState.scrollTop
-        scrolls.set(spec.id, spec.viewState.scrollTop)
+        view.dispatch({ effects, selection: { anchor: cursor }, scrollIntoView: false })
       } else {
-        // New notes (and tabs without a remembered view) must start at the top;
-        // CodeMirror keeps the previous scrollDOM position across setState.
-        view.scrollDOM.scrollTop = scrolls.get(spec.id) ?? 0
+        view.dispatch({ effects, scrollIntoView: false })
       }
+
+      if (!snapshot) {
+        const top = spec.viewState?.scrollTop ?? scrolls.get(spec.id) ?? 0
+        applyScrollTop(view, top)
+        scrolls.set(spec.id, top)
+      }
+
+      // React may open the target tab after the link handler returns. Apply
+      // its jump only after switching documents and restoring that tab's view.
+      if (pendingJump?.id === spec.id) this.scrollTo(pendingJump.pos)
+      pendingJump = null
       view.focus()
     },
     insert(text) {
@@ -130,6 +149,10 @@ function createHandle(parent: HTMLElement): EditorHandle {
         effects: EditorView.scrollIntoView(clamped, { y: "center" }),
       })
       view.focus()
+    },
+    scrollToDocument(id, pos) {
+      if (currentId === id) this.scrollTo(pos)
+      else pendingJump = { id, pos }
     },
     getViewState() {
       return {
@@ -253,6 +276,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       states.delete(id)
       generations.delete(id)
       scrolls.delete(id)
+      snapshots.delete(id)
     },
     destroy() {
       view.destroy()

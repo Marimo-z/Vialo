@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { editorBridge } from "../editor/bridge"
+import { exportActivePdf } from "../export/pdfAction"
 import { currentLang, t } from "../i18n"
 import { useWorkspace } from "../store"
 import {
@@ -97,6 +98,7 @@ export function MenuBar() {
         },
         { id: "sep-export", sep: true },
         { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", action: () => void exportActive() },
+        { id: "exportPdf", label: t("exportPdf"), action: () => void exportActivePdf() },
         {
           id: "preferences",
           label: t("preferences"),

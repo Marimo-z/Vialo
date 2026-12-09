@@ -89,11 +89,17 @@ export function applyTheme(theme: ThemeChoice) {
   const dark =
     theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   document.documentElement.dataset.theme = dark ? "dark" : "light"
+  rememberBootHint("theme", theme)
   applyDocumentLang()
+}
+
+function rememberBootHint(key: "theme" | "locale", value: string) {
+  try { localStorage.setItem(`vialo.boot.${key}`, value) } catch { /* Native settings still apply. */ }
 }
 
 export function applyDocumentLang() {
   document.documentElement.lang = currentLang() === "zh" ? "zh-CN" : "en"
+  rememberBootHint("locale", useWorkspace.getState().locale)
 }
 
 export function applyTypography(

@@ -14,6 +14,8 @@ export function typewriterExtension() {
           return
         }
         if (!update.selectionSet || !update.state.selection.main.empty) return
+        // Ignore tab restore / mode toggles so they can keep the saved viewport.
+        if (!update.transactions.some((tr) => tr.isUserEvent("select"))) return
         const view = update.view
         const head = view.state.selection.main.head
         const coords = view.coordsAtPos(head)

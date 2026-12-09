@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest"
-import { extractOutline, outlineHasChildren, outlineIsVisible } from "./outline"
+import { extractOutline, outlineHasChildren, outlineIsVisible, parseOutline } from "./outline"
 
 describe("extractOutline", () => {
+  it("indexes real TOCs and visible headings only, preserving normalized editor coordinates", () => {
+    const lines = [
+      "---", "# YAML", "[TOC]", "---", "[TOC]", "# **安装**", "### 安装-1", "安装", "----",
+      "~~~markdown", "[TOC]", "# 围栏", "~~~", "", "    [TOC]", "    # 缩进", "",
+      "\\[TOC]", "正文中的 [TOC]", "", "## [`API`](url) &amp; 中文 ###", "## !!!", "## !!!",
+    ]
+    const doc = lines.join("\r\n")
+    const { tocLines, headings } = parseOutline(doc)
+    expect(tocLines).toEqual([5])
+    expect(headings.map(({ slug, line }) => [slug, line])).toEqual([
+      ["安装", 6], ["安装-1", 7], ["安装-2", 8], ["api-中文", 21], ["section", 22], ["section-1", 23],
+    ])
+    for (const heading of headings) expect(heading.pos).toBe(lines.slice(0, heading.line - 1).join("\n").length + 1)
+    expect(extractOutline(doc)[0]).toEqual({ level: 1, line: 6, pos: headings[0].pos, text: "安装" })
+  })
+
   it("reads ATX and Setext headings with document offsets", () => {
     const markdown = "# Alpha\n\n## Beta\n\nHello\n\nSetext title\n=======\n"
     const headings = extractOutline(markdown)

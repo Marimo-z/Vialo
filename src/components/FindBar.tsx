@@ -8,6 +8,7 @@ import { useWorkspace } from "../store"
 export function FindBar() {
   const open = useWorkspace((state) => state.findOpen)
   const replaceOpen = useWorkspace((state) => state.replaceOpen)
+  const readOnly = useWorkspace((state) => state.readOnlyMode)
   const activeId = useWorkspace((state) => state.activeId)
   const [query, setQuery] = useState("")
   const [replacement, setReplacement] = useState("")
@@ -75,15 +76,16 @@ export function FindBar() {
       }}
     >
       <input id="vialo-find" onChange={(event) => { setQuery(event.target.value); setIndex(0) }} placeholder={t("searchPlaceholder")} value={query} />
-      {replaceOpen ? <input onChange={(event) => setReplacement(event.target.value)} placeholder={t("replacePlaceholder")} value={replacement} /> : null}
-      <button onClick={() => setCaseSensitive((value) => !value)} type="button">{caseSensitive ? "Aa" : "aa"}</button>
-      <button onClick={() => setRegexp((value) => !value)} type="button">.*</button>
+      {replaceOpen ? <input disabled={readOnly} onChange={(event) => setReplacement(event.target.value)} placeholder={t("replacePlaceholder")} value={replacement} /> : null}
+      <button aria-pressed={caseSensitive} onClick={() => setCaseSensitive((value) => !value)} type="button">{caseSensitive ? "Aa" : "aa"}</button>
+      <button aria-pressed={regexp} onClick={() => setRegexp((value) => !value)} type="button">.*</button>
       <span className="find-count">{invalid ? t("invalidRegex") : list.length ? `${index + 1}/${list.length}` : t("noMatches")}</span>
       <button onClick={() => step(-1)} type="button">{t("findPrev")}</button>
       <button onClick={() => step(1)} type="button">{t("findNext")}</button>
       {replaceOpen ? (
         <>
           <button
+            disabled={readOnly}
             onClick={() => {
               const view = editorBridge.current?.view
               const match = list[index]
@@ -96,6 +98,7 @@ export function FindBar() {
             {t("replaceOne")}
           </button>
           <button
+            disabled={readOnly}
             onClick={() => {
               const view = editorBridge.current?.view
               if (!view || !list.length) return

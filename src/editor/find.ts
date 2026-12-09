@@ -78,6 +78,7 @@ export function findHighlight() {
 }
 
 export function replaceMatches(view: EditorView, matches: { from: number; to: number }[], replacement: string, only?: { from: number; to: number }) {
+  if (view.state.readOnly) return
   const changes = (only ? matches.filter((match) => match.from === only.from && match.to === only.to) : matches).map((match) => ({
     from: match.from,
     to: match.to,

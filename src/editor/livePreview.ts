@@ -2,8 +2,10 @@ import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
+import { editorBridge } from "./bridge"
 import { fenceInfo, findMathRanges, renderKatex, renderMermaid } from "./diagrams"
 import { fenceBodyRange, findFences } from "./format"
+import { isTocLine, parseOutline, renderToc, type AnchoredHeading } from "./outline"
 import { useWorkspace } from "../store"
 import {
   findTableAt,
@@ -196,6 +198,48 @@ class FrontWidget extends WidgetType {
   ignoreEvent() {
     return false
   }
+}
+
+class TocWidget extends WidgetType {
+  constructor(readonly headings: AnchoredHeading[]) { super() }
+  eq(other: TocWidget) { return this.headings === other.headings }
+  toDOM(view: EditorView) {
+    const template = document.createElement("template")
+    template.innerHTML = renderToc(this.headings)
+    const nav = template.content.firstElementChild as HTMLElement
+    nav.addEventListener("mousedown", (event) => {
+      if (event.target instanceof Element && event.target.closest("a")) event.preventDefault()
+    })
+    nav.addEventListener("click", (event) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null
+      if (!link) return
+      event.preventDefault()
+      const heading = this.headings.find(({ slug }) => link.getAttribute("href") === `#${slug}`)
+      if (heading) {
+        view.dispatch({ selection: { anchor: heading.pos }, effects: EditorView.scrollIntoView(heading.pos, { y: "center" }) })
+        view.focus()
+      }
+    })
+    return nav
+  }
+  ignoreEvent(event: Event) { return event.target instanceof Element && !!event.target.closest("a") }
+}
+
+type TocIndex = Pick<ReturnType<typeof parseOutline>, "headings" | "tocLines">
+const tocCache = new WeakMap<EditorState["doc"], TocIndex>()
+function tocIndex(doc: EditorState["doc"]): TocIndex {
+  const cached = tocCache.get(doc)
+  if (cached) return cached
+  // Only allocate/parse the full text if there is a candidate marker.
+  let index: TocIndex = { headings: [], tocLines: [] }
+  for (const line of doc.iterLines()) {
+    if (!isTocLine(line)) continue
+    const { headings, tocLines } = parseOutline(doc.toString())
+    index = { headings, tocLines }
+    break
+  }
+  tocCache.set(doc, index)
+  return index
 }
 
 class TableWidget extends WidgetType {
@@ -636,9 +680,17 @@ function build(state: EditorState): DecorationSet {
   const preview = state.facet(previewOptionsFacet)
   const replaces: ReplaceSpan[] = []
   const styles: StyleSpan[] = []
+  const links: { from: number; to: number; href: string }[] = []
   const lines = new Map<number, Set<string>>()
   // Range selections need real text under the caret path; keep block widgets collapsed only for carets.
   const selecting = state.selection.ranges.some((range) => !range.empty)
+  const toc = tocIndex(doc)
+  for (const number of toc.tocLines) {
+    const line = doc.line(number)
+    const editingMarker = state.selection.ranges.some((range) => range.empty && range.head > line.from && range.head <= line.to)
+    if (!state.readOnly && (editingMarker || selecting)) continue
+    replaces.push({ from: line.from, to: line.to, deco: Decoration.replace({ widget: new TocWidget(toc.headings), block: true }) })
+  }
   const matter = frontMatter(state)
   const matterConcealed = !!matter && !selectionCovers(state, matter.from, matter.to) && !selecting
   if (matter) {
@@ -697,6 +749,13 @@ function build(state: EditorState): DecorationSet {
       if (node.name === "Link") {
         const marks = node.getChildren("LinkMark")
         if (marks.length >= 2 && marks[0].to < marks[1].from) styles.push({ from: marks[0].to, to: marks[1].from, className: "vp-link" })
+        const url = node.getChild("URL")
+        if (url && marks.length >= 2 && marks[0].to < marks[1].from && !concealedMatter && (!active || state.readOnly)) {
+          const href = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "")
+          if (/^(?:#|(?!(?:[a-z][\w+.-]*:|\/\/))[^#]+\.(?:md|markdown)#)/i.test(href)) {
+            links.push({ from: marks[0].to, to: marks[1].from, href })
+          }
+        }
         if (!active) {
           for (let child = node.firstChild; child; child = child.nextSibling) {
             if (child.name === "LinkMark" || child.name === "URL") replaces.push(hide(child.from, child.to))
@@ -850,6 +909,9 @@ function build(state: EditorState): DecorationSet {
   const built = []
   for (const span of accepted) built.push(span.deco.range(span.from, span.to))
   for (const piece of painted) built.push(Decoration.mark({ class: piece.classes.join(" ") }).range(piece.from, piece.to))
+  for (const link of links) built.push(Decoration.mark({
+    tagName: "a", attributes: { href: link.href, "data-note-link": "" },
+  }).range(link.from, link.to))
   for (const [from, classes] of lines) built.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
   return Decoration.set(built, true)
 }
@@ -918,6 +980,26 @@ function safeBuild(state: EditorState): DecorationSet {
   }
 }
 
+const tocTheme = EditorView.baseTheme({
+  ".vp-toc": { padding: ".35em 0", whiteSpace: "normal" },
+  ".vp-toc ul": { margin: "0", paddingInlineStart: "1.5em" },
+  ".vp-toc a, a[data-note-link]": { color: "var(--link)", cursor: "pointer" },
+})
+
 export function livePreview() {
-  return [liveField, ViewPlugin.fromClass(TreeWatcher), ViewPlugin.fromClass(TableFocusPainter)]
+  const noteLink = (event: MouseEvent) => event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-note-link]") : null
+  return [liveField, tocTheme, ViewPlugin.fromClass(TreeWatcher), ViewPlugin.fromClass(TableFocusPainter), EditorView.domEventHandlers({
+    mousedown(event) {
+      if (event.button !== 0 || !noteLink(event)) return false
+      event.preventDefault()
+      return true
+    },
+    click(event) {
+      const link = noteLink(event)
+      if (!link) return false
+      event.preventDefault()
+      editorBridge.onLink(link.getAttribute("href")!)
+      return true
+    },
+  })]
 }

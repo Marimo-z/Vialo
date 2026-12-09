@@ -3,9 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Vialo</title>
+    <script>
+      // Paint the window before the editor bundle or native settings arrive.
+      // These two hints are not the source of truth for preferences.
+      (() => {
+        let theme, locale;
+        try {
+          theme = localStorage.getItem("vialo.boot.theme");
+          locale = localStorage.getItem("vialo.boot.locale");
+        } catch { /* Storage is optional on first paint. */ }
+        const root = document.documentElement;
+        root.dataset.theme = theme === "light" || theme === "dark" ? theme
+          : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        root.lang = (locale === "en" || locale === "zh" ? locale : navigator.language).startsWith("zh") ? "zh-CN" : "en";
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/launch.css" />
   </head>
   <body>
+    <div id="launch-screen" role="status">
+      <div class="launch-lockup">
+        <div class="launch-signature">
+          <img src="/src/assets/brand/vialo-mark.svg" width="48" height="48" alt="" />
+          <span>Vialo</span>
+        </div>
+        <div class="launch-rule" aria-hidden="true"></div>
+        <span class="launch-caption"><span lang="zh-CN">正在打开工作区</span><span lang="en">Opening workspace</span></span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

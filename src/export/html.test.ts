@@ -7,7 +7,7 @@ describe("renderMarkdown", () => {
     const html = renderMarkdown(
       "# Hello\n\n**bold** and ~~gone~~\n\n- [x] done\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",
     )
-    expect(html).toContain("<h1>Hello</h1>")
+    expect(html).toContain('<h1 id="hello">Hello</h1>')
     expect(html).toContain("<strong>bold</strong>")
     expect(html).toContain("<s>gone</s>")
     expect(html).toContain('type="checkbox"')
@@ -54,6 +54,33 @@ describe("renderMarkdown", () => {
 })
 
 describe("buildExportDocument", () => {
+  it("exports plain HTML images without admitting HTML event handlers or code examples", async () => {
+    const seen: string[] = []
+    const doc = await buildExportDocument({
+      markdown: '<img alt="A [图]" src="folder/a &amp; b.png" width=72>\n\n`<img src=sample.png>`\n\n<img src=unsafe.png onerror=alert(1)>',
+      title: "Images",
+      resolveImage: async src => { seen.push(src); return { src: "data:image/png;base64,xxx" } },
+    })
+    expect(seen).toEqual(["folder/a & b.png"])
+    expect(doc.html).toContain('<img src="data:image/png;base64,xxx" alt="A [图]" width="72">')
+    expect(doc.html).toContain("&lt;img src=unsafe.png onerror=alert(1)&gt;")
+    expect(doc.html).toContain("<code>&lt;img src=sample.png&gt;</code>")
+  })
+
+  it("allocates different URLs for colliding sources, reuses repeats and targets only src attributes", async () => {
+    const doc = await buildExportDocument({
+      markdown: "📷 `assets/plot.png` ![A](one/plot.png) ![B](two/plot.png) ![A](one/plot.png) ![C](a&b.png)",
+      title: "assets/plot.png",
+      resolveImage: async src => ({ src, copy: { fileName: src.split("/").pop()!, source: src } }),
+    })
+    expect(doc.copies.map(copy => copy.fileName)).toEqual(["plot.png", "plot-2.png", "a&b.png"])
+    expect(doc.images.map(edit => doc.html.slice(edit.from, edit.to))).toEqual([
+      "assets/plot.png", "assets/plot-2.png", "assets/plot.png", "assets/a%26b.png",
+    ])
+    for (const edit of doc.images) expect(doc.html.slice(edit.from - 5, edit.from)).toBe('src="')
+    expect(doc.images.map(edit => edit.source)).toEqual(["one/plot.png", "two/plot.png", "one/plot.png", "a&b.png"])
+  })
+
   it("inlines small images and records copies for large ones", async () => {
     const document = await buildExportDocument({
       markdown: "![Small](assets/small.png)\n\n![Big](assets/big.png)\n",
@@ -76,7 +103,7 @@ describe("buildExportDocument", () => {
       bare: true,
       resolveImage: async (src) => ({ src }),
     })
-    expect(document.html).toContain("<h1>Hello</h1>")
+    expect(document.html).toContain('<h1 id="hello">Hello</h1>')
     expect(document.html).not.toContain("<style>")
   })
 

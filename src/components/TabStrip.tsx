@@ -45,9 +45,12 @@ export function TabStrip() {
               setMenu({ id: tab.id, anchor: anchorFromPoint(event.clientX, event.clientY) })
             }}
           >
-            <button className="tab-name" onClick={() => void activateTab(tab.id)} type="button">
+            <button aria-current={tab.id === activeId ? "page" : undefined} className="tab-name" onClick={() => void activateTab(tab.id)} title={tab.path ?? tab.recoveredFrom ?? undefined} type="button">
               {dirty[tab.id] ? <i /> : null}
-              {noteTitle(tab.path, t("untitled"))}
+              <span>
+                {!tab.path && tab.recoveredFrom !== undefined ? `${t("recoveredDraft")} · ` : ""}
+                {noteTitle(tab.path ?? tab.recoveredFrom ?? null, t("untitled"))}
+              </span>
             </button>
             <TipButton className="tab-close" onClick={() => void closeTab(tab.id)} placement="bottom" tip={t("close")}>
               ×

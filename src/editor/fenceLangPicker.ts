@@ -49,7 +49,7 @@ function measureBody(view: EditorView, fence: FenceInfo): Box | null {
   return {
     top,
     left: content.left - scroll.left + view.scrollDOM.scrollLeft + padLeft,
-    width: Math.max(160, content.width - padLeft - padRight),
+    width: Math.max(0, content.width - padLeft - padRight),
     height: Math.max(28, bottom - top),
   }
 }
@@ -217,7 +217,7 @@ class FenceLangPickerHost {
       return
     }
 
-    const { fence, corner } = measure.active
+    const { fence, corner, box } = measure.active
     const sameFence =
       this.fence &&
       this.fence.from === fence.from &&
@@ -233,10 +233,11 @@ class FenceLangPickerHost {
     this.resetQuery = false
 
     this.picker.style.display = "flex"
-    this.picker.style.width = `${PICKER_WIDTH}px`
+    const width = Math.min(PICKER_WIDTH, Math.max(0, box.width - 2 * PICKER_INSET))
+    this.picker.style.width = `${width}px`
     // Pin to the painted last-line bottom-right (not a padded block estimate).
     const pickerHeight = this.input.offsetHeight || 30
-    this.picker.style.left = `${corner.right - PICKER_WIDTH - PICKER_INSET}px`
+    this.picker.style.left = `${corner.right - width - PICKER_INSET}px`
     this.picker.style.top = `${corner.bottom - pickerHeight - PICKER_INSET}px`
     if (this.focused) this.renderList()
   }

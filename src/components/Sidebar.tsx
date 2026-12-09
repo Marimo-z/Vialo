@@ -11,6 +11,7 @@ import {
   createEntry,
   deleteEntry,
   duplicateEntry,
+  newUntitled,
   openFolder,
   openGlobalSearch,
   openPath,
@@ -296,9 +297,10 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
   }
 
   return (
-    <aside className="sidebar" style={{ width }}>
+    <aside className="sidebar" id="sidebar-panel" style={{ width }}>
       <div className="sidebar-tabs">
         <button
+          aria-pressed={mode === "files"}
           className={mode === "files" ? "is-on" : ""}
           onClick={() => setSidebarMode("files")}
           type="button"
@@ -306,6 +308,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           {t("files")}
         </button>
         <button
+          aria-pressed={mode === "search"}
           className={mode === "search" ? "is-on" : ""}
           onClick={() => setSidebarMode("search")}
           type="button"
@@ -313,6 +316,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           {t("search")}
         </button>
         <button
+          aria-pressed={mode === "outline"}
           className={mode === "outline" ? "is-on" : ""}
           onClick={() => setSidebarMode("outline")}
           type="button"
@@ -388,11 +392,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
                   <span>{path}</span>
                 </button>
               ))}
-              {!recent.length ? (
-                <button className="ghost-link" onClick={() => void openFolder()} type="button">
-                  {t("openFolder")}
-                </button>
-              ) : null}
+              {!recent.length ? <p className="recent-empty">{t("emptyRecentFolders")}</p> : null}
             </div>
           )}
         </div>
@@ -403,7 +403,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
           <IconTipButton
             onClick={() => {
               if (!root) {
-                void openFolder()
+                newUntitled()
                 return
               }
               void createEntry(root, false)

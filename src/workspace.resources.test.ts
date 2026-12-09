@@ -1,0 +1,68 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { api, type SavedNote } from "./api"
+import { documents } from "./docs"
+import { useWorkspace } from "./store"
+import { cycleLineEnding, exportActive, openTabFromNote, saveActiveAs } from "./workspace"
+
+vi.mock("./api", async importOriginal => {
+  const actual = await importOriginal<typeof import("./api")>()
+  return { ...actual, api: { ...actual.api, checkpointDraft: vi.fn(async () => {}) } }
+})
+
+const initial = useWorkspace.getState()
+beforeEach(() => {
+  useWorkspace.setState({ ...initial, root: "C:/old", autoSave: false, locale: "zh" })
+  vi.spyOn(api, "setTitle").mockResolvedValue()
+  vi.spyOn(api, "listDir").mockResolvedValue([])
+})
+afterEach(() => {
+  for (const { id } of useWorkspace.getState().tabs) documents.remove(id)
+  vi.restoreAllMocks()
+})
+
+describe("workspace image workflows", () => {
+  it("uses the written text and ending as baseline without discarding in-flight edits", async () => {
+    const text = "![a](a/plot.png)\n![b](b/plot.png)"
+    const id = openTabFromNote("C:/old/n.md", { text, lineEnding: "crlf" })
+    let finish!: (note: SavedNote) => void
+    const save = vi.spyOn(api, "saveNoteAs").mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const pending = saveActiveAs()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.calls[0].slice(1, 3)).toEqual([text, "crlf"])
+    expect(save.mock.calls[0][6].map(edit => edit.source)).toEqual(["a/plot.png", "b/plot.png"])
+    documents.setText(id, `编辑中\n${text.replace("a/plot.png", "changed.png")}`)
+    cycleLineEnding()
+    finish({ path: "C:/new/n.md", root: "C:/new", rootChanged: true, imagePaths: ["assets/plot.png", "assets/plot-2.png"] })
+    expect(await pending).toBe(true)
+    expect(documents.get(id)).toMatchObject({
+      savedText: "![a](assets/plot.png)\n![b](assets/plot-2.png)", savedLineEnding: "crlf",
+      text: "编辑中\n![a](changed.png)\n![b](assets/plot-2.png)", lineEnding: "lf",
+    })
+    expect(useWorkspace.getState().tabs[0].path).toBe("C:/new/n.md")
+    expect(useWorkspace.getState().tabs[0].lineEnding).toBe("lf")
+    expect(useWorkspace.getState().docGen[id]).toBe(1)
+    expect(useWorkspace.getState().dirty[id]).toBe(true)
+    expect(api.checkpointDraft).toHaveBeenCalledWith(id, {
+      text: documents.get(id)!.text, lineEnding: "lf", sourcePath: "C:/new/n.md",
+    })
+  })
+
+  it("names the inaccessible resource, leaves the original open and does not report export success", async () => {
+    const id = openTabFromNote("C:/old/n.md", { text: "# Old", lineEnding: "lf" })
+    const text = "![](folder/missing.png)"
+    documents.setText(id, text)
+    const error = "image-resource\nmissing\nfolder/missing.png"
+    vi.spyOn(api, "saveNoteAs").mockRejectedValue(error)
+    expect(await saveActiveAs()).toBe(false)
+    expect(documents.get(id)).toMatchObject({ text, savedText: "# Old" })
+    expect(useWorkspace.getState().tabs[0].path).toBe("C:/old/n.md")
+    expect(useWorkspace.getState().toast).toContain("folder/missing.png")
+    const exporting = vi.spyOn(api, "exportHtml").mockRejectedValue(error)
+    await exportActive()
+    const [, html, , note, images] = exporting.mock.calls[0]
+    expect(note).toBe("C:/old/n.md")
+    expect(images.map(edit => [html.slice(edit.from, edit.to), edit.source])).toEqual([["assets/missing.png", "folder/missing.png"]])
+    expect(useWorkspace.getState().toast).toContain("文件未写入: folder/missing.png")
+  })
+})

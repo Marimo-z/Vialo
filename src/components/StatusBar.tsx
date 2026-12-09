@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { countText } from "../editor/words"
-import { t } from "../i18n"
+import { currentLang, t } from "../i18n"
 import { useWorkspace } from "../store"
 import {
   cycleLineEnding,
@@ -96,8 +96,9 @@ export function StatusBar() {
     () => documents.get(activeId)?.cursorHead ?? 0,
     () => 0,
   )
-  const counts = countText(text)
-  const format = new Intl.NumberFormat(document.documentElement.lang || "en")
+  const counts = useMemo(() => countText(text), [text])
+  const lang = currentLang()
+  const format = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const cursorCol =
     activeId && cursorLine > 0
       ? cursorHead - (cursorHead <= 0 ? 0 : text.lastIndexOf("\n", cursorHead - 1) + 1) + 1
@@ -106,22 +107,22 @@ export function StatusBar() {
   return (
     <footer className="statusbar">
       <div className="status-left">
-        <IconTipButton onClick={toggleSidebar} tip={t("sidebar")}>
+        <IconTipButton aria-pressed={!collapsed} onClick={toggleSidebar} tip={t("sidebar")}>
           <IconSidebar collapsed={collapsed} />
         </IconTipButton>
-        <IconTipButton className={sourceMode && !splitPreview ? "is-on" : undefined} onClick={toggleSource} tip={t("toggleSource")}>
+        {activeId && <IconTipButton aria-pressed={sourceMode && !splitPreview} className={sourceMode && !splitPreview ? "is-on" : undefined} onClick={toggleSource} tip={t("toggleSource")}>
           <IconSource />
-        </IconTipButton>
-        <IconTipButton className={splitPreview ? "is-on" : undefined} onClick={toggleSplitPreview} tip={t("splitPreview")}>
+        </IconTipButton>}
+        <IconTipButton aria-pressed={splitPreview} className={splitPreview ? "is-on" : undefined} onClick={toggleSplitPreview} tip={t("splitPreview")}>
           <IconSplit />
         </IconTipButton>
-        <IconTipButton className={focusMode ? "is-on" : undefined} onClick={toggleFocusMode} tip={t("focusMode")}>
+        <IconTipButton aria-pressed={focusMode} className={focusMode ? "is-on" : undefined} onClick={toggleFocusMode} tip={t("focusMode")}>
           <IconFocus />
         </IconTipButton>
-        <IconTipButton className={typewriterMode ? "is-on" : undefined} onClick={toggleTypewriterMode} tip={t("typewriterMode")}>
+        <IconTipButton aria-pressed={typewriterMode} className={typewriterMode ? "is-on" : undefined} onClick={toggleTypewriterMode} tip={t("typewriterMode")}>
           <IconTypewriter />
         </IconTipButton>
-        <IconTipButton className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
+        <IconTipButton aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
           <IconReadOnly />
         </IconTipButton>
         {status ? <span className="status-note">{status}</span> : null}
@@ -131,23 +132,23 @@ export function StatusBar() {
           <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
             {autoSave ? t("autoSave") : t("manualSave")}
           </TipButton>
-          <TipButton className="status-chip" onClick={cycleLineEnding} tip={t("lineEnding")}>
+          {activeId && <TipButton className="status-chip" onClick={cycleLineEnding} tip={t("lineEnding")}>
             {ending === "crlf" ? "CRLF" : "LF"}
-          </TipButton>
+          </TipButton>}
         </div>
         {cursorLine > 0 ? (
           <span className="status-meta status-cursor" title={t("cursorPosition")}>
             {cursorLine}:{cursorCol}
           </span>
         ) : null}
-        <div className="status-group status-counts">
+        {activeId && <div className="status-group status-counts">
           <span className="status-meta">
             {format.format(counts.words)} {t("words")}
           </span>
           <span className="status-meta">
             {format.format(counts.chars)} {t("chars")}
           </span>
-        </div>
+        </div>}
       </div>
     </footer>
   )

@@ -8,7 +8,8 @@ import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
-import { setAiPanelWidth, toggleAiPanel } from "../prefs"
+import { toggleAiPanel } from "../prefs"
+import { PanelResizer } from "./PanelResizer"
 import { useWorkspace } from "../store"
 import { IconSettings } from "./icons"
 import { TipButton } from "./Tip"
@@ -83,9 +84,8 @@ function MarkdownBody({ source }: { source: string }) {
   return <div className="ai-md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-export function AiPanel() {
+export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }) {
   const open = useWorkspace((state) => state.aiPanelOpen)
-  const width = useWorkspace((state) => state.aiPanelWidth)
   const focusMode = useWorkspace((state) => state.focusMode)
   const config = useAiSession((state) => state.config)
   const mode = useAiSession((state) => state.mode)
@@ -99,28 +99,9 @@ export function AiPanel() {
   const truncated = useAiSession((state) => state.truncated)
   const contextChars = useAiSession((state) => state.contextChars)
   const lastPayload = useAiSession((state) => state.lastPayload)
-  const dragging = useRef(false)
   const threadEnd = useRef<HTMLDivElement>(null)
   const provider =
     config.providers.find((item) => item.id === config.activeProviderId) ?? config.providers[0] ?? null
-
-  useEffect(() => {
-    const onMove = (event: PointerEvent) => {
-      if (!dragging.current) return
-      const next = window.innerWidth - event.clientX
-      setAiPanelWidth(next)
-    }
-    const onUp = () => {
-      dragging.current = false
-      document.body.classList.remove("is-resizing", "is-resizing-ai")
-    }
-    window.addEventListener("pointermove", onMove)
-    window.addEventListener("pointerup", onUp)
-    return () => {
-      window.removeEventListener("pointermove", onMove)
-      window.removeEventListener("pointerup", onUp)
-    }
-  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -171,15 +152,8 @@ export function AiPanel() {
 
   return (
     <>
-      <div
-        className="ai-panel-resizer"
-        onPointerDown={(event) => {
-          event.preventDefault()
-          dragging.current = true
-          document.body.classList.add("is-resizing", "is-resizing-ai")
-        }}
-      />
-      <aside className={focusMode ? "ai-panel is-focus" : "ai-panel"} style={{ width }}>
+      <PanelResizer panel="ai" width={width} max={maxWidth} />
+      <aside id="ai-panel" className={focusMode ? "ai-panel is-focus" : "ai-panel"} style={{ width }}>
         <header className="ai-panel-header">
           <div className="ai-panel-header-left">
             <select

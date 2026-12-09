@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { editorBridge } from "../editor/bridge"
+import { exportActivePdf } from "../export/pdfAction"
 import { t } from "../i18n"
 import { baseName, noteTitle } from "../lib/paths"
 import { useWorkspace } from "../store"
@@ -23,6 +24,7 @@ import {
   toggleToolbar,
   toggleTypewriterMode,
 } from "../workspace"
+import { useDialogFocus } from "./useDialogFocus"
 
 type PaletteItem = {
   id: string
@@ -61,6 +63,7 @@ export function CommandPalette() {
       { id: "save", label: t("save"), shortcut: "Ctrl+S", run: () => void saveActive() },
       { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", run: () => void saveActiveAs() },
       { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", run: () => void exportActive() },
+      { id: "exportPdf", label: t("exportPdf"), run: exportActivePdf },
       {
         id: "find",
         label: t("find"),
@@ -141,18 +144,22 @@ export function CommandPalette() {
   const [files, setFiles] = useState<{ name: string; path: string }[]>([])
   const [loading, setLoading] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const listId = useId()
+  const dialog = useDialogFocus<HTMLDivElement>(open, close)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     setQuery("")
     setIndex(0)
-    window.setTimeout(() => input.current?.focus(), 0)
-  }, [open, mode])
+    if (dialog.current?.contains(document.activeElement)) input.current?.focus()
+  }, [dialog, open, mode])
 
   useEffect(() => {
     if (!open || mode !== "files") return
     if (!root) {
       setFiles([])
+      setLoading(false)
       return
     }
     let cancelled = false
@@ -201,9 +208,13 @@ export function CommandPalette() {
       .map((entry) => entry.item)
   }, [commands, files, mode, query])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setIndex(0)
   }, [query, mode, items.length])
+
+  useLayoutEffect(() => {
+    if (open) list.current?.children[index]?.scrollIntoView?.({ block: "nearest" })
+  }, [index, open])
 
   if (!open) return null
 
@@ -214,6 +225,11 @@ export function CommandPalette() {
   function run(item: PaletteItem) {
     close()
     void item.run()
+  }
+
+  function switchMode(next: "files" | "commands") {
+    useWorkspace.getState().setPaletteOpen(true, next)
+    input.current?.focus()
   }
 
   const empty =
@@ -229,14 +245,30 @@ export function CommandPalette() {
     <div
       className="dialog-backdrop palette-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close()
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        close()
       }}
     >
-      <div className="palette" role="dialog">
+      <div
+        aria-label={mode === "files" ? t("quickOpen") : t("commandPalette")}
+        aria-modal="true"
+        className="palette"
+        onKeyDown={(event) => {
+          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+            event.preventDefault()
+            switchMode(event.shiftKey ? "commands" : "files")
+          }
+        }}
+        ref={dialog}
+        role="dialog"
+        tabIndex={-1}
+      >
         <div className="palette-tabs">
           <button
             className={mode === "files" ? "is-on" : undefined}
-            onClick={() => useWorkspace.getState().setPaletteOpen(true, "files")}
+            aria-pressed={mode === "files"}
+            onClick={() => switchMode("files")}
             type="button"
           >
             {t("paletteFiles")}
@@ -244,7 +276,8 @@ export function CommandPalette() {
           </button>
           <button
             className={mode === "commands" ? "is-on" : undefined}
-            onClick={() => useWorkspace.getState().setPaletteOpen(true, "commands")}
+            aria-pressed={mode === "commands"}
+            onClick={() => switchMode("commands")}
             type="button"
           >
             {t("paletteCommands")}
@@ -252,13 +285,15 @@ export function CommandPalette() {
           </button>
         </div>
         <input
+          aria-activedescendant={items[index] ? `${listId}-${index}` : undefined}
+          aria-autocomplete="list"
+          aria-controls={listId}
+          aria-expanded="true"
+          aria-label={mode === "files" ? t("palettePlaceholderFiles") : t("palettePlaceholderCommands")}
+          data-dialog-initial
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault()
-              close()
-              return
-            }
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
             if (event.key === "ArrowDown") {
               event.preventDefault()
               if (!items.length) return
@@ -279,18 +314,24 @@ export function CommandPalette() {
           }}
           placeholder={mode === "files" ? t("palettePlaceholderFiles") : t("palettePlaceholderCommands")}
           ref={input}
+          role="combobox"
           value={query}
         />
-        <div className="palette-list">
+        <div aria-label={mode === "files" ? t("paletteFiles") : t("paletteCommands")} className="palette-list" id={listId} ref={list} role="listbox">
           {items.length === 0 ? (
             <div className="palette-empty">{empty}</div>
           ) : (
             items.map((item, itemIndex) => (
               <button
+                aria-selected={itemIndex === index}
                 className={itemIndex === index ? "is-active" : undefined}
+                id={`${listId}-${itemIndex}`}
                 key={item.id}
                 onClick={() => run(item)}
+                onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setIndex(itemIndex)}
+                role="option"
+                tabIndex={-1}
                 type="button"
               >
                 <span className="palette-label">
