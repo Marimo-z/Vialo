@@ -19,6 +19,8 @@ export function SearchPanel() {
   }, [])
 
   useEffect(() => {
+    // Invalidate in-flight searches whenever the query/root changes (including clear).
+    const token = ++request.current
     if (!root) {
       setHits([])
       setSearched(false)
@@ -32,7 +34,6 @@ export function SearchPanel() {
       setBusy(false)
       return
     }
-    const token = ++request.current
     setBusy(true)
     const timer = window.setTimeout(() => {
       void api
