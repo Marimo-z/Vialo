@@ -4,7 +4,6 @@ import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/langu
 import { Compartment, EditorState, type Extension, type Range } from "@codemirror/state"
 import {
   Decoration,
-  drawSelection,
   EditorView,
   highlightActiveLine,
   keymap,
@@ -218,14 +217,12 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     tableToolbar,
     syntaxHighlighting(codeHighlighter),
     history(),
-    drawSelection(),
+    // Native browser selection (Typora-style) — skip drawSelection overlays.
     highlightActiveLine(),
     indentOnInput(),
     EditorView.lineWrapping,
     EditorView.theme({
       ".cm-content": { caretColor: "var(--caret)" },
-      ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--caret) !important" },
-      "&.cm-focused .cm-cursor": { borderLeftColor: "var(--caret) !important" },
     }),
     placeholder(t("startWriting")),
     keymap.of([

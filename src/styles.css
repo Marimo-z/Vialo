@@ -1819,22 +1819,21 @@ body.is-resizing {
   opacity: 0;
   pointer-events: none;
 }
-/* Keep CM's measured text-width boxes visible over opaque code and table
-   backgrounds. A translucent overlay leaves the glyphs legible and never
-   receives mouse events; widget controls and the caret still paint above it. */
-.cm-selectionLayer {
-  z-index: 3 !important;
-  pointer-events: none;
-}
+/* Typora-style: browser-native selection (no CM drawSelection overlay).
+   ink is dark in light theme / light in dark theme, so one rule covers both. */
 .cm-editor .cm-content ::selection,
-.cm-editor .cm-line ::selection {
-  background: transparent !important;
-  color: inherit !important;
+.cm-editor .cm-line ::selection,
+.cm-editor .cm-content *::selection,
+.cm-editor .cm-line *::selection {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  color: inherit;
 }
-.cm-selectionBackground,
-.cm-editor.cm-focused .cm-selectionBackground {
-  background: color-mix(in srgb, var(--accent) 24%, var(--accent-soft)) !important;
-  border-radius: 2px;
+.cm-editor .cm-content ::-moz-selection,
+.cm-editor .cm-line ::-moz-selection,
+.cm-editor .cm-content *::-moz-selection,
+.cm-editor .cm-line *::-moz-selection {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  color: inherit;
 }
 .cm-editor .cm-gutters {
   background-color: var(--paper);
