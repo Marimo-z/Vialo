@@ -1,17 +1,9 @@
-import {
-  api,
-  errorMessage,
-  type ContentWidth,
-  type LineEnding,
-  type LineEndingChoice,
-  type LocaleChoice,
-  type NoteFile,
-  type ThemeChoice,
-} from "./api"
+import { api, errorMessage, type LineEnding, type NoteFile } from "./api"
+import { applyCustomTheme, applyDocumentLang, applyTheme, applyTypography } from "./appearance"
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { buildExportDocument, INLINE_LIMIT } from "./export/html"
-import { bindLocaleReader, currentLang, explainError, t } from "./i18n"
+import { bindLocaleReader, explainError, t } from "./i18n"
 import {
   baseName,
   bytesToBase64,
@@ -23,43 +15,92 @@ import {
   resolveNoteUrl,
   samePath,
 } from "./lib/paths"
-import { askDialog, useWorkspace, type FileSort, type TreeNode } from "./store"
+import { selfWrites } from "./lib/selfWrite"
+import {
+  clearRecentRoots,
+  flushPreferences,
+  openGlobalSearch,
+  openPalette,
+  openThemesFolder,
+  persistPreference,
+  setAutoPair,
+  setBlockMath,
+  setContentWidth,
+  setCustomTheme,
+  setDefaultLineEnding,
+  setExportBareHtml,
+  setFontSize,
+  setImageDotSlash,
+  setInlineMath,
+  setLocale,
+  setMermaidDiagrams,
+  setOpenExportFolder,
+  setPreferRelativeImages,
+  setSidebarMode,
+  setSmartPaste,
+  setTheme,
+  toggleFilesView,
+  toggleFocusMode,
+  toggleSidebar,
+  toggleSource,
+  toggleSplitPreview,
+  toggleToolbar,
+  toggleTypewriterMode,
+  updateFileSort,
+} from "./prefs"
+import {
+  buildSessionPatch,
+  clearSessionPersistTimer,
+  configureSessionPersist,
+  flushPersistSession,
+  isSessionPersistDirty,
+  queuePersistSession,
+} from "./session"
+import { askDialog, useWorkspace, type TreeNode } from "./store"
+
+export {
+  applyCustomTheme,
+  applyDocumentLang,
+  applyTheme,
+  applyTypography,
+  clearRecentRoots,
+  flushPreferences,
+  openGlobalSearch,
+  openPalette,
+  openThemesFolder,
+  persistPreference,
+  setAutoPair,
+  setBlockMath,
+  setContentWidth,
+  setCustomTheme,
+  setDefaultLineEnding,
+  setExportBareHtml,
+  setFontSize,
+  setImageDotSlash,
+  setInlineMath,
+  setLocale,
+  setMermaidDiagrams,
+  setOpenExportFolder,
+  setPreferRelativeImages,
+  setSidebarMode,
+  setSmartPaste,
+  setTheme,
+  toggleFilesView,
+  toggleFocusMode,
+  toggleSidebar,
+  toggleSource,
+  toggleSplitPreview,
+  toggleToolbar,
+  toggleTypewriterMode,
+  updateFileSort,
+}
 
 bindLocaleReader(() => useWorkspace.getState().locale)
 
 let tabCount = 0
 const saveTimers = new Map<string, number>()
 const saveInFlight = new Set<string>()
-/** Paths we just wrote ourselves; suppress echo fs-changed refresh/conflict for a short window. */
-const recentSelfWrites = new Map<string, number>()
-const SELF_WRITE_TTL_MS = 2000
 let statusClearTimer = 0
-
-function normalizeWatchPath(path: string): string {
-  return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
-}
-
-function rememberSelfWrite(path: string) {
-  recentSelfWrites.set(normalizeWatchPath(path), Date.now() + SELF_WRITE_TTL_MS)
-}
-
-function isRecentSelfWrite(path: string): boolean {
-  const key = normalizeWatchPath(path)
-  const until = recentSelfWrites.get(key)
-  if (!until) return false
-  if (Date.now() > until) {
-    recentSelfWrites.delete(key)
-    return false
-  }
-  return true
-}
-
-function pruneSelfWrites() {
-  const now = Date.now()
-  for (const [path, until] of recentSelfWrites) {
-    if (until <= now) recentSelfWrites.delete(path)
-  }
-}
 
 function setSaveStatus(message: string, clearAfterMs = 0) {
   useWorkspace.getState().setStatus(message)
@@ -90,30 +131,6 @@ export function defaultEnding(): LineEnding {
 
 export function explain(error: unknown) {
   return explainError(errorMessage(error))
-}
-
-export function applyTheme(theme: ThemeChoice) {
-  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
-  document.documentElement.dataset.theme = dark ? "dark" : "light"
-  applyDocumentLang()
-}
-
-export function applyDocumentLang() {
-  document.documentElement.lang = currentLang() === "zh" ? "zh-CN" : "en"
-}
-
-const WIDTH_MAP: Record<ContentWidth, string> = {
-  narrow: "600px",
-  normal: "720px",
-  wide: "880px",
-}
-
-export function applyTypography(fontSize = useWorkspace.getState().fontSize, contentWidth = useWorkspace.getState().contentWidth) {
-  const root = document.documentElement.style
-  root.setProperty("--editor-font-size", `${fontSize}px`)
-  root.setProperty("--content-width", WIDTH_MAP[contentWidth] ?? WIDTH_MAP.normal)
-  root.setProperty("--content-pad-x", contentWidth === "wide" ? "48px" : contentWidth === "narrow" ? "36px" : "40px")
-  root.setProperty("--content-pad-y", fontSize >= 21 ? "64px" : "56px")
 }
 
 function toast(message: string) {
@@ -162,22 +179,6 @@ export async function collectMarkdownFiles(rootPath: string) {
   await walk(rootPath)
   notes.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
   return notes
-}
-
-export function toggleFilesView() {
-  const current = useWorkspace.getState().filesView
-  useWorkspace.getState().setFilesView(current === "tree" ? "list" : "tree")
-  void persistPreference()
-}
-
-export function setSidebarMode(mode: "files" | "outline" | "search") {
-  useWorkspace.getState().setSidebarMode(mode)
-  void persistPreference()
-}
-
-export function updateFileSort(mutator: (prev: FileSort) => FileSort) {
-  useWorkspace.getState().setFileSort(mutator)
-  void persistPreference()
 }
 
 export async function refreshTree() {
@@ -295,11 +296,6 @@ export async function openPathAtLine(path: string, line: number) {
   }
 }
 
-export function openGlobalSearch() {
-  if (useWorkspace.getState().sidebarCollapsed) useWorkspace.getState().setSidebarCollapsed(false)
-  setSidebarMode("search")
-}
-
 async function saveTab(id: string) {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
@@ -315,7 +311,7 @@ async function saveTab(id: string) {
   setSaveStatus(t("saving"))
   try {
     await api.writeNote(path, text, ending)
-    rememberSelfWrite(path)
+    selfWrites.remember(path)
     const current = documents.get(id)
     if (!current) return
     if (current.text === text) {
@@ -403,7 +399,7 @@ async function saveAs(id: string) {
   try {
     const saved = await api.saveNoteAs(t("saveAs"), doc.text, doc.lineEnding, tab.path ? baseName(tab.path) : t("untitled"), useWorkspace.getState().root)
     if (!saved) return false
-    rememberSelfWrite(saved.path)
+    selfWrites.remember(saved.path)
     documents.markSaved(id, doc.text)
     useWorkspace.getState().setDirty(id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === id ? { ...item, path: saved.path } : item))
@@ -484,35 +480,6 @@ export function cycleTab(direction: number) {
   const index = state.tabs.findIndex((tab) => tab.id === state.activeId)
   const next = (index + direction + state.tabs.length) % state.tabs.length
   void activateTab(state.tabs[next].id)
-}
-
-export function toggleSource() {
-  const tab = activeTab()
-  if (!tab) return
-  if (useWorkspace.getState().splitPreview) {
-    useWorkspace.getState().setSplitPreview(false)
-    void persistPreference()
-  }
-  useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === tab.id ? { ...item, sourceMode: !item.sourceMode } : item))
-}
-
-export function toggleSplitPreview() {
-  const next = !useWorkspace.getState().splitPreview
-  useWorkspace.getState().setSplitPreview(next)
-  if (next) {
-    const tab = activeTab()
-    if (tab && !tab.sourceMode) {
-      useWorkspace.getState().setTabs(
-        useWorkspace.getState().tabs.map((item) => (item.id === tab.id ? { ...item, sourceMode: true } : item)),
-      )
-    }
-  }
-  void persistPreference()
-}
-
-export function toggleSidebar() {
-  useWorkspace.getState().setSidebarCollapsed(!useWorkspace.getState().sidebarCollapsed)
-  void persistPreference()
 }
 
 export async function createEntry(parent: string, isDir: boolean) {
@@ -624,7 +591,7 @@ export async function duplicateEntry(path: string) {
     }
     if (!created) throw new Error("duplicate failed")
     await api.writeNote(created, note.text, note.lineEnding)
-    rememberSelfWrite(created)
+    selfWrites.remember(created)
     await refreshTree()
     openTabFromNote(created, note, true)
   } catch (error) {
@@ -756,8 +723,7 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
 }
 
 async function onFilesChanged(paths: string[]) {
-  pruneSelfWrites()
-  const external = paths.filter((path) => !isRecentSelfWrite(path))
+  const external = selfWrites.filterExternal(paths)
   if (!external.length) return
 
   const root = useWorkspace.getState().root
@@ -811,87 +777,9 @@ function captureActiveView() {
   return { ...state.tabViews, [tab.path]: view }
 }
 
-let persistTimer = 0
-let persistChain: Promise<void> = Promise.resolve()
-let persistDirty = false
-
-async function persistSession() {
-  const tabViews = captureActiveView()
-  useWorkspace.getState().setTabViews(tabViews)
-  const state = useWorkspace.getState()
-  const openTabs = state.tabs.flatMap((tab) => (tab.path ? [tab.path] : []))
-  const active = state.tabs.find((tab) => tab.id === state.activeId)?.path ?? null
-  await api.saveSession({
-    theme: state.theme,
-    locale: state.locale,
-    sidebarCollapsed: state.sidebarCollapsed,
-    sidebarWidth: state.sidebarWidth,
-    toolbarVisible: state.toolbarVisible,
-    focusMode: state.focusMode,
-    typewriterMode: state.typewriterMode,
-    autoSave: state.autoSave,
-    fontSize: state.fontSize,
-    contentWidth: state.contentWidth,
-    inlineMath: state.inlineMath,
-    blockMath: state.blockMath,
-    mermaidDiagrams: state.mermaidDiagrams,
-    preferRelativeImages: state.preferRelativeImages,
-    imageDotSlash: state.imageDotSlash,
-    defaultLineEnding: state.defaultLineEnding,
-    openExportFolder: state.openExportFolder,
-    exportBareHtml: state.exportBareHtml,
-    autoPair: state.autoPair,
-    smartPaste: state.smartPaste,
-    splitPreview: state.splitPreview,
-    customTheme: state.customTheme,
-    sidebarMode: state.sidebarMode,
-    filesView: state.filesView,
-    foldersFirst: state.fileSort.foldersFirst,
-    fileSortKey: state.fileSort.key,
-    fileSortReverse: state.fileSort.reverse,
-    tabViews,
-    lastRoot: state.root,
-    openTabs,
-    activeTab: active,
-  })
-  persistDirty = false
-}
-
-function queuePersistSession() {
-  persistDirty = true
-  window.clearTimeout(persistTimer)
-  persistTimer = window.setTimeout(() => {
-    persistChain = persistChain
-      .catch(() => undefined)
-      .then(() => persistSession())
-      .catch(() => undefined)
-  }, 450)
-}
-
-async function flushPersistSession() {
-  window.clearTimeout(persistTimer)
-  persistTimer = 0
-  persistChain = persistChain.catch(() => undefined).then(() => persistSession())
-  await persistChain
-}
-
-export async function applyCustomTheme(enabled = useWorkspace.getState().customTheme) {
-  const style = document.getElementById("vialo-custom-theme") ?? document.createElement("style")
-  style.id = "vialo-custom-theme"
-  if (!style.parentElement) document.head.appendChild(style)
-  if (!enabled) {
-    style.textContent = ""
-    return
-  }
-  try {
-    style.textContent = await api.readCustomTheme()
-  } catch {
-    style.textContent = ""
-  }
-}
-
 let lastWindowTitle = ""
 
+/** Set the OS title only when the visible label actually changes. */
 export function syncWindowTitle() {
   const state = useWorkspace.getState()
   const tab = state.tabs.find((item) => item.id === state.activeId) ?? null
@@ -901,23 +789,6 @@ export function syncWindowTitle() {
   if (title === lastWindowTitle) return
   lastWindowTitle = title
   void api.setTitle(title)
-}
-
-export function toggleToolbar() {
-  useWorkspace.getState().setToolbarVisible(!useWorkspace.getState().toolbarVisible)
-  void persistPreference()
-}
-
-export function toggleFocusMode() {
-  useWorkspace.getState().setFocusMode(!useWorkspace.getState().focusMode)
-  void persistPreference()
-}
-
-export function toggleTypewriterMode() {
-  const next = !useWorkspace.getState().typewriterMode
-  useWorkspace.getState().setTypewriterMode(next)
-  editorBridge.current?.setTypewriter(next)
-  void persistPreference()
 }
 
 function onKey(event: KeyboardEvent) {
@@ -1080,6 +951,13 @@ let closing = false
 export function startWorkspace() {
   let cancelled = false
   const cleanups: Array<() => void> = []
+
+  configureSessionPersist(() => {
+    const tabViews = captureActiveView()
+    useWorkspace.getState().setTabViews(tabViews)
+    return buildSessionPatch(useWorkspace.getState(), tabViews)
+  })
+
   editorBridge.onDoc = onDoc
   editorBridge.onImage = (file) => { void insertImage(file) }
   editorBridge.onLink = (url) => { void openLink(url) }
@@ -1100,11 +978,11 @@ export function startWorkspace() {
   window.addEventListener("languagechange", onLanguage)
   cleanups.push(() => window.removeEventListener("languagechange", onLanguage))
   const timer = window.setInterval(() => {
-    if (persistDirty) void queuePersistSession()
+    if (isSessionPersistDirty()) queuePersistSession()
   }, 4000)
   cleanups.push(() => {
     window.clearInterval(timer)
-    window.clearTimeout(persistTimer)
+    clearSessionPersistTimer()
   })
 
   void api.onFilesChanged((paths) => { void onFilesChanged(paths) }).then((unlisten) => {
@@ -1215,121 +1093,5 @@ export function startWorkspace() {
   return () => {
     cancelled = true
     for (const cleanup of cleanups) cleanup()
-  }
-}
-
-export async function setTheme(theme: ThemeChoice) {
-  useWorkspace.getState().setTheme(theme)
-  applyTheme(theme)
-  void persistPreference()
-}
-
-export async function setLocale(locale: LocaleChoice) {
-  useWorkspace.getState().setLocale(locale)
-  applyDocumentLang()
-  void persistPreference()
-}
-
-export async function setFontSize(size: number) {
-  useWorkspace.getState().setFontSize(size)
-  applyTypography(size, useWorkspace.getState().contentWidth)
-  void persistPreference()
-}
-
-export async function setContentWidth(width: ContentWidth) {
-  useWorkspace.getState().setContentWidth(width)
-  applyTypography(useWorkspace.getState().fontSize, width)
-  void persistPreference()
-}
-
-export async function setInlineMath(on: boolean) {
-  useWorkspace.getState().setInlineMath(on)
-  void persistPreference()
-}
-
-export async function setBlockMath(on: boolean) {
-  useWorkspace.getState().setBlockMath(on)
-  void persistPreference()
-}
-
-export async function setMermaidDiagrams(on: boolean) {
-  useWorkspace.getState().setMermaidDiagrams(on)
-  void persistPreference()
-}
-
-export async function setPreferRelativeImages(on: boolean) {
-  useWorkspace.getState().setPreferRelativeImages(on)
-  void persistPreference()
-}
-
-export async function setImageDotSlash(on: boolean) {
-  useWorkspace.getState().setImageDotSlash(on)
-  void persistPreference()
-}
-
-export async function setDefaultLineEnding(ending: LineEndingChoice) {
-  useWorkspace.getState().setDefaultLineEnding(ending)
-  void persistPreference()
-}
-
-export async function setOpenExportFolder(on: boolean) {
-  useWorkspace.getState().setOpenExportFolder(on)
-  void persistPreference()
-}
-
-export async function setExportBareHtml(on: boolean) {
-  useWorkspace.getState().setExportBareHtml(on)
-  void persistPreference()
-}
-
-export async function setAutoPair(on: boolean) {
-  useWorkspace.getState().setAutoPair(on)
-  editorBridge.current?.setBehavior(on, useWorkspace.getState().smartPaste)
-  void persistPreference()
-}
-
-export async function setSmartPaste(on: boolean) {
-  useWorkspace.getState().setSmartPaste(on)
-  editorBridge.current?.setBehavior(useWorkspace.getState().autoPair, on)
-  void persistPreference()
-}
-
-export async function setCustomTheme(on: boolean) {
-  useWorkspace.getState().setCustomTheme(on)
-  await applyCustomTheme(on)
-  void persistPreference()
-}
-
-export async function openThemesFolder() {
-  try {
-    await api.openThemesFolder()
-    if (useWorkspace.getState().customTheme) await applyCustomTheme(true)
-  } catch (error) {
-    toast(explain(error))
-  }
-}
-
-export function openPalette(mode: "files" | "commands" = "files") {
-  useWorkspace.getState().setPaletteOpen(true, mode)
-}
-
-export async function clearRecentRoots() {
-  useWorkspace.getState().setRecent([])
-  try {
-    await api.clearRecentRoots()
-  } catch {
-    /* Local list is cleared even if disk write fails. */
-  }
-}
-
-export async function persistPreference() {
-  queuePersistSession()
-}
-
-export async function flushPreferences() {
-  try {
-    await flushPersistSession()
-  } catch {
-    /* Preference still applies locally when persistence fails. */
   }
 }

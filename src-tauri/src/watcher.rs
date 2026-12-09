@@ -42,6 +42,7 @@ fn debounce_loop(rx: mpsc::Receiver<notify::Result<Event>>, app: AppHandle) {
             Ok(Ok(event)) => {
                 for path in event.paths {
                     let text = path.to_string_lossy();
+                    // Ignore editor temps and heavy/vendor trees; they are not note content.
                     if text.ends_with(".vialo-tmp")
                         || path.components().any(|component| {
                             matches!(

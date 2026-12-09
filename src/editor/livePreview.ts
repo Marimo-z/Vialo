@@ -530,6 +530,7 @@ function addLine(lines: Map<number, Set<string>>, pos: number, className: string
   lines.set(pos, set)
 }
 
+/** Cheap scan before allocating a full-doc string for math ranges. */
 function docHasDollar(doc: EditorState["doc"]): boolean {
   for (let line = 1; line <= doc.lines; line += 1) {
     if (doc.line(line).text.includes("$")) return true
@@ -537,6 +538,7 @@ function docHasDollar(doc: EditorState["doc"]): boolean {
   return false
 }
 
+/** Highlight the caret cell without rebuilding table decorations. */
 function paintTableFocus(view: EditorView) {
   const selection = view.state.selection.main
   const focus = selection.empty ? findTableAt(view.state.doc, selection.head) : null
