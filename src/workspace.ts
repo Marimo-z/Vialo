@@ -818,8 +818,17 @@ export async function applyCustomTheme(enabled = useWorkspace.getState().customT
   }
 }
 
+let lastWindowTitle = ""
+
 export function syncWindowTitle() {
-  void api.setTitle("Vialo")
+  const state = useWorkspace.getState()
+  const tab = state.tabs.find((item) => item.id === state.activeId) ?? null
+  const name = noteTitle(tab?.path ?? null, t("untitled"))
+  const dirty = tab && state.dirty[tab.id] ? " •" : ""
+  const title = tab ? `${name}${dirty} — Vialo` : "Vialo"
+  if (title === lastWindowTitle) return
+  lastWindowTitle = title
+  void api.setTitle(title)
 }
 
 export function toggleToolbar() {

@@ -47,7 +47,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
     if (!currentId) return
     states.set(currentId, update.state)
     const line = update.state.doc.lineAt(update.state.selection.main.head).number
-    editorBridge.onDoc(currentId, update.state.doc.toString(), line, update.docChanged)
+    // Selection-only moves only need the line; skip allocating the full document string.
+    const text = update.docChanged ? update.state.doc.toString() : ""
+    editorBridge.onDoc(currentId, text, line, update.docChanged)
   })
   const view = new EditorView({ parent, state: createState("", editorExtensions(listener)) })
   return {

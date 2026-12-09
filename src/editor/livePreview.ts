@@ -197,7 +197,6 @@ class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
     readonly from: number,
-    readonly focus: { row: number; col: number } | null = null,
     readonly editing: { row: number; col: number } | null = null,
   ) {
     super()
@@ -206,15 +205,14 @@ class TableWidget extends WidgetType {
     return (
       other.source === this.source &&
       other.from === this.from &&
-      other.focus?.row === this.focus?.row &&
-      other.focus?.col === this.focus?.col &&
       other.editing?.row === this.editing?.row &&
       other.editing?.col === this.editing?.col
     )
   }
   toDOM(view: EditorView) {
     const wrap = document.createElement("div")
-    wrap.className = this.focus ? "vp-table-wrap is-active" : "vp-table-wrap"
+    wrap.className = "vp-table-wrap"
+    wrap.dataset.tableFrom = String(this.from)
     const parsed = parseTableSource(this.source)
     if (!parsed) {
       wrap.textContent = this.source
@@ -233,9 +231,6 @@ class TableWidget extends WidgetType {
         element.dataset.col = String(colIndex)
         const align = parsed.aligns[colIndex] ?? "none"
         if (align !== "none") element.style.textAlign = align
-        if (this.focus && this.focus.row === rowIndex && this.focus.col === colIndex) {
-          element.classList.add("is-cell-on")
-        }
         if (this.editing && this.editing.row === rowIndex && this.editing.col === colIndex) {
           element.classList.add("is-editing")
           element.setAttribute("contenteditable", "true")
@@ -535,6 +530,44 @@ function addLine(lines: Map<number, Set<string>>, pos: number, className: string
   lines.set(pos, set)
 }
 
+function docHasDollar(doc: EditorState["doc"]): boolean {
+  for (let line = 1; line <= doc.lines; line += 1) {
+    if (doc.line(line).text.includes("$")) return true
+  }
+  return false
+}
+
+function paintTableFocus(view: EditorView) {
+  const selection = view.state.selection.main
+  const focus = selection.empty ? findTableAt(view.state.doc, selection.head) : null
+  for (const wrap of view.contentDOM.querySelectorAll(".vp-table-wrap")) {
+    if (!(wrap instanceof HTMLElement)) continue
+    const from = Number(wrap.dataset.tableFrom ?? "")
+    const on = !!focus && from === focus.from
+    wrap.classList.toggle("is-active", on)
+    for (const cell of wrap.querySelectorAll("th, td")) {
+      if (!(cell instanceof HTMLElement)) continue
+      const row = Number(cell.dataset.row ?? "-1")
+      const col = Number(cell.dataset.col ?? "-1")
+      cell.classList.toggle("is-cell-on", on && focus.row === row && focus.col === col)
+    }
+  }
+}
+
+class TableFocusPainter {
+  constructor(readonly view: EditorView) {
+    paintTableFocus(view)
+  }
+  update(update: ViewUpdate) {
+    // Cheap DOM class toggles; run after any update so rebuilt table widgets keep focus.
+    if (update.docChanged || update.selectionSet || update.viewportChanged || update.geometryChanged) {
+      paintTableFocus(update.view)
+    } else if (update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshLive)))) {
+      paintTableFocus(update.view)
+    }
+  }
+}
+
 function build(state: EditorState): DecorationSet {
   ensureSyntaxTree(state, state.doc.length, 80)
   const doc = state.doc
@@ -710,8 +743,9 @@ function build(state: EditorState): DecorationSet {
       }
       // Keep the visual table in live mode even when the caret is inside it.
       // Source mode still shows raw markdown; range selections temporarily reveal text.
+      // Caret focus styling is painted by TableFocusPainter so moving inside a table
+      // does not rebuild the whole decoration set.
       if (node.name === "Table" && !selecting) {
-        const focus = active ? findTableAt(doc, state.selection.main.head) : null
         const edit = state.field(tableEditField, false)
         const editing =
           edit && edit.from >= node.from && edit.from <= node.to ? { row: edit.row, col: edit.col } : null
@@ -719,12 +753,7 @@ function build(state: EditorState): DecorationSet {
           from: node.from,
           to: node.to,
           deco: Decoration.replace({
-            widget: new TableWidget(
-              doc.sliceString(node.from, node.to),
-              node.from,
-              focus ? { row: focus.row, col: focus.col } : null,
-              editing,
-            ),
+            widget: new TableWidget(doc.sliceString(node.from, node.to), node.from, editing),
             block: true,
           }),
         })
@@ -734,7 +763,7 @@ function build(state: EditorState): DecorationSet {
     },
   })
 
-  if (preview.inlineMath || preview.blockMath) {
+  if ((preview.inlineMath || preview.blockMath) && docHasDollar(doc)) {
     for (const range of findMathRanges(doc.toString())) {
       if (range.display ? !preview.blockMath : !preview.inlineMath) continue
       if (selecting || selectionCovers(state, range.from, range.to)) continue
@@ -781,18 +810,12 @@ const liveField = StateField.define<DecorationSet>({
       // Rebuild when entering/leaving a range drag, or when the caret changes line.
       // Skip per-mousemove rebuilds during an active range drag — those rip the DOM
       // mid-gesture and make the editor look like source mode / kill the selection.
+      // Table cell focus is painted separately and must not force a full rebuild.
       if (prev.empty !== next.empty) return safeBuild(transaction.state)
       if (next.empty) {
         const prevLine = transaction.startState.doc.lineAt(prev.head).number
         const nextLine = transaction.state.doc.lineAt(next.head).number
         if (prevLine !== nextLine) return safeBuild(transaction.state)
-        // Rebuild inside tables so the focused cell highlight / toolbar column stays in sync.
-        if (
-          prev.head !== next.head &&
-          (findTableAt(transaction.startState.doc, prev.head) || findTableAt(transaction.state.doc, next.head))
-        ) {
-          return safeBuild(transaction.state)
-        }
       }
       return value
     }
@@ -829,5 +852,5 @@ function safeBuild(state: EditorState): DecorationSet {
 }
 
 export function livePreview() {
-  return [liveField, ViewPlugin.fromClass(TreeWatcher)]
+  return [liveField, ViewPlugin.fromClass(TreeWatcher), ViewPlugin.fromClass(TableFocusPainter)]
 }
