@@ -192,7 +192,13 @@ function typeSegments(element, segments, speed, done, caretClass) {
 
 const typeLine = document.querySelector("[data-type-line]")
 if (typeLine && !reduceMotionQuery.matches) {
-  const phrase = typeLine.textContent.trim()
+  const phrase = typeLine.textContent
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/([，。！？；：、])\s+/g, "$1")
+
+  typeLine.style.minHeight = `${typeLine.offsetHeight}px`
+
   const caret = document.createElement("span")
   caret.className = "type-caret"
   caret.setAttribute("aria-hidden", "true")
@@ -203,17 +209,18 @@ if (typeLine && !reduceMotionQuery.matches) {
   let typed = 0
   function typeNext() {
     if (typed >= phrase.length) {
-      window.setTimeout(() => caret.classList.add("is-done"), 1500)
+      window.setTimeout(() => caret.classList.add("is-done"), 1800)
       return
     }
 
     const char = phrase[typed]
     typeLine.insertBefore(document.createTextNode(char), caret)
     typed += 1
-    window.setTimeout(typeNext, char === "。" ? 380 : 128)
+    const pause = /[。！？]/.test(char) ? 260 : /[，、：；]/.test(char) ? 120 : 0
+    window.setTimeout(typeNext, 44 + pause + Math.random() * 18)
   }
 
-  window.setTimeout(typeNext, 620)
+  window.setTimeout(typeNext, 520)
 }
 
 const codeLine = document.querySelector("[data-type-code]")

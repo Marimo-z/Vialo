@@ -383,9 +383,9 @@ h4 {
 .type-caret {
   display: inline-block;
   width: 2px;
-  height: 0.72em;
-  margin-left: 0.06em;
-  vertical-align: -0.02em;
+  height: 0.82em;
+  margin-left: 2px;
+  vertical-align: -0.08em;
   background: var(--accent);
   border-radius: 1px;
   animation: blink 1.05s step-end infinite;
