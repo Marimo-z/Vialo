@@ -124,3 +124,169 @@ window.addEventListener("resize", () => {
   window.clearTimeout(ribbonResizeTimer)
   ribbonResizeTimer = window.setTimeout(setupRibbon, 180)
 })
+
+const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+function collectSegments(element) {
+  const segments = []
+
+  element.childNodes.forEach(node => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      segments.push({ text: node.textContent })
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      segments.push({ text: node.textContent, className: node.className })
+    }
+  })
+
+  return segments.map((segment, index) => {
+    let text = segment.text.replace(/\s+/g, " ")
+    if (index === 0) text = text.replace(/^\s+/, "")
+    if (index === segments.length - 1) text = text.replace(/\s+$/, "")
+    return { text, className: segment.className }
+  })
+}
+
+function typeSegments(element, segments, speed, done, caretClass) {
+  element.textContent = ""
+
+  let caret = null
+  if (caretClass) {
+    caret = document.createElement("span")
+    caret.className = caretClass
+    caret.setAttribute("aria-hidden", "true")
+    element.appendChild(caret)
+  }
+
+  let segmentIndex = 0
+  let charIndex = 0
+  let span = null
+
+  function step() {
+    if (segmentIndex >= segments.length) {
+      caret?.remove()
+      done?.()
+      return
+    }
+
+    const segment = segments[segmentIndex]
+    if (!span) {
+      span = document.createElement("span")
+      if (segment.className) span.className = segment.className
+      element.insertBefore(span, caret)
+    }
+
+    span.textContent += segment.text[charIndex] ?? ""
+    charIndex += 1
+
+    if (charIndex >= segment.text.length) {
+      segmentIndex += 1
+      charIndex = 0
+      span = null
+    }
+
+    window.setTimeout(step, speed + Math.random() * 26)
+  }
+
+  step()
+}
+
+const typeLine = document.querySelector("[data-type-line]")
+if (typeLine && !reduceMotionQuery.matches) {
+  const phrase = typeLine.textContent.trim()
+  const caret = document.createElement("span")
+  caret.className = "type-caret"
+  caret.setAttribute("aria-hidden", "true")
+
+  typeLine.textContent = ""
+  typeLine.appendChild(caret)
+
+  let typed = 0
+  function typeNext() {
+    if (typed >= phrase.length) {
+      window.setTimeout(() => caret.classList.add("is-done"), 1500)
+      return
+    }
+
+    const char = phrase[typed]
+    typeLine.insertBefore(document.createTextNode(char), caret)
+    typed += 1
+    window.setTimeout(typeNext, char === "。" ? 380 : 128)
+  }
+
+  window.setTimeout(typeNext, 620)
+}
+
+const codeLine = document.querySelector("[data-type-code]")
+if (codeLine && !reduceMotionQuery.matches) {
+  const segments = collectSegments(codeLine)
+  codeLine.style.minHeight = `${codeLine.offsetHeight}px`
+  codeLine.style.minWidth = `${Math.ceil(codeLine.getBoundingClientRect().width)}px`
+  window.setTimeout(() => typeSegments(codeLine, segments, 42), 1500)
+}
+
+const liveDemo = document.querySelector("[data-live-demo]")
+if (liveDemo && !reduceMotionQuery.matches) {
+  const sources = Array.from(liveDemo.querySelectorAll("[data-live-src]"))
+  const outputs = Array.from(liveDemo.querySelectorAll("[data-live-out]"))
+  const sourceSegments = sources.map(collectSegments)
+
+  liveDemo.classList.add("is-animated")
+  sources.forEach(source => {
+    source.style.minHeight = `${source.offsetHeight}px`
+    source.textContent = ""
+  })
+
+  let liveRun = 0
+
+  function playLiveDemo() {
+    const run = (liveRun += 1)
+    let index = 0
+
+    liveDemo.classList.remove("is-resetting")
+    outputs.forEach(output => output.classList.remove("is-on"))
+
+    function nextLine() {
+      if (run !== liveRun) return
+
+      if (index >= sources.length) {
+        window.setTimeout(() => {
+          if (run !== liveRun) return
+          liveDemo.classList.add("is-resetting")
+          outputs.forEach(output => output.classList.remove("is-on"))
+          window.setTimeout(() => {
+            if (run !== liveRun) return
+            sources.forEach(source => {
+              source.textContent = ""
+            })
+            playLiveDemo()
+          }, 760)
+        }, 2800)
+        return
+      }
+
+      const current = index
+      typeSegments(sources[current], sourceSegments[current], 52, () => {
+        if (run !== liveRun) return
+        outputs[current]?.classList.add("is-on")
+        index += 1
+        window.setTimeout(nextLine, 430)
+      }, "type-caret type-caret-inline")
+    }
+
+    nextLine()
+  }
+
+  if ("IntersectionObserver" in window) {
+    const liveObserver = new IntersectionObserver(
+      entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return
+        liveObserver.disconnect()
+        playLiveDemo()
+      },
+      { threshold: 0.35 },
+    )
+    liveObserver.observe(liveDemo)
+  } else {
+    playLiveDemo()
+  }
+}

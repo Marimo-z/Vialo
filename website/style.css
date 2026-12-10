@@ -272,6 +272,11 @@ h4 {
   place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 50%;
+  transition: transform 0.3s var(--ease);
+}
+
+.button:hover .button-arrow {
+  transform: translateY(3px);
 }
 
 .text-link {
@@ -317,6 +322,17 @@ h4 {
   background: var(--accent);
   border-radius: 50%;
   box-shadow: 0 0 0 4px rgba(229, 100, 36, 0.12);
+  animation: dot-pulse 3s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(229, 100, 36, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(229, 100, 36, 0.16);
+  }
 }
 
 .hero {
@@ -362,6 +378,30 @@ h4 {
   color: var(--accent);
   font-style: normal;
   white-space: nowrap;
+}
+
+.type-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.72em;
+  margin-left: 0.06em;
+  vertical-align: -0.02em;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: blink 1.05s step-end infinite;
+}
+
+.type-caret.is-done {
+  animation:
+    blink 1.05s step-end infinite,
+    caret-out 0.55s ease 1.1s forwards;
+}
+
+.type-caret-inline {
+  width: 1px;
+  height: 0.95em;
+  margin-left: 1px;
+  vertical-align: -0.12em;
 }
 
 .hero-lead {
@@ -1120,6 +1160,31 @@ h4 {
   background: var(--accent);
   border-radius: 3px;
   place-items: center;
+}
+
+.live-demo.is-animated .live-line {
+  transition: opacity 0.35s var(--ease);
+}
+
+.live-demo.is-animated [data-live-out] {
+  opacity: 0;
+  transform: translateY(5px);
+  transition:
+    opacity 0.45s var(--ease),
+    transform 0.45s var(--ease);
+}
+
+.live-demo.is-animated.is-resetting [data-live-out] {
+  opacity: 0;
+}
+
+.live-demo.is-animated [data-live-out].is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.live-demo.is-animated.is-resetting .live-line {
+  opacity: 0;
 }
 
 .feature-workspace {
@@ -1928,6 +1993,12 @@ h4 {
   }
   46%,
   100% {
+    opacity: 0;
+  }
+}
+
+@keyframes caret-out {
+  to {
     opacity: 0;
   }
 }

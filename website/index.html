@@ -21,7 +21,7 @@
     <link rel="canonical" href="https://vialo.marimo.top/" />
     <link rel="icon" href="assets/vialo-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="assets/vialo-icon.png" />
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -40,7 +40,7 @@
         }
       }
     </script>
-    <script src="app.js?v=4" defer></script>
+    <script src="app.js?v=5" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">跳到主要内容</a>
@@ -92,7 +92,7 @@
             <span class="eyebrow-dot"></span>
             WINDOWS · MACOS · LOCAL FIRST
           </p>
-          <h1>写作，<br /><em>回到文字本身。</em></h1>
+          <h1>写作，<br /><em data-type-line>回到文字本身。</em></h1>
           <p class="hero-lead">
             Vialo 是一款轻量、专注的 Markdown 编辑器。界面安静，预览自然，
             你的文档始终是本地文件。
@@ -170,7 +170,7 @@
                   在 Vialo 里，Markdown 标记只在光标附近显现；其余时间，
                   你看到的是一篇已经被认真排好的文章。
                 </p>
-                <div class="doc-code" aria-hidden="true">
+                <div class="doc-code" data-type-code aria-hidden="true">
                   <span class="code-muted">const</span> thought =
                   <span class="code-warm">"keep it simple"</span>;
                 </div>
@@ -290,17 +290,17 @@
                 <span><b>[]()</b> 链接</span>
               </div>
             </div>
-            <div class="live-demo" aria-hidden="true">
-              <div class="live-line live-line-muted">## 写作的节奏</div>
-              <div class="live-line live-heading">写作的节奏</div>
-              <div class="live-line">
+            <div class="live-demo" data-live-demo aria-hidden="true">
+              <div class="live-line live-line-muted" data-live-src>## 写作的节奏</div>
+              <div class="live-line live-heading" data-live-out>写作的节奏</div>
+              <div class="live-line" data-live-src>
                 真正重要的不是更快，<span class="mark">**而是更清楚。**</span>
               </div>
-              <div class="live-rendered">
+              <div class="live-rendered" data-live-out>
                 真正重要的不是更快，<strong>而是更清楚。</strong>
               </div>
-              <div class="live-line live-line-muted">- [x] 写下第一句</div>
-              <div class="live-check"><span>✓</span> 写下第一句</div>
+              <div class="live-line live-line-muted" data-live-src>- [x] 写下第一句</div>
+              <div class="live-check" data-live-out><span>✓</span> 写下第一句</div>
             </div>
           </article>
 
