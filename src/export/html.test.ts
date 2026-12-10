@@ -1,9 +1,10 @@
+/** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest"
 import { buildExportDocument } from "./html"
 import { renderMarkdown, stripFrontMatter } from "./markdown"
 
 describe("renderMarkdown", () => {
-  it("renders the writing subset and escapes raw HTML", () => {
+  it("renders the writing subset and sanitizes raw HTML", () => {
     const html = renderMarkdown(
       "# Hello\n\n**bold** and ~~gone~~\n\n- [x] done\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",
     )
@@ -12,12 +13,27 @@ describe("renderMarkdown", () => {
     expect(html).toContain("<s>gone</s>")
     expect(html).toContain('type="checkbox"')
     expect(html).toContain("checked")
-    expect(html).toContain("&lt;script&gt;")
     expect(html).not.toContain("<script>")
-    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;")
-    expect(html).not.toContain("<img src=x")
+    expect(html).not.toContain("onerror")
+    expect(html).toContain('<img src="x">')
     expect(html).toContain("<table>")
     expect(html).toContain("<td>1</td>")
+  })
+
+  it("renders README-style centered HTML chrome", () => {
+    const html = renderMarkdown(`<p align="center">
+  <img src="src/assets/brand/vialo-icon.svg" width="96" />
+  <a href="#features"><img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0f766e" /></a>
+</p>
+
+## Overview
+`)
+    expect(html).toContain('src="src/assets/brand/vialo-icon.svg"')
+    expect(html).toContain('href="#features"')
+    expect(html).toContain("text-align: center")
+    expect(html).toContain('<h2 id="overview">Overview</h2>')
+    expect(html).not.toContain("&lt;p")
+    expect(html).not.toContain("&lt;img")
   })
 
   it("keeps local image sources for the exporter", () => {
@@ -61,9 +77,10 @@ describe("buildExportDocument", () => {
       title: "Images",
       resolveImage: async src => { seen.push(src); return { src: "data:image/png;base64,xxx" } },
     })
-    expect(seen).toEqual(["folder/a & b.png"])
+    expect(seen).toEqual(["folder/a & b.png", "unsafe.png"])
     expect(doc.html).toContain('<img src="data:image/png;base64,xxx" alt="A [图]" width="72">')
-    expect(doc.html).toContain("&lt;img src=unsafe.png onerror=alert(1)&gt;")
+    expect(doc.html).toContain('src="data:image/png;base64,xxx"')
+    expect(doc.html).not.toContain("onerror")
     expect(doc.html).toContain("<code>&lt;img src=sample.png&gt;</code>")
   })
 

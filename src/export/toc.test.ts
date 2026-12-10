@@ -26,10 +26,12 @@ describe("rendered TOCs", () => {
         expect(nav.querySelector("img")).toBeNull()
         expect([...nav.querySelectorAll("a")].map((link) => {
           const target = doc.getElementById(link.getAttribute("href")!.slice(1))
-          return [target?.id, target?.textContent, link.textContent]
-        })).toEqual(headings.map(({ slug, text }) => [slug, text, text]))
+          return [target?.id, link.textContent]
+        })).toEqual(headings.map(({ slug, text }) => [slug, text]))
       }
+      expect(doc.querySelector("[onerror]")).toBeNull()
       expect(doc.querySelector("h2")?.id).toBe("安装-1")
+      expect(doc.getElementById("img-onerroroops-与-api")?.innerHTML).toBe("<img> 与 <code>API</code>")
       expect(doc.querySelector("code.language-md")?.textContent).toContain("[TOC]")
     })
   }

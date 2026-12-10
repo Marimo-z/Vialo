@@ -1,142 +1,166 @@
 <p align="center">
-  <img src="src/assets/brand/vialo-mark.svg" alt="Vialo" width="96" />
+  <img src="src/assets/brand/vialo-icon.svg" alt="Vialo" width="96" />
 </p>
 
 <h1 align="center">Vialo</h1>
 
 <p align="center">
-  <strong>轻量 · 专注 · 开源的 Markdown 桌面编辑器</strong><br />
-  <em>A lightweight, focused Markdown desktop editor — Typora-like, built from scratch.</em>
+  <strong>轻量、专注的 Markdown 写作与编辑体验</strong><br />
+  <em>A lightweight Markdown editor designed for focused writing.</em>
 </p>
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
   <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
-  <img alt="License" src="https://img.shields.io/badge/license-MIT%20(planned)-brightgreen" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
   <img alt="Version" src="https://img.shields.io/badge/version-0.1.1-informational" />
 </p>
 
 <p align="center">
-  <a href="#features--特性">Features</a> ·
-  <a href="#stack--技术栈">Stack</a> ·
-  <a href="#getting-started--快速开始">Getting Started</a> ·
-  <a href="#project-layout--项目结构">Layout</a> ·
-  <a href="#contributing--贡献">Contributing</a>
+  <a href="#功能特性">功能特性</a> ·
+  <a href="#下载与安装">下载与安装</a> ·
+  <a href="#技术栈">技术栈</a> ·
+  <a href="#开发指南">开发指南</a> ·
+  <a href="#项目结构">项目结构</a> ·
+  <a href="#安全与隐私">安全与隐私</a> ·
+  <a href="#参与贡献">参与贡献</a> ·
+  <a href="#许可证">许可证</a>
 </p>
 
 ---
 
-## Why Vialo · 为什么做 Vialo
+## Overview
 
-**中文**  
-同一份 Markdown 源码同时支撑实时预览与源码编辑：光标所在处自然露出语法，其余保持排版阅读体验。本地优先、文件夹工作区、中英界面，面向长时间写作。
+Vialo is a lightweight Markdown desktop editor for Windows and macOS, built to make writing clear, focused, and effortless. It brings editing, reading, and document organization together in one streamlined workspace.
 
-**English**  
-One Markdown buffer powers both live preview and source mode. Syntax peeks through where the caret sits; everywhere else stays readable. Local-first folder workspace with zh/en UI, built for long writing sessions.
+Its live preview keeps documents readable as you write, while the syntax at the caret is available for direct editing whenever you need it. Folder-based workspaces and a local-first workflow keep your documents as files on your own device.
 
-Brand colors from the logo: `#2c2c2c` · `#e0620d`.
+Vialo 是一款面向 Windows 和 macOS 的轻量 Markdown 桌面编辑器，专注于提供简洁、流畅的写作体验，将文档编辑、阅读与管理整合在一个清晰的工作空间中。
 
----
+编辑过程中，文档始终保持实时排版效果，光标所在位置则显示对应的 Markdown 源码，方便随时进行精确编辑。通过文件夹工作区和本地优先的设计，文档以文件形式保存在自己的设备上。
 
-## Features · 特性
+## Features
 
-| | 中文 | English |
+| Feature | 中文 | English |
 | --- | --- | --- |
-| **Live preview** | 标题、强调、链接、图片、任务列表、代码块、表格等；光标处露源码 | Headings, emphasis, links, images, tasks, fences, tables; reveal source under the caret |
-| **Workspace** | 文件夹树、多标签、大纲、正文 `[TOC]` 与跨笔记章节跳转 | Folder tree, tabs, outline, live `[TOC]` and cross-note heading links |
-| **Save** | 手动 / 自动保存；写入失败可重试或另存。异常退出后恢复最近的本地草稿，不覆盖原文件 | Manual / auto-save, retry or Save As on failure, and crash recovery into separate drafts |
-| **Writing aids** | 查找替换、跨文件搜索、字数、格式工具栏、专注 / 打字机 / 只读 | Find & replace, workspace search, counts, format bar, focus / typewriter / read-only |
-| **Images** | 跨目录另存随文复制相对图片。导出 HTML 时，小图内嵌；大图保存在同级 `assets/`，交付时一并带走 | Relative images travel with Save As. HTML embeds small local images; distribute its `assets/` folder for large ones. |
-| **PDF** | 文件菜单或命令面板 → 导出 PDF（打印）→ 选择“另存为 PDF”或 PDF 打印机。正文可搜索，长表跨页重复表头。 | File menu or command palette → Export PDF (Print) → choose Save as PDF or a PDF printer. Text stays searchable and table headers repeat. |
-| **Appearance** | 浅色 / 深色 / 跟随系统，字号与行宽可调，中英界面 | Light / dark / system, tunable size & measure, zh/en |
-| **Math & diagrams** | KaTeX、Mermaid（按需加载） | KaTeX & Mermaid (lazy-loaded) |
-| **AI assist** | 多供应商流式润色（可选，密钥存系统钥匙串） | Optional multi-provider streaming polish (keys in OS keyring) |
+| **Live Preview** | 实时渲染标题、强调、链接、图片、任务列表、代码块和表格；光标所在位置显示 Markdown 源码。 | Renders headings, emphasis, links, images, task lists, code blocks, and tables. Markdown syntax is revealed around the caret. |
+| **Workspace** | 以文件夹作为工作区，支持文件树、多标签页、文档大纲、正文 `[TOC]` 和跨笔记标题跳转。 | Folder-based workspaces with a file tree, tabs, document outline, live `[TOC]`, and heading links across notes. |
+| **Saving & Recovery** | 支持手动保存和自动保存；写入失败时可重试或另存。异常退出后可恢复为独立草稿，不覆盖原文件。 | Manual and automatic saving, retry and Save As on write failure, and crash recovery to separate drafts without overwriting original files. |
+| **Writing Tools** | 提供查找替换、工作区全文搜索、字数统计、格式工具栏，以及专注、打字机和只读模式。 | Includes find and replace, workspace-wide search, word count, formatting toolbar, and focus, typewriter, and read-only modes. |
+| **Image Handling** | 另存文档时可复制相对路径图片。导出 HTML 时，小图片可内嵌；较大的图片保存在同级 `assets/` 目录中。 | Relative-path images can be copied when saving a document elsewhere. HTML export embeds small images and stores larger ones in a sibling `assets/` directory. |
+| **PDF Export** | 通过打印功能导出 PDF，可选择“另存为 PDF”或系统 PDF 打印机。导出的文本可搜索，长表格支持跨页重复表头。 | Export PDFs through the print workflow using Save as PDF or a system PDF printer. Text remains searchable, and table headers repeat across pages. |
+| **Appearance** | 支持浅色、深色和跟随系统主题；可调整字号与正文行宽，并提供中英文界面。 | Light, dark, and system themes; adjustable font size and reading width; Chinese and English interface. |
+| **Math & Diagrams** | 支持 KaTeX 数学公式和按需加载的 Mermaid 图表。 | Supports KaTeX math expressions and Mermaid diagrams loaded on demand. |
+| **AI Assistance** | 可选的多供应商流式文本润色功能，由用户配置 API。API 密钥保存在系统钥匙串中。 | Optional streaming writing assistance from multiple providers. Configure your own API credentials; keys are stored in the operating system's keychain. |
 
-### Roadmap · 规划
+## Download & Installation
 
-- Word / rich-text export · Word / 富文本导出
-- `[[wikilink]]` completion · 双链补全  
-- Installer releases & auto-update · 安装包发布与自动更新  
+Vialo is available for **Windows** and **macOS**.
 
----
+Download the installer for your operating system from the project's **GitHub Releases** page, then follow the installation steps for your platform.
 
-## Stack · 技术栈
+Vialo 已提供 Windows 和 macOS 版本。请前往项目 GitHub Releases 页面，下载与你的操作系统对应的安装包，并按照系统提示完成安装。
 
-| Layer · 层 | Tech · 技术 |
+> If you maintain this repository, add a direct link to the Releases page above so visitors can find the latest installers easily.
+>
+> 如果你是仓库维护者，建议将本节中的 GitHub Releases 页面文字链接到仓库的 Releases 地址，方便用户直接获取最新安装包。
+
+## Roadmap
+
+The following items are planned:
+
+- Word and rich-text export · Word 与富文本导出
+- `[[wikilink]]` completion · 双链补全
+- Installer improvements and automatic updates · 安装体验优化与自动更新
+
+## Technology Stack
+
+| Layer | Technology |
 | --- | --- |
-| Shell · 壳 | [Tauri 2](https://tauri.app/) (Rust) |
-| UI | React 19 · TypeScript · Vite · Zustand |
-| Editor · 编辑 | CodeMirror 6 · Lezer Markdown / GFM |
-| Export · 导出 | markdown-it |
+| Desktop runtime | [Tauri 2](https://tauri.app/) · Rust |
+| Frontend | React 19 · TypeScript · Vite · Zustand |
+| Editor | CodeMirror 6 · Lezer Markdown / GFM |
+| Markdown export | markdown-it |
 
----
+## Development
 
-## Getting Started · 快速开始
+### Prerequisites
 
-### Requirements · 环境
+- [Node.js](https://nodejs.org/) **20 or later**
+- [Rust](https://www.rust-lang.org/tools/install) **stable** (via [rustup](https://rustup.rs/))
+- **Windows:** WebView2 and MSVC Build Tools
+- **macOS:** Xcode Command Line Tools
 
-- Node.js **20+**
-- Rust **stable**（[rustup](https://rustup.rs/)）
-- **Windows**: WebView2 + MSVC Build Tools  
-- **macOS**: Xcode Command Line Tools  
-
-### Commands · 命令
+### Install dependencies
 
 ```bash
-# Install · 安装依赖
 npm install
+```
 
-# Dev (Vite + Tauri window) · 开发
+### Run in development
+
+Start the desktop application:
+
+```bash
 npm run tauri dev
+```
 
-# Frontend only · 仅前端
+Start the frontend only:
+
+```bash
 npm run dev
+```
 
-# Tests · 测试
+### Run tests
+
+```bash
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml
+```
 
-# Installer · 打包安装包
+### Build
+
+Build the desktop application for the current platform:
+
+```bash
 npm run tauri build
 ```
 
----
-
-## Project Layout · 项目结构
+## Project Structure
 
 ```text
 Vialo/
-├── src/                      # React frontend · 前端
-│   ├── assets/brand/         # Brand assets · 品牌资源
-│   │   ├── vialo-icon.*      # App icon (with background) · 有底图标
-│   │   └── vialo-mark.*      # UI mark (transparent) · 透明标识
-│   ├── components/           # Chrome UI · 界面组件
-│   ├── editor/               # CodeMirror · live preview · format
-│   ├── export/               # HTML export · HTML 导出
-│   └── workspace.ts          # Workspace & session · 工作区会话
-├── src-tauri/                # Tauri / Rust
-│   ├── icons/                # Generated from vialo-icon · 由图标源生成
-│   └── src/                  # File IO, settings, watchers
-├── samples/                  # Sample notes · 示例笔记
+├── src/                      # React frontend
+│   ├── assets/brand/         # Brand assets
+│   │   ├── vialo-icon.*      # App icon with background
+│   │   └── vialo-mark.*      # Transparent brand mark
+│   ├── components/           # UI components
+│   ├── editor/               # CodeMirror editor, live preview, formatting
+│   ├── export/               # HTML export
+│   └── workspace.ts          # Workspace and session management
+├── src-tauri/                # Tauri application and Rust backend
+│   ├── icons/                # App icons generated from vialo-icon
+│   └── src/                  # File I/O, settings, and file watchers
+├── samples/                  # Sample Markdown documents
 └── package.json
 ```
 
----
+## Security & Privacy
 
-## Security · 安全
+Vialo applies Tauri capabilities and path sandboxing to local file access. Read and write operations are restricted to the workspace opened by the user. Image handling and export are performed through controlled application commands.
 
-Local file access is gated by Tauri capabilities and path sandboxing: reads/writes stay under the workspace the user opened; images and export go through controlled commands.
+Vialo 通过 Tauri capabilities 和路径沙箱限制本地文件访问。文件读写操作限定在用户主动打开的工作区范围内，图片处理与导出则通过受控的应用命令执行。
 
-本地文件访问受 Tauri capability 与路径沙箱约束：仅在用户打开的工作区根内读写；图片与导出走受控命令。
+For the optional AI writing feature, users configure their own provider API credentials. API keys are stored in the operating system's keychain.
 
----
+AI 润色功能为可选功能，需要用户自行配置服务商 API。API 密钥保存在操作系统钥匙串中。
 
-## Contributing · 贡献
+## Contributing
 
-Issues and PRs are welcome. Please open an issue first for larger changes. Before submitting:
+Issues and pull requests are welcome. For substantial changes, please open an issue first to discuss the proposal.
 
-欢迎 Issue 与 PR。较大改动建议先开 Issue。提交前请跑通：
+Before submitting a pull request, run the following checks:
 
 ```bash
 npx tsc --noEmit
@@ -144,13 +168,12 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
----
+欢迎提交 Issue 和 Pull Request。对于较大的功能调整，建议先通过 Issue 讨论方案。
 
-## License · 许可
+提交 Pull Request 前，请运行以上检查，确保 TypeScript 检查、前端测试和 Rust 测试通过。
 
-Planned **MIT**. A `LICENSE` file will be added before a formal release.  
-计划以 **MIT** 开源；正式发布前将补充 `LICENSE`。
+## License
 
----
+Vialo is licensed under the [MIT License](LICENSE).
 
-<p align="center"><strong>Vialo</strong> — write freely, stay light.</p>
+Vialo 基于 [MIT License](LICENSE) 开源。完整许可条款请参阅仓库中的 `LICENSE` 文件。

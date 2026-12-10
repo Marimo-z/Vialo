@@ -766,7 +766,7 @@ body.is-resizing {
   background: color-mix(in srgb, var(--paper) 44%, var(--sidebar));
   box-sizing: border-box;
   position: relative;
-  z-index: 2;
+  z-index: 4;
 }
 .tabs-shell {
   position: relative;
@@ -856,9 +856,9 @@ body.is-resizing {
   padding: 4px 10px;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--paper) 94%, var(--sidebar));
-  /* Keep the bottom hairline above scrolling code/table backgrounds. */
+  /* Keep chrome above the editor stacking context (code/table widgets). */
   position: relative;
-  z-index: 2;
+  z-index: 4;
 }
 .format-toolbar button {
   border: 0;
@@ -898,7 +898,7 @@ body.is-resizing {
   padding: 6px 12px;
   border-bottom: 1px solid var(--line);
   position: relative;
-  z-index: 2;
+  z-index: 4;
   background: color-mix(in srgb, var(--code) 55%, var(--paper));
 }
 .frontmatter-bar label {
@@ -1533,7 +1533,7 @@ body.is-resizing {
   background: var(--sidebar);
   font-size: 13px;
   position: relative;
-  z-index: 2;
+  z-index: 4;
 }
 .findbar input {
   flex: 1;
@@ -1584,6 +1584,7 @@ body.is-resizing {
   /* Contain CM/widget z-index so code/table chrome can’t cover workspace bars. */
   position: relative;
   z-index: 0;
+  isolation: isolate;
 }
 .editor-host {
   flex: 1;
@@ -1592,6 +1593,19 @@ body.is-resizing {
   padding: 0;
   position: relative;
   z-index: 0;
+  isolation: isolate;
+}
+/* Focus hairline must sit above scrolling code/table paint (inset shadows cannot). */
+.editor-host:has(.cm-content:focus-visible)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  z-index: 8;
+  pointer-events: none;
 }
 .preview-pane {
   flex: 1;
@@ -1773,9 +1787,6 @@ body.is-resizing {
 }
 .cm-editor { position: relative; height: 100%; background: transparent; color: var(--ink); }
 .editor-host .cm-editor.cm-focused { outline: none; }
-.editor-host:has(.cm-content:focus-visible) {
-  box-shadow: inset 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
-}
 .cm-editor.is-live .cm-scroller {
   font-family: var(--font-editor);
   font-size: var(--editor-font-size);

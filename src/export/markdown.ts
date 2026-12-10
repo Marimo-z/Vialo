@@ -1,10 +1,14 @@
 import { embedMermaid, katexToHtml } from "../editor/diagrams"
 import { readFrontMatter } from "../editor/frontmatter"
+import { sanitizePreviewHtml } from "../editor/htmlPreview"
 import { createOutlineParser, parseOutline, renderToc } from "../editor/outline"
 import { markdownForImageExport } from "../lib/noteResources"
 import { useWorkspace } from "../store"
 
 const markdown = createOutlineParser()
+markdown.set({ html: true })
+markdown.renderer.rules.html_block = (tokens, index) => sanitizePreviewHtml(tokens[index].content)
+markdown.renderer.rules.html_inline = (tokens, index) => sanitizePreviewHtml(tokens[index].content)
 
 markdown.core.ruler.after("inline", "vialo_tasks", (state) => {
   const tokens = state.tokens
@@ -89,8 +93,20 @@ markdown.renderer.rules.vialo_math_inline = (tokens, index, _options, env) => {
 markdown.renderer.rules.vialo_toc = (_tokens, _index, _options, env) => renderToc(env.headings) + "\n"
 
 export function renderMarkdown(source: string, options?: RenderMarkdownOptions): string {
-  const { tokens, headings, env } = parseOutline(source, markdown)
-  return markdown.renderer.render(tokens, markdown.options, { ...env, headings, options: resolveOptions(options) })
+  // Outline stays on html:false so heading text/slugs match the sidebar.
+  const outline = parseOutline(source)
+  const { tokens, env } = parseOutline(source, markdown)
+  let headingIndex = 0
+  for (const token of tokens) {
+    if (token.type !== "heading_open") continue
+    const heading = outline.headings[headingIndex++]
+    if (heading) token.attrSet("id", heading.slug)
+  }
+  return markdown.renderer.render(tokens, markdown.options, {
+    ...env,
+    headings: outline.headings,
+    options: resolveOptions(options),
+  })
 }
 
 /** renderMarkdown plus awaited mermaid SVG, for export and copy-as-html. */
