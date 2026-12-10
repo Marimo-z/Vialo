@@ -191,6 +191,24 @@ h4 {
   transform-origin: left;
 }
 
+.site-nav .nav-lang {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.site-nav .nav-lang:hover {
+  color: var(--accent);
+}
+
+@media (min-width: 981px) {
+  .site-nav .nav-lang {
+    padding-left: 18px;
+    border-left: 1px solid var(--line);
+  }
+}
+
 .nav-actions {
   display: flex;
   gap: 20px;
@@ -2208,6 +2226,11 @@ h4 {
     font-size: 13px;
   }
 
+  .site-nav .nav-lang {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+
   .site-nav a::after {
     display: none;
   }
@@ -2588,4 +2611,33 @@ h4 {
     opacity: 1;
     transform: none;
   }
+}
+
+/* English typography: Latin text needs looser tracking than CJK */
+html[lang="en"] .hero h1 {
+  font-size: clamp(42px, 4vw, 64px);
+  line-height: 1.03;
+  letter-spacing: -0.024em;
+}
+
+html[lang="en"] .hero h1 em {
+  white-space: normal;
+}
+
+html[lang="en"] .hero-lead {
+  max-width: 470px;
+  line-height: 1.75;
+}
+
+html[lang="en"] .manifesto h2,
+html[lang="en"] .experience-heading h2,
+html[lang="en"] .download-heading h2,
+html[lang="en"] .section-heading h2 {
+  font-size: clamp(36px, 4.1vw, 58px);
+  letter-spacing: -0.024em;
+}
+
+html[lang="en"] .privacy h2 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  letter-spacing: -0.024em;
 }

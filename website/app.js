@@ -86,6 +86,16 @@ document.querySelectorAll("[data-year]").forEach(node => {
   node.textContent = String(new Date().getFullYear())
 })
 
+document.querySelectorAll("[data-lang]").forEach(link => {
+  link.addEventListener("click", () => {
+    try {
+      window.localStorage.setItem("vialo-lang", link.dataset.lang)
+    } catch (error) {
+      /* storage can be blocked; the language link still works */
+    }
+  })
+})
+
 const ribbon = document.querySelector("[data-ribbon]")
 const ribbonGroup = ribbon?.querySelector("[data-ribbon-group]")
 
@@ -206,6 +216,7 @@ if (typeLine && !reduceMotionQuery.matches) {
   typeLine.textContent = ""
   typeLine.appendChild(caret)
 
+  const baseSpeed = Math.max(24, Math.min(44, Math.round(2600 / phrase.length)))
   let typed = 0
   function typeNext() {
     if (typed >= phrase.length) {
@@ -216,8 +227,8 @@ if (typeLine && !reduceMotionQuery.matches) {
     const char = phrase[typed]
     typeLine.insertBefore(document.createTextNode(char), caret)
     typed += 1
-    const pause = /[。！？]/.test(char) ? 260 : /[，、：；]/.test(char) ? 120 : 0
-    window.setTimeout(typeNext, 44 + pause + Math.random() * 18)
+    const pause = /[。！？.!?]/.test(char) ? 260 : /[，、：；,;:]/.test(char) ? 120 : 0
+    window.setTimeout(typeNext, baseSpeed + pause + Math.random() * 18)
   }
 
   window.setTimeout(typeNext, 520)
