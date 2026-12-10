@@ -207,6 +207,11 @@ h4 {
     padding-left: 18px;
     border-left: 1px solid var(--line);
   }
+
+  .site-nav .nav-lang::after {
+    left: 18px;
+    bottom: -3px;
+  }
 }
 
 .nav-actions {
