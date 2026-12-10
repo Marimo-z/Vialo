@@ -85,3 +85,42 @@ demoTabs.forEach((tab, index) => {
 document.querySelectorAll("[data-year]").forEach(node => {
   node.textContent = String(new Date().getFullYear())
 })
+
+const ribbon = document.querySelector("[data-ribbon]")
+const ribbonGroup = ribbon?.querySelector("[data-ribbon-group]")
+
+function setupRibbon() {
+  if (!ribbon || !ribbonGroup) return
+
+  const groupWidth = ribbonGroup.getBoundingClientRect().width
+  if (!groupWidth) return
+
+  const viewportWidth = document.documentElement.clientWidth
+  const groupCount = Math.max(3, Math.ceil(viewportWidth / groupWidth) + 2)
+
+  const groups = Array.from(ribbon.querySelectorAll(".ribbon-group"))
+  if (groups.length !== groupCount) {
+    groups.slice(1).forEach(group => group.remove())
+    for (let index = 1; index < groupCount; index += 1) {
+      const clone = ribbonGroup.cloneNode(true)
+      clone.removeAttribute("data-ribbon-group")
+      clone.setAttribute("aria-hidden", "true")
+      ribbon.append(clone)
+    }
+  }
+
+  ribbon.style.setProperty("--marquee-shift", `-${100 / groupCount}%`)
+  ribbon.style.setProperty(
+    "--marquee-duration",
+    `${Math.max(18, Math.min(36, groupWidth / 50))}s`,
+  )
+}
+
+setupRibbon()
+document.fonts?.ready.then(setupRibbon)
+
+let ribbonResizeTimer
+window.addEventListener("resize", () => {
+  window.clearTimeout(ribbonResizeTimer)
+  ribbonResizeTimer = window.setTimeout(setupRibbon, 180)
+})

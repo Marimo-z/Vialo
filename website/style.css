@@ -826,10 +826,12 @@ h4 {
 }
 
 .ribbon-track {
+  --marquee-duration: 18s;
+  --marquee-shift: -50%;
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: marquee 32s linear infinite;
+  animation: marquee var(--marquee-duration) linear infinite;
 }
 
 .ribbon-group {
@@ -1945,7 +1947,7 @@ h4 {
     transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-50%, 0, 0);
+    transform: translate3d(var(--marquee-shift), 0, 0);
   }
 }
 
