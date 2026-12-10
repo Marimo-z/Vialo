@@ -76,6 +76,7 @@ type WorkspaceState = {
   smartPaste: boolean
   splitPreview: boolean
   customTheme: boolean
+  autoCheckUpdates: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
   settingsOpen: boolean
   settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
@@ -130,6 +131,7 @@ type WorkspaceState = {
   setSmartPaste: (on: boolean) => void
   setSplitPreview: (on: boolean) => void
   setCustomTheme: (on: boolean) => void
+  setAutoCheckUpdates: (on: boolean) => void
   setTabViews: (views: Record<string, { cursor: number; scrollTop: number }>) => void
   setSettingsOpen: (open: boolean, section?: WorkspaceState["settingsSection"]) => void
   setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
@@ -193,6 +195,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   smartPaste: true,
   splitPreview: false,
   customTheme: true,
+  autoCheckUpdates: true,
   tabViews: {},
   settingsOpen: false,
   settingsSection: "appearance",
@@ -248,6 +251,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setSmartPaste: (smartPaste) => set({ smartPaste }),
   setSplitPreview: (splitPreview) => set({ splitPreview }),
   setCustomTheme: (customTheme) => set({ customTheme }),
+  setAutoCheckUpdates: (autoCheckUpdates) => set({ autoCheckUpdates }),
   setTabViews: (tabViews) => set({ tabViews }),
   setSettingsOpen: (settingsOpen, section) =>
     set((state) => ({

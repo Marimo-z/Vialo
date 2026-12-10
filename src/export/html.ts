@@ -1,5 +1,5 @@
 import katexCss from "katex/dist/katex.min.css?raw"
-import { currentLang } from "../i18n"
+import { htmlLang } from "../i18n"
 import { decodeHtmlAttribute, type ImageEdit } from "../lib/noteResources"
 import { finalizeRenderedMarkdown, type RenderMarkdownOptions } from "./markdown"
 
@@ -67,7 +67,7 @@ export async function buildExportDocument(options: {
   const hasMath = body.includes("katex")
   const copies: ExportCopy[] = []
   const images: ImageEdit[] = []
-  const language = currentLang() === "zh" ? "zh-CN" : "en"
+  const language = htmlLang()
   const mathCss = hasMath ? `\n${katexCss.replace(/<\/style/gi, "<\\/style")}` : ""
   const style = options.bare ? "" : `<style>${exportCss}${mathCss}</style>\n`
   let html = `<!DOCTYPE html>

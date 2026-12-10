@@ -1,4 +1,8 @@
-import type { LocaleChoice } from "./api"
+import type { LangCode, LocaleChoice } from "./api"
+import { isLangCode } from "./api"
+import { ja } from "./locales/ja"
+import { ko } from "./locales/ko"
+import { zhTW } from "./locales/zh-TW"
 
 const zh = {
   tagline: "一个安静的 Markdown 编辑器",
@@ -49,7 +53,7 @@ const zh = {
   themeLight: "浅色",
   themeDark: "深色",
   localeSystem: "跟随系统",
-  localeZh: "中文",
+  localeZh: "简体中文",
   localeEn: "English",
   menuLanguage: "语言",
   notUtf8: "这个文件不是 UTF-8，Vialo 不会猜测编码。",
@@ -394,6 +398,25 @@ const zh = {
   fmDate: "日期",
   fmTagsPlaceholder: "逗号分隔",
   aiBarContinue: "续写",
+  systemLanguage: "系统语言",
+  localeZhHans: "简体中文",
+  localeZhHant: "繁體中文",
+  localeJa: "日本語",
+  localeKo: "한국어",
+  lineEndingUnix: "Unix",
+  lineEndingWindows: "Windows",
+  settingsSearchPlaceholder: "搜索设置…",
+  settingsNoMatches: "没有匹配的设置项",
+  imageDotSlashDependsHint: "需先开启「优先使用相对路径」",
+  autoCheckUpdates: "启动时自动检测更新",
+  checkForUpdates: "检查更新",
+  updateChecking: "正在检查更新…",
+  updateLatest: "已是最新版本",
+  updateAvailableTitle: "发现新版本",
+  updateAvailableBody: "新版本 {version} 可用，是否打开下载页？",
+  updateOpenDownload: "打开下载页",
+  updateLater: "稍后",
+  updateCheckFailed: "检查更新失败",
 }
 
 const en: { [K in keyof typeof zh]: string } = {
@@ -445,7 +468,7 @@ const en: { [K in keyof typeof zh]: string } = {
   themeLight: "Light",
   themeDark: "Dark",
   localeSystem: "System",
-  localeZh: "中文",
+  localeZh: "简体中文",
   localeEn: "English",
   menuLanguage: "Language",
   notUtf8: "This file is not UTF-8. Vialo will not guess encodings.",
@@ -790,10 +813,39 @@ const en: { [K in keyof typeof zh]: string } = {
   fmDate: "Date",
   fmTagsPlaceholder: "Comma-separated",
   aiBarContinue: "Continue",
+  systemLanguage: "System Language",
+  localeZhHans: "简体中文",
+  localeZhHant: "繁體中文",
+  localeJa: "日本語",
+  localeKo: "한국어",
+  lineEndingUnix: "Unix",
+  lineEndingWindows: "Windows",
+  settingsSearchPlaceholder: "Search settings…",
+  settingsNoMatches: "No matching settings",
+  imageDotSlashDependsHint: "Requires Prefer relative paths",
+  autoCheckUpdates: "Check for updates on startup",
+  checkForUpdates: "Check for Updates",
+  updateChecking: "Checking for updates…",
+  updateLatest: "You're up to date",
+  updateAvailableTitle: "Update available",
+  updateAvailableBody: "Version {version} is available. Open the download page?",
+  updateOpenDownload: "Open Download Page",
+  updateLater: "Later",
+  updateCheckFailed: "Could not check for updates",
 }
 
 export type Key = keyof typeof zh
-export type Lang = "zh" | "en"
+export type Lang = LangCode
+
+type MessageDict = { [K in Key]: string }
+
+const dictionaries: Record<LangCode, MessageDict> = {
+  zh,
+  "zh-TW": zhTW as MessageDict,
+  en,
+  ja: ja as MessageDict,
+  ko: ko as MessageDict,
+}
 
 type LocaleReader = () => LocaleChoice
 
@@ -803,22 +855,60 @@ export function bindLocaleReader(reader: LocaleReader) {
   readLocale = reader
 }
 
-export function detectLang(): Lang {
+export function detectLang(): LangCode {
   if (typeof navigator === "undefined") return "en"
-  return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"
+  const raw = navigator.language.toLowerCase()
+  if (raw === "zh-tw" || raw === "zh-hk" || raw === "zh-mo" || raw.startsWith("zh-hant")) return "zh-TW"
+  if (raw.startsWith("zh")) return "zh"
+  if (raw.startsWith("ja")) return "ja"
+  if (raw.startsWith("ko")) return "ko"
+  return "en"
 }
 
-export function resolveLang(choice: LocaleChoice = readLocale()): Lang {
-  if (choice === "zh" || choice === "en") return choice
+export function resolveLang(choice: LocaleChoice = readLocale()): LangCode {
+  if (isLangCode(choice)) return choice
   return detectLang()
 }
 
 export function t(key: Key): string {
-  return (resolveLang() === "zh" ? zh : en)[key]
+  const lang = resolveLang()
+  return dictionaries[lang][key] ?? dictionaries.en[key] ?? dictionaries.zh[key]
 }
 
-export function currentLang(): Lang {
+export function currentLang(): LangCode {
   return resolveLang()
+}
+
+export function localeNativeLabel(choice: LocaleChoice): string {
+  switch (choice) {
+    case "system":
+      return t("localeSystem")
+    case "zh":
+      return t("localeZhHans")
+    case "zh-TW":
+      return t("localeZhHant")
+    case "en":
+      return t("localeEn")
+    case "ja":
+      return t("localeJa")
+    case "ko":
+      return t("localeKo")
+  }
+}
+
+export function htmlLang(lang: LangCode = resolveLang()): string {
+  switch (lang) {
+    case "zh":
+      return "zh-CN"
+    case "zh-TW":
+      return "zh-TW"
+    case "ja":
+      return "ja"
+    case "ko":
+      return "ko"
+    default:
+      return "en"
+  }
 }
 
 export function explainError(code: string): string {

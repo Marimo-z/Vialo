@@ -1,5 +1,5 @@
 import { api, type ContentWidth, type ThemeChoice } from "./api"
-import { currentLang } from "./i18n"
+import { htmlLang } from "./i18n"
 import { useWorkspace } from "./store"
 
 const WIDTH_MAP: Record<ContentWidth, string> = {
@@ -98,7 +98,7 @@ function rememberBootHint(key: "theme" | "locale", value: string) {
 }
 
 export function applyDocumentLang() {
-  document.documentElement.lang = currentLang() === "zh" ? "zh-CN" : "en"
+  document.documentElement.lang = htmlLang()
   rememberBootHint("locale", useWorkspace.getState().locale)
 }
 

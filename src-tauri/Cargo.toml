@@ -1,6 +1,6 @@
 [package]
 name = "vialo"
-version = "0.1.1"
+version = "1.0.0"
 description = "Vialo, a lightweight Markdown editor"
 authors = ["Vialo"]
 edition = "2021"

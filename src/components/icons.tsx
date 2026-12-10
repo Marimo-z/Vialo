@@ -81,3 +81,13 @@ export function IconChevronRight(props: IconProps) {
     </svg>
   )
 }
+
+export function IconHelp(props: IconProps) {
+  return (
+    <svg {...base({ strokeWidth: 1.6, ...props })}>
+      <circle cx="8" cy="8" r="6.2" />
+      <path d="M6.4 6.2a1.7 1.7 0 0 1 3.3.7c0 1.1-1.1 1.5-1.6 2.1-.3.3-.4.6-.4 1" />
+      <circle cx="8" cy="11.4" fill="currentColor" r="0.7" stroke="none" />
+    </svg>
+  )
+}

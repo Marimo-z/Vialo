@@ -8,7 +8,18 @@ export type LineEnding = "lf" | "crlf"
 export type Draft = { text: string; lineEnding: LineEnding; sourcePath: string | null }
 export type LineEndingChoice = "auto" | LineEnding
 export type ThemeChoice = "system" | "light" | "dark"
-export type LocaleChoice = "system" | "zh" | "en"
+export type LangCode = "zh" | "zh-TW" | "en" | "ja" | "ko"
+export type LocaleChoice = "system" | LangCode
+export const LANG_CODES: LangCode[] = ["zh", "zh-TW", "en", "ja", "ko"]
+export const LOCALE_CHOICES: LocaleChoice[] = ["system", ...LANG_CODES]
+
+export function isLangCode(value: string): value is LangCode {
+  return (LANG_CODES as string[]).includes(value)
+}
+
+export function isLocaleChoice(value: string): value is LocaleChoice {
+  return value === "system" || isLangCode(value)
+}
 
 export type DirEntry = {
   name: string
@@ -53,6 +64,7 @@ export type Settings = {
   smartPaste: boolean
   splitPreview: boolean
   customTheme: boolean
+  autoCheckUpdates: boolean
   sidebarMode?: "files" | "outline" | "search"
   filesView?: "tree" | "list"
   foldersFirst?: boolean
@@ -150,6 +162,7 @@ export type SessionPatch = {
   smartPaste: boolean
   splitPreview: boolean
   customTheme: boolean
+  autoCheckUpdates: boolean
   sidebarMode: "files" | "outline" | "search"
   filesView: "tree" | "list"
   foldersFirst: boolean

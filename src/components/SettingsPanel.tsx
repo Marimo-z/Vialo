@@ -1,13 +1,12 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { startAiChat } from "../ai/client"
 import { DEFAULT_PROMPTS, PROMPT_KEYS } from "../ai/prompts"
 import { createProvider, useAiSession } from "../ai/session"
 import { AI_VENDORS, getVendor, type AiPreset, type AiPromptKey, type AiProvider } from "../ai/types"
-import { errorMessage } from "../api"
-import type { ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "../api"
+import { errorMessage, LOCALE_CHOICES, type ContentWidth, type LineEndingChoice, type LocaleChoice, type ThemeChoice } from "../api"
 import { EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../appearance"
 import { editorBridge } from "../editor/bridge"
-import { t, type Key } from "../i18n"
+import { localeNativeLabel, t, type Key } from "../i18n"
 import { useWorkspace } from "../store"
 import { useDialogFocus } from "./useDialogFocus"
 import {
@@ -17,6 +16,7 @@ import {
   setBlockMath,
   setContentWidth,
   setAutoPair,
+  setAutoCheckUpdates,
   setCustomTheme,
   setDefaultLineEnding,
   setExportBareHtml,
@@ -37,21 +37,86 @@ import {
   openThemesFolder,
 } from "../workspace"
 import { IconEdit, IconPlus, IconTest, IconTrash } from "./icons"
-import { ChoiceRow, ToggleRow } from "./SettingsFields"
+import {
+  ChoiceRow,
+  RadioRow,
+  SelectRow,
+  SettingsActionRow,
+  SliderRow,
+  ToggleRow,
+} from "./SettingsFields"
 import { IconTipButton } from "./Tip"
 
 type Section = "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
 
-const SECTIONS: { id: Section; label: Key }[] = [
-  { id: "file", label: "settingsFile" },
-  { id: "editor", label: "settingsEditor" },
-  { id: "image", label: "settingsImage" },
-  { id: "markdown", label: "settingsMarkdown" },
-  { id: "export", label: "settingsExport" },
-  { id: "appearance", label: "settingsAppearance" },
-  { id: "ai", label: "settingsAi" },
-  { id: "general", label: "settingsGeneral" },
+const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
+  {
+    id: "file",
+    label: "settingsFile",
+    terms: ["settingsFile", "saveMode", "manualSave", "autoSave", "autoSaveDelay", "recent", "clearRecent"],
+  },
+  {
+    id: "editor",
+    label: "settingsEditor",
+    terms: [
+      "settingsEditor",
+      "lineEnding",
+      "autoPair",
+      "smartPaste",
+      "spellcheck",
+      "toolbar",
+      "focusMode",
+      "typewriterMode",
+      "readOnlyMode",
+    ],
+  },
+  {
+    id: "image",
+    label: "settingsImage",
+    terms: ["settingsImage", "preferRelativeImages", "imageDotSlash"],
+  },
+  {
+    id: "markdown",
+    label: "settingsMarkdown",
+    terms: ["settingsMarkdown", "inlineMath", "blockMath", "mermaidDiagrams"],
+  },
+  {
+    id: "export",
+    label: "settingsExport",
+    terms: ["settingsExport", "openExportFolder", "exportBareHtml"],
+  },
+  {
+    id: "appearance",
+    label: "settingsAppearance",
+    terms: [
+      "settingsAppearance",
+      "menuTheme",
+      "fontSize",
+      "editorFont",
+      "monoFont",
+      "lineHeight",
+      "contentWidth",
+      "customTheme",
+      "openThemesFolder",
+    ],
+  },
+  {
+    id: "ai",
+    label: "settingsAi",
+    terms: ["settingsAi", "aiModelList", "aiPrompts", "aiAddModel", "aiActiveProvider"],
+  },
+  {
+    id: "general",
+    label: "settingsGeneral",
+    terms: ["settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "autoCheckUpdates"],
+  },
 ]
+
+function sectionMatches(section: (typeof SECTIONS)[number], query: string): boolean {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  return section.terms.some((key) => t(key).toLowerCase().includes(q))
+}
 
 function FilePane() {
   const autoSave = useWorkspace((state) => state.autoSave)
@@ -60,7 +125,7 @@ function FilePane() {
   return (
     <>
       <h3>{t("settingsFile")}</h3>
-      <ChoiceRow
+      <RadioRow
         hint={t("saveModeHint")}
         label={t("saveMode")}
         onChange={(value) => void setAutoSave(value === "auto")}
@@ -72,7 +137,6 @@ function FilePane() {
       />
       {autoSave ? (
         <ChoiceRow
-          hint={t("autoSaveDelayHint")}
           label={t("autoSaveDelay")}
           onChange={(value) => void setAutoSaveDelay(value)}
           options={[
@@ -83,25 +147,22 @@ function FilePane() {
           value={autoSaveDelayMs}
         />
       ) : null}
-      <div className="settings-row">
-        <span className="settings-label">{t("recent")}</span>
-        <div className="settings-actions">
-          <button
-            disabled={recentCount === 0}
-            onClick={() => {
-              void clearRecentRoots().then(() => {
-                useWorkspace.getState().setToast(t("clearRecentDone"))
-                window.setTimeout(() => {
-                  if (useWorkspace.getState().toast === t("clearRecentDone")) useWorkspace.getState().setToast(null)
-                }, 2000)
-              })
-            }}
-            type="button"
-          >
-            {t("clearRecent")}
-          </button>
-        </div>
-      </div>
+      <SettingsActionRow label={t("recent")}>
+        <button
+          disabled={recentCount === 0}
+          onClick={() => {
+            void clearRecentRoots().then(() => {
+              useWorkspace.getState().setToast(t("clearRecentDone"))
+              window.setTimeout(() => {
+                if (useWorkspace.getState().toast === t("clearRecentDone")) useWorkspace.getState().setToast(null)
+              }, 2000)
+            })
+          }}
+          type="button"
+        >
+          {t("clearRecent")}
+        </button>
+      </SettingsActionRow>
     </>
   )
 }
@@ -118,14 +179,14 @@ function EditorPaneSettings() {
   return (
     <>
       <h3>{t("settingsEditor")}</h3>
-      <ChoiceRow
+      <RadioRow
         hint={t("lineEndingHint")}
         label={t("lineEnding")}
         onChange={(value) => void setDefaultLineEnding(value)}
         options={[
           { id: "auto" as LineEndingChoice, label: t("lineEndingAuto") },
-          { id: "lf" as LineEndingChoice, label: "LF" },
-          { id: "crlf" as LineEndingChoice, label: "CRLF" },
+          { id: "lf" as LineEndingChoice, label: "LF", description: t("lineEndingUnix") },
+          { id: "crlf" as LineEndingChoice, label: "CRLF", description: t("lineEndingWindows") },
         ]}
         value={defaultLineEnding}
       />
@@ -134,7 +195,6 @@ function EditorPaneSettings() {
       <ToggleRow checked={spellcheck} hint={t("spellcheckHint")} label={t("spellcheck")} onChange={(value) => void setSpellcheck(value)} />
       <ToggleRow
         checked={toolbarVisible}
-        hint={t("toolbarHint")}
         label={t("toolbar")}
         onChange={(value) => {
           useWorkspace.getState().setToolbarVisible(value)
@@ -180,18 +240,8 @@ function ExportPane() {
   return (
     <>
       <h3>{t("settingsExport")}</h3>
-      <ToggleRow
-        checked={openExportFolder}
-        hint={t("openExportFolderHint")}
-        label={t("openExportFolder")}
-        onChange={(value) => void setOpenExportFolder(value)}
-      />
-      <ToggleRow
-        checked={exportBareHtml}
-        hint={t("exportBareHtmlHint")}
-        label={t("exportBareHtml")}
-        onChange={(value) => void setExportBareHtml(value)}
-      />
+      <ToggleRow checked={openExportFolder} label={t("openExportFolder")} onChange={(value) => void setOpenExportFolder(value)} />
+      <ToggleRow checked={exportBareHtml} label={t("exportBareHtml")} onChange={(value) => void setExportBareHtml(value)} />
     </>
   )
 }
@@ -204,13 +254,16 @@ function ImagePane() {
       <h3>{t("settingsImage")}</h3>
       <ToggleRow
         checked={preferRelativeImages}
-        hint={t("preferRelativeImagesHint")}
         label={t("preferRelativeImages")}
-        onChange={(value) => void setPreferRelativeImages(value)}
+        onChange={(value) => {
+          void setPreferRelativeImages(value)
+          if (!value && imageDotSlash) void setImageDotSlash(false)
+        }}
       />
       <ToggleRow
         checked={imageDotSlash}
-        hint={t("imageDotSlashHint")}
+        disabled={!preferRelativeImages}
+        hint={preferRelativeImages ? undefined : t("imageDotSlashDependsHint")}
         label={t("imageDotSlash")}
         onChange={(value) => void setImageDotSlash(value)}
       />
@@ -273,7 +326,6 @@ function AppearancePane() {
     <>
       <h3>{t("settingsAppearance")}</h3>
       <ChoiceRow
-        hint={t("themeHint")}
         label={t("menuTheme")}
         onChange={(value) => void setTheme(value)}
         options={[
@@ -283,46 +335,26 @@ function AppearancePane() {
         ]}
         value={theme}
       />
-      <div className="settings-row">
-        <span className="settings-label">{t("fontSize")}</span>
-        <div className="settings-control">
-          <div className="settings-slider">
-            <input
-              aria-label={t("fontSize")}
-              max={32}
-              min={14}
-              onChange={(event) => void setFontSize(Number(event.target.value))}
-              type="range"
-              value={fontSize}
-            />
-            <span className="settings-slider-value">{fontSize}</span>
-          </div>
-          <span className="settings-hint">{t("fontSizeHint")}</span>
-        </div>
-      </div>
+      <SliderRow label={t("fontSize")} max={32} min={14} onChange={(value) => void setFontSize(value)} value={fontSize} />
       <ChoiceRow
-        hint={t("editorFontHint")}
         label={t("editorFont")}
         onChange={(value) => void setEditorFont(value)}
         options={EDITOR_FONT_PRESETS.map((id) => ({ id, label: t(EDITOR_FONT_LABEL[id]) }))}
         value={editorFont}
       />
       <ChoiceRow
-        hint={t("monoFontHint")}
         label={t("monoFont")}
         onChange={(value) => void setMonoFont(value)}
         options={MONO_FONT_PRESETS.map((id) => ({ id, label: t(MONO_FONT_LABEL[id]) }))}
         value={monoFont}
       />
       <ChoiceRow
-        hint={t("lineHeightHint")}
         label={t("lineHeight")}
         onChange={(value) => void setLineHeight(value)}
         options={LINE_HEIGHT_PRESETS.map((id) => ({ id, label: String(id) }))}
         value={lineHeight}
       />
       <ChoiceRow
-        hint={t("contentWidthHint")}
         label={t("contentWidth")}
         onChange={(value) => void setContentWidth(value)}
         options={[
@@ -332,7 +364,7 @@ function AppearancePane() {
         ]}
         value={contentWidth}
       />
-      <ToggleRow checked={customTheme} hint={t("customThemeHint")} label={t("customTheme")} onChange={(value) => void setCustomTheme(value)} />
+      <ToggleRow checked={customTheme} label={t("customTheme")} onChange={(value) => void setCustomTheme(value)} />
       <div className="settings-row">
         <span className="settings-label" />
         <div className="settings-actions">
@@ -347,19 +379,21 @@ function AppearancePane() {
 
 function GeneralPane() {
   const locale = useWorkspace((state) => state.locale)
+  const autoCheckUpdates = useWorkspace((state) => state.autoCheckUpdates)
   return (
     <>
       <h3>{t("settingsGeneral")}</h3>
-      <ChoiceRow
+      <SelectRow
         hint={t("localeHint")}
-        label={t("menuLanguage")}
+        label={t("systemLanguage")}
         onChange={(value) => void setLocale(value)}
-        options={[
-          { id: "system" as LocaleChoice, label: t("localeSystem") },
-          { id: "zh" as LocaleChoice, label: t("localeZh") },
-          { id: "en" as LocaleChoice, label: t("localeEn") },
-        ]}
+        options={LOCALE_CHOICES.map((id) => ({ id: id as LocaleChoice, label: localeNativeLabel(id) }))}
         value={locale}
+      />
+      <ToggleRow
+        checked={autoCheckUpdates}
+        label={t("autoCheckUpdates")}
+        onChange={(value) => void setAutoCheckUpdates(value)}
       />
     </>
   )
@@ -682,48 +716,50 @@ function AiPane() {
         </div>
       </div>
 
-      <h3>{t("aiPrompts")}</h3>
-      <div className="settings-row">
-        <span className="settings-label">{t("aiPromptKind")}</span>
-        <div className="settings-choices">
-          {PROMPT_KEYS.map((key) => (
-            <button
-              className={promptKey === key ? "is-on" : undefined}
-              key={key}
-              onClick={() => setPromptKey(key)}
-              type="button"
-            >
-              {promptLabel(key)}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="settings-row settings-row-stack">
-        <span className="settings-label">{t("aiPromptBody")}</span>
-        <div className="settings-ai-prompt-wrap">
-          <textarea
-            className="settings-ai-prompt"
-            onChange={(event) => {
-              const value = event.target.value
+      <div className="settings-ai-block">
+        <div className="settings-ai-block-head">
+          <span className="settings-label">{t("aiPrompts")}</span>
+          <button
+            className="settings-ai-prompt-reset"
+            onClick={() => {
               const prompts = { ...config.prompts }
-              if (value.trim() === DEFAULT_PROMPTS[promptKey].trim()) delete prompts[promptKey]
-              else prompts[promptKey] = value
+              delete prompts[promptKey]
               void useAiSession.getState().setPrompts(prompts)
             }}
-            rows={7}
-            value={promptValue}
-          />
-          <div className="settings-ai-prompt-actions">
-            <button
-              onClick={() => {
+            type="button"
+          >
+            {t("aiPromptReset")}
+          </button>
+        </div>
+        <div className="settings-ai-table settings-ai-prompts">
+          <div className="settings-ai-prompt-tabs" role="tablist" aria-label={t("aiPromptKind")}>
+            {PROMPT_KEYS.map((key) => (
+              <button
+                aria-selected={promptKey === key}
+                className={promptKey === key ? "is-on" : undefined}
+                key={key}
+                onClick={() => setPromptKey(key)}
+                role="tab"
+                type="button"
+              >
+                {promptLabel(key)}
+              </button>
+            ))}
+          </div>
+          <div className="settings-ai-prompt-body">
+            <textarea
+              aria-label={t("aiPromptBody")}
+              className="settings-ai-prompt"
+              onChange={(event) => {
+                const value = event.target.value
                 const prompts = { ...config.prompts }
-                delete prompts[promptKey]
+                if (value.trim() === DEFAULT_PROMPTS[promptKey].trim()) delete prompts[promptKey]
+                else prompts[promptKey] = value
                 void useAiSession.getState().setPrompts(prompts)
               }}
-              type="button"
-            >
-              {t("aiPromptReset")}
-            </button>
+              rows={8}
+              value={promptValue}
+            />
           </div>
         </div>
       </div>
@@ -759,8 +795,25 @@ function SectionBody({ section }: { section: Section }) {
 export function SettingsPanel() {
   const open = useWorkspace((state) => state.settingsOpen)
   const section = useWorkspace((state) => state.settingsSection)
-  const close = () => useWorkspace.getState().setSettingsOpen(false)
+  const localeEpoch = useWorkspace((state) => state.localeEpoch)
+  const [query, setQuery] = useState("")
+  const close = () => {
+    setQuery("")
+    useWorkspace.getState().setSettingsOpen(false)
+  }
   const dialog = useDialogFocus<HTMLDivElement>(open, close)
+
+  const visibleSections = useMemo(() => SECTIONS.filter((item) => sectionMatches(item, query)), [query, localeEpoch])
+
+  useEffect(() => {
+    if (!open) return
+    if (visibleSections.some((item) => item.id === section)) return
+    if (visibleSections[0]) useWorkspace.getState().setSettingsSection(visibleSections[0].id)
+  }, [open, section, visibleSections])
+
+  useEffect(() => {
+    if (!open) setQuery("")
+  }, [open])
 
   if (!open) return null
 
@@ -776,18 +829,22 @@ export function SettingsPanel() {
       <div className="dialog settings-dialog" role="dialog" aria-modal="true" aria-label={t("settings")} ref={dialog} tabIndex={-1}>
         <header className="settings-header">
           <h2>{t("settings")}</h2>
-          <button
-            aria-label={t("close")}
-            className="settings-close"
-            onClick={close}
-            type="button"
-          >
+          <button aria-label={t("close")} className="settings-close" onClick={close} type="button">
             ×
           </button>
         </header>
+        <div className="settings-search">
+          <input
+            aria-label={t("settingsSearchPlaceholder")}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("settingsSearchPlaceholder")}
+            type="search"
+            value={query}
+          />
+        </div>
         <div className="settings-body">
           <nav className="settings-nav">
-            {SECTIONS.map((item) => (
+            {visibleSections.map((item) => (
               <button
                 className={section === item.id ? "is-on" : undefined}
                 key={item.id}
@@ -799,7 +856,7 @@ export function SettingsPanel() {
             ))}
           </nav>
           <div className="settings-pane">
-            <SectionBody section={section} />
+            {visibleSections.length === 0 ? <p className="settings-empty">{t("settingsNoMatches")}</p> : <SectionBody section={section as Section} />}
           </div>
         </div>
       </div>

@@ -79,6 +79,8 @@ pub struct Settings {
     pub split_preview: bool,
     #[serde(default = "default_true")]
     pub custom_theme: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
     #[serde(default = "default_sidebar_mode")]
     pub sidebar_mode: String,
     #[serde(default = "default_files_view")]
@@ -147,6 +149,8 @@ struct Preferences {
     smart_paste: bool,
     #[serde(default = "default_true")]
     custom_theme: bool,
+    #[serde(default = "default_true")]
+    auto_check_updates: bool,
     #[serde(default)]
     recent_roots: Vec<String>,
 }
@@ -277,6 +281,7 @@ impl Default for Preferences {
             auto_pair: true,
             smart_paste: true,
             custom_theme: true,
+            auto_check_updates: true,
             recent_roots: Vec::new(),
         }
     }
@@ -313,10 +318,17 @@ impl Default for Settings {
     }
 }
 
+fn sanitize_locale(value: &str) -> String {
+    match value {
+        "zh" | "zh-TW" | "en" | "ja" | "ko" | "system" => value.to_string(),
+        _ => default_locale(),
+    }
+}
+
 fn merge(prefs: Preferences, session: SessionData) -> Settings {
     Settings {
         theme: prefs.theme,
-        locale: prefs.locale,
+        locale: sanitize_locale(&prefs.locale),
         sidebar_collapsed: session.sidebar_collapsed,
         sidebar_width: session.sidebar_width,
         toolbar_visible: session.toolbar_visible,
@@ -343,6 +355,7 @@ fn merge(prefs: Preferences, session: SessionData) -> Settings {
         smart_paste: prefs.smart_paste,
         split_preview: session.split_preview,
         custom_theme: prefs.custom_theme,
+        auto_check_updates: prefs.auto_check_updates,
         sidebar_mode: session.sidebar_mode,
         files_view: session.files_view,
         folders_first: session.folders_first,
@@ -382,6 +395,7 @@ fn split(settings: &Settings) -> (Preferences, SessionData) {
             auto_pair: settings.auto_pair,
             smart_paste: settings.smart_paste,
             custom_theme: settings.custom_theme,
+            auto_check_updates: settings.auto_check_updates,
             recent_roots: settings.recent_roots.clone(),
         },
         SessionData {
@@ -444,6 +458,8 @@ pub struct SessionPatch {
     pub smart_paste: bool,
     pub split_preview: bool,
     pub custom_theme: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
     pub sidebar_mode: String,
     pub files_view: String,
     pub folders_first: bool,
@@ -580,10 +596,7 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         "light" | "dark" | "system" => patch.theme,
         _ => default_theme(),
     };
-    settings.locale = match patch.locale.as_str() {
-        "zh" | "en" | "system" => patch.locale,
-        _ => default_locale(),
-    };
+    settings.locale = sanitize_locale(&patch.locale);
     settings.sidebar_collapsed = patch.sidebar_collapsed;
     settings.sidebar_width = patch.sidebar_width.clamp(180, 480);
     settings.toolbar_visible = patch.toolbar_visible;
@@ -616,6 +629,7 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     settings.smart_paste = patch.smart_paste;
     settings.split_preview = patch.split_preview;
     settings.custom_theme = patch.custom_theme;
+    settings.auto_check_updates = patch.auto_check_updates;
     settings.sidebar_mode = match patch.sidebar_mode.as_str() {
         "files" | "outline" | "search" => patch.sidebar_mode,
         _ => default_sidebar_mode(),

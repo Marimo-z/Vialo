@@ -227,6 +227,11 @@ export async function setCustomTheme(on: boolean) {
   persistPreference()
 }
 
+export async function setAutoCheckUpdates(on: boolean) {
+  useWorkspace.getState().setAutoCheckUpdates(on)
+  persistPreference()
+}
+
 export async function openThemesFolder() {
   try {
     await api.openThemesFolder()

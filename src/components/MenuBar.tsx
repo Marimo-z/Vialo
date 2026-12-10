@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { editorBridge } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
-import { currentLang, t } from "../i18n"
+import { getVersion } from "@tauri-apps/api/app"
+import { currentLang, localeNativeLabel, t } from "../i18n"
 import { useWorkspace } from "../store"
+import { checkForUpdates } from "../update"
 import {
   exportActive,
   newUntitled,
@@ -38,7 +40,8 @@ type MenuItem = {
 }
 
 function menuLabel(base: string, accelerator: string) {
-  return currentLang() === "zh" ? `${base}(${accelerator})` : base
+  const lang = currentLang()
+  return lang === "zh" || lang === "zh-TW" ? `${base}(${accelerator})` : base
 }
 
 export function MenuBar() {
@@ -302,9 +305,12 @@ export function MenuBar() {
       id: "language",
       label: menuLabel(t("menuLanguage"), "L"),
       items: [
-        { id: "lang-system", label: t("localeSystem"), checked: locale === "system", action: () => void setLocale("system") },
-        { id: "lang-zh", label: t("localeZh"), checked: locale === "zh", action: () => void setLocale("zh") },
-        { id: "lang-en", label: t("localeEn"), checked: locale === "en", action: () => void setLocale("en") },
+        { id: "lang-system", label: localeNativeLabel("system"), checked: locale === "system", action: () => void setLocale("system") },
+        { id: "lang-zh", label: localeNativeLabel("zh"), checked: locale === "zh", action: () => void setLocale("zh") },
+        { id: "lang-zh-TW", label: localeNativeLabel("zh-TW"), checked: locale === "zh-TW", action: () => void setLocale("zh-TW") },
+        { id: "lang-en", label: localeNativeLabel("en"), checked: locale === "en", action: () => void setLocale("en") },
+        { id: "lang-ja", label: localeNativeLabel("ja"), checked: locale === "ja", action: () => void setLocale("ja") },
+        { id: "lang-ko", label: localeNativeLabel("ko"), checked: locale === "ko", action: () => void setLocale("ko") },
       ],
     },
     {
@@ -317,13 +323,25 @@ export function MenuBar() {
           action: () => useWorkspace.getState().setShortcutsOpen(true),
         },
         {
+          id: "check-updates",
+          label: t("checkForUpdates"),
+          action: () => void checkForUpdates(),
+        },
+        {
           id: "about",
           label: t("about"),
           action: () => {
-            useWorkspace.getState().setToast("Vialo 0.1.0")
-            window.setTimeout(() => {
-              if (useWorkspace.getState().toast === "Vialo 0.1.0") useWorkspace.getState().setToast(null)
-            }, 2400)
+            void getVersion()
+              .then((version) => {
+                const message = `Vialo ${version}`
+                useWorkspace.getState().setToast(message)
+                window.setTimeout(() => {
+                  if (useWorkspace.getState().toast === message) useWorkspace.getState().setToast(null)
+                }, 2400)
+              })
+              .catch(() => {
+                useWorkspace.getState().setToast("Vialo")
+              })
           },
         },
       ],

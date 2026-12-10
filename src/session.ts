@@ -51,6 +51,7 @@ export function buildSessionPatch(
     smartPaste: state.smartPaste,
     splitPreview: state.splitPreview,
     customTheme: state.customTheme,
+    autoCheckUpdates: state.autoCheckUpdates,
     sidebarMode: state.sidebarMode,
     filesView: state.filesView,
     foldersFirst: state.fileSort.foldersFirst,

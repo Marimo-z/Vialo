@@ -1,5 +1,5 @@
 import { useAiSession } from "./ai/session"
-import { api, errorMessage, type LineEnding, type NoteFile } from "./api"
+import { api, errorMessage, isLocaleChoice, type LineEnding, type NoteFile } from "./api"
 import {
   applyCustomTheme,
   applyDocumentLang,
@@ -42,6 +42,7 @@ import {
   setAutoPair,
   setBlockMath,
   setContentWidth,
+  setAutoCheckUpdates,
   setCustomTheme,
   setDefaultLineEnding,
   setExportBareHtml,
@@ -97,6 +98,7 @@ export {
   setAutoPair,
   setBlockMath,
   setContentWidth,
+  setAutoCheckUpdates,
   setCustomTheme,
   setDefaultLineEnding,
   setExportBareHtml,
@@ -1369,9 +1371,7 @@ export function startWorkspace() {
       const settings = await api.loadSettings()
       if (cancelled) return
       useWorkspace.getState().setTheme(settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system")
-      useWorkspace.getState().setLocale(
-        settings.locale === "zh" || settings.locale === "en" ? settings.locale : "system",
-      )
+      useWorkspace.getState().setLocale(isLocaleChoice(settings.locale) ? settings.locale : "system")
       useWorkspace.getState().setSidebarCollapsed(settings.sidebarCollapsed)
       useWorkspace.getState().setSidebarWidth(settings.sidebarWidth || 260)
       useWorkspace.getState().setToolbarVisible(!!settings.toolbarVisible)
@@ -1402,6 +1402,7 @@ export function startWorkspace() {
       useWorkspace.getState().setSmartPaste(settings.smartPaste !== false)
       useWorkspace.getState().setSplitPreview(!!settings.splitPreview)
       useWorkspace.getState().setCustomTheme(settings.customTheme !== false)
+      useWorkspace.getState().setAutoCheckUpdates(settings.autoCheckUpdates !== false)
       useWorkspace.getState().setSidebarMode(
         settings.sidebarMode === "outline" || settings.sidebarMode === "search" ? settings.sidebarMode : "files",
       )
@@ -1442,6 +1443,9 @@ export function startWorkspace() {
     } finally {
       if (!cancelled) await restoreDrafts(() => cancelled)
       if (!cancelled) useWorkspace.getState().setReady(true)
+      if (!cancelled && useWorkspace.getState().autoCheckUpdates) {
+        void import("./update").then(({ checkForUpdates }) => checkForUpdates({ silent: true }))
+      }
     }
   })()
 
