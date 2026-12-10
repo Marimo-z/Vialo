@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vialo.marimo.top/sitemap.xml

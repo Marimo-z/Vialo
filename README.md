@@ -14,10 +14,11 @@
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
   <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.1-informational" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-informational" />
 </p>
 
 <p align="center">
+  <a href="https://vialo.marimo.top">官网</a> ·
   <a href="#功能特性">功能特性</a> ·
   <a href="#下载与安装">下载与安装</a> ·
   <a href="#技术栈">技术栈</a> ·
@@ -58,13 +59,12 @@ Vialo 是一款面向 Windows 和 macOS 的轻量 Markdown 桌面编辑器，专
 
 Vialo is available for **Windows** and **macOS**.
 
-Download the installer for your operating system from the project's **GitHub Releases** page, then follow the installation steps for your platform.
+Download the installer for your operating system from the [official website](https://vialo.marimo.top/#download) or the project's [GitHub Releases](https://github.com/Marimo-z/Vialo/releases/latest) page.
 
-Vialo 已提供 Windows 和 macOS 版本。请前往项目 GitHub Releases 页面，下载与你的操作系统对应的安装包，并按照系统提示完成安装。
+Vialo 已提供 Windows 和 macOS 版本。请前往[官网](https://vialo.marimo.top/#download)或项目 GitHub Releases 页面，下载与你的操作系统对应的安装包，并按照系统提示完成安装。
 
-> If you maintain this repository, add a direct link to the Releases page above so visitors can find the latest installers easily.
->
-> 如果你是仓库维护者，建议将本节中的 GitHub Releases 页面文字链接到仓库的 Releases 地址，方便用户直接获取最新安装包。
+- **Windows:** [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe)
+- **macOS:** [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg)
 
 ## Roadmap
 
@@ -142,6 +142,7 @@ Vialo/
 ├── src-tauri/                # Tauri application and Rust backend
 │   ├── icons/                # App icons generated from vialo-icon
 │   └── src/                  # File I/O, settings, and file watchers
+├── website/                  # Official static website (GitHub Pages)
 ├── samples/                  # Sample Markdown documents
 └── package.json
 ```
