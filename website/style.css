@@ -827,13 +827,20 @@ h4 {
 
 .ribbon-track {
   display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: marquee 32s linear infinite;
+}
+
+.ribbon-group {
+  display: flex;
+  flex: none;
   gap: 32px;
   align-items: center;
-  width: max-content;
+  padding-right: 32px;
   font-family: var(--mono);
   font-size: 9px;
   letter-spacing: 0.15em;
-  animation: marquee 28s linear infinite;
 }
 
 .ribbon-track i {
@@ -1934,8 +1941,11 @@ h4 {
 }
 
 @keyframes marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
