@@ -939,15 +939,11 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
   else if (!dirty && tab?.path) setSaveStatus(t("saved"), 1800)
 }
 
-async function onFilesChanged(paths: string[]) {
+export async function onFilesChanged(paths: string[]) {
   const external = selfWrites.filterExternal(paths)
   if (!external.length) return
 
   const root = useWorkspace.getState().root
-  if (root && external.some((path) => samePath(path, root))) {
-    await handleMissingRoot(root)
-    return
-  }
   if (root && external.some((path) => pathStartsWith(path, root) || samePath(parentDir(path), root))) {
     try {
       await refreshTree()
