@@ -46,6 +46,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown"],
+        "mimeType": "text/markdown",
+        "description": "Markdown Document",
+        "name": "Markdown",
+        "role": "Editor",
+        "rank": "Default"
+      }
+    ],
     "windows": {
       "nsis": {
         "installerIcon": "icons/vialo-icon.ico",

@@ -183,6 +183,11 @@ export const api = {
   openKnownRoot: (path: string) => invoke<string>("open_known_root", { path }),
   pickMarkdownFile: (title: string, currentRoot: string | null) =>
     invoke<OpenedNote | null>("pick_markdown_file", { title, currentRoot }),
+  openExternalNote: (path: string, currentRoot: string | null) =>
+    invoke<OpenedNote>("open_external_note", { path, currentRoot }),
+  takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
+  onOpenFiles: (handler: (paths: string[]) => void) =>
+    listen<string[]>("open-files", (event) => handler(event.payload)),
   listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
   readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
   writeNote: (path: string, text: string, lineEnding: LineEnding) =>

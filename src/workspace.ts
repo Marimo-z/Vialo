@@ -412,6 +412,23 @@ export async function openFile() {
   }
 }
 
+/** Open a file handed over by the OS (Open With / double-click). */
+export async function openExternalPath(path: string) {
+  try {
+    const opened = await api.openExternalNote(path, useWorkspace.getState().root)
+    if (!useWorkspace.getState().root || opened.rootChanged) await showRoot(opened.root)
+    openTabFromNote(opened.path, opened, true)
+  } catch (error) {
+    toast(explain(error))
+  }
+}
+
+async function openExternalPaths(paths: string[]) {
+  for (const path of paths) {
+    await openExternalPath(path)
+  }
+}
+
 export async function openPath(path: string) {
   const existing = useWorkspace.getState().tabs.find((tab) => tab.path && samePath(tab.path, path))
   if (existing && existing.id === useWorkspace.getState().activeId) return
@@ -1213,6 +1230,11 @@ function onKey(event: KeyboardEvent) {
   if (key >= "1" && key <= "6" && !event.shiftKey) {
     event.preventDefault()
     editorBridge.current?.heading(Number(key))
+    return
+  }
+  if (key === "0" && !event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.clearHeading()
   }
 }
 
@@ -1344,6 +1366,13 @@ export function startWorkspace() {
     if (cancelled) unlisten()
     else cleanups.push(unlisten)
   })
+  void api.onOpenFiles((paths) => {
+    if (cancelled || !paths.length || !useWorkspace.getState().ready) return
+    void openExternalPaths(paths)
+  }).then((unlisten) => {
+    if (cancelled) unlisten()
+    else cleanups.push(unlisten)
+  })
   void api.onCloseRequested((event) => {
     event.preventDefault()
     if (closing || !useWorkspace.getState().ready || useWorkspace.getState().dialog) return
@@ -1439,6 +1468,11 @@ export function startWorkspace() {
     } finally {
       if (!cancelled) await restoreDrafts(() => cancelled)
       if (!cancelled) useWorkspace.getState().setReady(true)
+      if (!cancelled) {
+        void api.takePendingOpenFiles().then((paths) => {
+          if (!cancelled && paths.length) void openExternalPaths(paths)
+        })
+      }
       if (!cancelled && useWorkspace.getState().autoCheckUpdates) {
         void import("./update").then(({ checkForUpdates }) => checkForUpdates({ silent: true }))
       }

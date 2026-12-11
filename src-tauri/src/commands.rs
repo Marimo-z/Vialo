@@ -206,6 +206,32 @@ pub async fn pick_markdown_file(
     }))
 }
 
+/// Open a Markdown file passed by the OS (Open With / double-click).
+#[tauri::command]
+pub fn open_external_note(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    current_root: Option<String>,
+) -> Result<OpenedNote, String> {
+    let candidate = PathBuf::from(&path);
+    if !candidate.exists() {
+        return Err("missing-file".into());
+    }
+    if !crate::open_files::is_markdown(&candidate) {
+        return Err("not-markdown".into());
+    }
+    let (path, root) = place_note(&app, &state, &candidate)?;
+    let note = files::read_note_at(&path)?;
+    Ok(OpenedNote {
+        path: files::path_string(&path),
+        root_changed: root_changed(current_root.as_deref(), &root),
+        root: files::path_string(&root),
+        text: note.text,
+        line_ending: note.line_ending,
+    })
+}
+
 #[tauri::command]
 pub fn list_dir(state: State<AppState>, path: String) -> Result<Vec<DirEntryDto>, String> {
     let directory = {
