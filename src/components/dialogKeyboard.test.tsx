@@ -58,6 +58,7 @@ function installWorkspace() {
   vi.spyOn(api, "loadSettings").mockImplementation(() => new Promise(() => {}))
   const files = vi.spyOn(api, "onFilesChanged").mockResolvedValue(() => {})
   vi.spyOn(api, "onCloseRequested").mockResolvedValue(() => {})
+  vi.spyOn(api, "onOpenFiles").mockResolvedValue(() => {})
   stop = startWorkspace()
   return files.mock.calls[0][0]
 }

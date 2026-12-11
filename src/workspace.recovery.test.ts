@@ -11,6 +11,7 @@ vi.mock("./api", async importOriginal => {
     setTitle: vi.fn(async () => {}), writeNote: vi.fn(async () => {}),
     checkpointDraft: vi.fn(async () => {}), recoverDrafts: vi.fn(async () => []),
     listDir: vi.fn(async () => []), saveNoteAs: vi.fn(), saveSession: vi.fn(async () => {}),
+    onOpenFiles: vi.fn(async () => () => {}), takePendingOpenFiles: vi.fn(async () => []),
   } }
 })
 
