@@ -260,8 +260,18 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setFooterOpen(false)
     }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest(".folder-panel, .folder-panel-backdrop, .footer-folder")) return
+      setFooterOpen(false)
+    }
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    window.addEventListener("pointerdown", onPointerDown, true)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("pointerdown", onPointerDown, true)
+    }
   }, [footerOpen])
 
   useEffect(() => {
