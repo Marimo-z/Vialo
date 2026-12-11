@@ -1,4 +1,5 @@
 import type { EditorView } from "@codemirror/view"
+import type { AlertKind } from "./alerts"
 import type { FenceInfo } from "./format"
 
 export type EditorViewState = {
@@ -59,6 +60,7 @@ export type EditorHandle = {
   bullet(): void
   ordered(): void
   task(): void
+  alert(kind: AlertKind): void
   rule(): void
   setTypewriter(on: boolean): void
   setReadOnly(on: boolean): void

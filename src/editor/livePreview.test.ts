@@ -7,7 +7,7 @@ import { editorBridge } from "./bridge"
 import { htmlEditField } from "./htmlEdit"
 import { findTableAt, parseTableSource, tableEditField } from "./tableOps"
 import { previewOptionsFacet } from "./livePreview"
-import { editorExtensions, previewOptionsCompartment } from "./setup"
+import { editorExtensions, modeEffects, previewOptionsCompartment } from "./setup"
 
 let view: EditorView | null = null
 
@@ -64,6 +64,18 @@ describe("live preview", () => {
     expect(editor.dom.querySelector(".cm-line.vp-quote")).toBeTruthy()
     expect(editor.dom.querySelector(".cm-line.vp-before-heading")).toBeTruthy()
     expect(editor.dom.querySelector(".cm-line.vp-h2 .vp-heading-face")?.textContent).toContain("Section")
+  })
+
+  it("keeps alert titles rendered in read-only even when the caret sits on the marker", () => {
+    const editor = mount("> [!NOTE]\n> body\n")
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: 3 },
+    })
+    expect(editor.dom.querySelector(".vp-alert-title")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-alert-title")?.textContent).toContain("Note")
+    expect(editor.dom.querySelector(".vp-link")).toBeNull()
+    expect(editor.dom.textContent).not.toContain("[!NOTE]")
   })
 
   it("renders ordered list markers as compact number widgets", () => {

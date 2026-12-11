@@ -2,6 +2,7 @@ import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
+import { ALERT_LABELS, alertSvg, parseAlertKindFromQuotedLine, type AlertKind } from "./alerts"
 import { editorBridge } from "./bridge"
 import { fenceInfo, findMathRanges, renderKatex, renderMermaid } from "./diagrams"
 import { fenceBodyRange, findFences } from "./format"
@@ -299,6 +300,25 @@ class NumberWidget extends WidgetType {
   }
   ignoreEvent() {
     return false
+  }
+}
+
+class AlertTitleWidget extends WidgetType {
+  constructor(readonly kind: AlertKind, readonly readOnly = false) {
+    super()
+  }
+  eq(other: AlertTitleWidget) {
+    return other.kind === this.kind && other.readOnly === this.readOnly
+  }
+  toDOM() {
+    const span = document.createElement("span")
+    span.className = `vp-alert-title vp-alert-title-${this.kind.toLowerCase()}`
+    span.innerHTML = `${alertSvg(this.kind)}<span>${ALERT_LABELS[this.kind]}</span>`
+    return span
+  }
+  ignoreEvent() {
+    // Read-only: swallow clicks so the caret cannot peel the title back into `[!NOTE]` source.
+    return this.readOnly
   }
 }
 
@@ -1080,17 +1100,25 @@ function build(state: EditorState): DecorationSet {
       }
       if (node.name === "Link") {
         const marks = node.getChildren("LinkMark")
-        if (marks.length >= 2 && marks[0].to < marks[1].from) styles.push({ from: marks[0].to, to: marks[1].from, className: "vp-link" })
-        const url = node.getChild("URL")
-        if (url && marks.length >= 2 && marks[0].to < marks[1].from && !concealedMatter && (!active || state.readOnly)) {
-          const href = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "")
-          if (/^(?:#|(?!(?:[a-z][\w+.-]*:|\/\/))[^#]+\.(?:md|markdown)#)/i.test(href)) {
-            links.push({ from: marks[0].to, to: marks[1].from, href })
+        const label =
+          marks.length >= 2 && marks[0].to < marks[1].from
+            ? doc.sliceString(marks[0].to, marks[1].from)
+            : ""
+        // `[!NOTE]` etc. are alert titles, not links — avoid the underline/click chrome.
+        const alertLabel = /^!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)$/i.test(label.trim())
+        if (!alertLabel) {
+          if (marks.length >= 2 && marks[0].to < marks[1].from) styles.push({ from: marks[0].to, to: marks[1].from, className: "vp-link" })
+          const url = node.getChild("URL")
+          if (url && marks.length >= 2 && marks[0].to < marks[1].from && !concealedMatter && (!active || state.readOnly)) {
+            const href = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "")
+            if (/^(?:#|(?!(?:[a-z][\w+.-]*:|\/\/))[^#]+\.(?:md|markdown)#)/i.test(href)) {
+              links.push({ from: marks[0].to, to: marks[1].from, href })
+            }
           }
-        }
-        if (!active) {
-          for (let child = node.firstChild; child; child = child.nextSibling) {
-            if (child.name === "LinkMark" || child.name === "URL") replaces.push(hide(child.from, child.to))
+          if (!active) {
+            for (let child = node.firstChild; child; child = child.nextSibling) {
+              if (child.name === "LinkMark" || child.name === "URL") replaces.push(hide(child.from, child.to))
+            }
           }
         }
       }
@@ -1203,13 +1231,39 @@ function build(state: EditorState): DecorationSet {
         }
       }
       if (node.name === "QuoteMark") {
-        if (active) styles.push({ from: node.from, to: node.to, className: "vp-quote-mark" })
+        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
+        if (active && !readOnly) styles.push({ from: node.from, to: node.to, className: "vp-quote-mark" })
         else replaces.push(hide(node.from, withSpace(state, node.to)))
       }
       if (node.name === "Blockquote") {
         const start = doc.lineAt(node.from).number
         const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
-        for (let line = start; line <= end; line += 1) addLine(lines, doc.line(line).from, "vp-quote")
+        const alertKind = parseAlertKindFromQuotedLine(doc.line(start).text)
+        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
+        for (let line = start; line <= end; line += 1) {
+          const from = doc.line(line).from
+          addLine(lines, from, "vp-quote")
+          if (!alertKind) continue
+          addLine(lines, from, "vp-alert")
+          addLine(lines, from, `vp-alert-${alertKind.toLowerCase()}`)
+          if (line === start) addLine(lines, from, "vp-alert-title-line")
+        }
+        // Keep alert titles rendered in read-only even under the caret, matching HR behavior.
+        if (
+          alertKind &&
+          (readOnly || (!active && !selectionIntersects(state, node.from, node.to)))
+        ) {
+          const titleLine = doc.line(start)
+          const match = /^>(\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(titleLine.text)
+          if (match) {
+            const bracketFrom = titleLine.from + match[0].indexOf("[")
+            replaces.push({
+              from: bracketFrom,
+              to: titleLine.from + match[0].length,
+              deco: Decoration.replace({ widget: new AlertTitleWidget(alertKind, readOnly) }),
+            })
+          }
+        }
       }
       // Keep HR rendered in read-only even when the caret sits on the line, so `---`
       // never reappears as editable source. In edit mode, reveal only under the caret.

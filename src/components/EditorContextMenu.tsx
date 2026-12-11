@@ -1,6 +1,7 @@
 import type { EditorView } from "@codemirror/view"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useAiSession } from "../ai/session"
+import { ALERT_KINDS, insertAlert, type AlertKind } from "../editor/alerts"
 import { editorBridge, type ContextMenuInfo } from "../editor/bridge"
 import { setAiPanelOpen } from "../prefs"
 import { useWorkspace } from "../store"
@@ -31,11 +32,36 @@ import {
   toggleTask,
   type FenceInfo,
 } from "../editor/format"
-import { t } from "../i18n"
+import { t, type Key } from "../i18n"
 import { anchorFromPoint, placeFlyout, placeMenu } from "../lib/placeMenu"
 import { TipButton } from "./Tip"
+import {
+  IconAlert,
+  IconBold,
+  IconBullet,
+  IconCodeBlock,
+  IconImage,
+  IconInlineCode,
+  IconItalic,
+  IconLink,
+  IconMath,
+  IconOrdered,
+  IconQuote,
+  IconRule,
+  IconStrike,
+  IconTable,
+  IconTask,
+} from "./toolbarIcons"
 
-type SubMenu = "copy" | "heading" | "insert" | "language" | null
+type SubMenu = "copy" | "heading" | "insert" | "alert" | "language" | null
+
+const ALERT_KEYS: Record<AlertKind, Key> = {
+  NOTE: "alertNote",
+  TIP: "alertTip",
+  IMPORTANT: "alertImportant",
+  WARNING: "alertWarning",
+  CAUTION: "alertCaution",
+}
 
 function run(action: () => void, close: () => void) {
   action()
@@ -55,6 +81,7 @@ export function EditorContextMenu() {
     origin: "top",
   })
   const langInput = useRef<HTMLInputElement>(null)
+  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
 
   useEffect(() => {
     editorBridge.onContextMenu = (info) => {
@@ -111,14 +138,15 @@ export function EditorContextMenu() {
   const heading = view ? currentHeadingLevel(view) : 0
   const languages = filterCodeLanguages(langQuery)
   const close = () => setMenu(null)
+  const locked = readOnlyMode
 
   function withView(action: (current: EditorView) => void) {
-    if (!view) return
+    if (!view || locked) return
     run(() => action(view), close)
   }
 
   function pickLanguage(language: string) {
-    if (!menu) return
+    if (!menu || locked) return
     const fence = menu.fence
     withView((current) => {
       if (fence) {
@@ -140,10 +168,16 @@ export function EditorContextMenu() {
   return (
     <>
       <button aria-label={t("close")} className="menu-backdrop" onClick={close} type="button" />
-      <div className={`ctx-menu origin-${box.origin}`} ref={root} style={{ left: box.left, top: box.top }}>
+      <div
+        className={`ctx-menu origin-${box.origin}${locked ? " is-readonly" : ""}`}
+        ref={root}
+        style={{ left: box.left, top: box.top }}
+      >
         <div className="ctx-icons" onMouseEnter={() => setSub(null)}>
           <TipButton
+            disabled={locked}
             onClick={() => {
+              if (locked) return
               editorBridge.current?.cut()
               close()
             }}
@@ -161,7 +195,9 @@ export function EditorContextMenu() {
             <IconCopy />
           </TipButton>
           <TipButton
+            disabled={locked}
             onClick={() => {
+              if (locked) return
               editorBridge.current?.paste()
               close()
             }}
@@ -169,7 +205,7 @@ export function EditorContextMenu() {
           >
             <IconPaste />
           </TipButton>
-          <TipButton onClick={removeSelection} tip={t("delete")}>
+          <TipButton disabled={locked} onClick={removeSelection} tip={t("delete")}>
             <IconDelete />
           </TipButton>
         </div>
@@ -217,7 +253,9 @@ export function EditorContextMenu() {
               </button>
               <div className="ctx-sep" />
               <button
+                disabled={locked}
                 onClick={() => {
+                  if (locked) return
                   editorBridge.current?.pasteAsPlain()
                   close()
                 }}
@@ -268,7 +306,9 @@ export function EditorContextMenu() {
 
         <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
           <button
+            disabled={locked}
             onClick={() => {
+              if (locked) return
               editorBridge.current?.moveLineUp()
               close()
             }}
@@ -278,7 +318,9 @@ export function EditorContextMenu() {
             <kbd>Alt+↑</kbd>
           </button>
           <button
+            disabled={locked}
             onClick={() => {
+              if (locked) return
               editorBridge.current?.moveLineDown()
               close()
             }}
@@ -292,32 +334,58 @@ export function EditorContextMenu() {
         <div className="ctx-sep" />
 
         <div className="ctx-format" onMouseEnter={() => setSub(null)}>
-          <TipButton onClick={() => withView(toggleBold)} tip={t("bold")}>
-            <strong>B</strong>
+          <TipButton disabled={locked} onClick={() => withView(toggleBold)} tip={t("bold")}>
+            <IconBold />
           </TipButton>
-          <TipButton onClick={() => withView(toggleItalic)} tip={t("italic")}>
-            <em>I</em>
+          <TipButton disabled={locked} onClick={() => withView(toggleItalic)} tip={t("italic")}>
+            <IconItalic />
           </TipButton>
-          <TipButton onClick={() => withView(toggleStrike)} tip={t("strike")}>
-            <s>S</s>
+          <TipButton disabled={locked} onClick={() => withView(toggleStrike)} tip={t("strike")}>
+            <IconStrike />
           </TipButton>
-          <TipButton onClick={() => withView(toggleInlineCode)} tip={t("inlineCode")}>
-            {"</>"}
+          <TipButton disabled={locked} onClick={() => withView(toggleInlineCode)} tip={t("inlineCode")}>
+            <IconInlineCode />
           </TipButton>
-          <TipButton onClick={() => withView(insertLink)} tip={t("insertLink")}>
+          <TipButton disabled={locked} onClick={() => withView(insertLink)} tip={t("insertLink")}>
             <IconLink />
           </TipButton>
-          <TipButton onClick={() => withView(toggleQuote)} tip={t("quote")}>
-            ”
+          <TipButton disabled={locked} onClick={() => withView(toggleQuote)} tip={t("quote")}>
+            <IconQuote />
           </TipButton>
-          <TipButton onClick={() => withView(toggleOrdered)} tip={t("orderedList")}>
-            1.
+          <TipButton disabled={locked} onClick={() => withView(toggleBullet)} tip={t("bulletList")}>
+            <IconBullet />
           </TipButton>
-          <TipButton onClick={() => withView(toggleBullet)} tip={t("bulletList")}>
-            •
+          <TipButton disabled={locked} onClick={() => withView(toggleOrdered)} tip={t("orderedList")}>
+            <IconOrdered />
           </TipButton>
-          <TipButton onClick={() => withView(toggleTask)} tip={t("taskList")}>
-            [ ]
+          <TipButton disabled={locked} onClick={() => withView(toggleTask)} tip={t("taskList")}>
+            <IconTask />
+          </TipButton>
+          <TipButton disabled={locked} onClick={() => withView(insertTable)} tip={t("insertTable")}>
+            <IconTable />
+          </TipButton>
+          <TipButton disabled={locked} onClick={() => withView((current) => insertCodeBlock(current))} tip={t("insertCodeBlock")}>
+            <IconCodeBlock />
+          </TipButton>
+          <TipButton disabled={locked} onClick={() => withView(insertMathBlock)} tip={t("insertMathBlock")}>
+            <IconMath />
+          </TipButton>
+          <TipButton
+            disabled={locked}
+            onClick={() => {
+              if (locked) return
+              editorBridge.current?.pickImage()
+              close()
+            }}
+            tip={t("insertImage")}
+          >
+            <IconImage />
+          </TipButton>
+          <TipButton disabled={locked} onClick={() => withView(insertHorizontalRule)} tip={t("horizontalRule")}>
+            <IconRule />
+          </TipButton>
+          <TipButton disabled={locked} onClick={() => withView((current) => insertAlert(current, "NOTE"))} tip={t("alertBox")}>
+            <IconAlert />
           </TipButton>
         </div>
 
@@ -326,13 +394,16 @@ export function EditorContextMenu() {
         <div className="ctx-row">
           <button
             className={sub === "heading" ? "is-open" : undefined}
-            onMouseEnter={() => setSub("heading")}
+            disabled={locked}
+            onMouseEnter={() => {
+              if (!locked) setSub("heading")
+            }}
             type="button"
           >
             <span>{heading ? t(`heading${heading}` as "heading1") : t("paragraph")}</span>
             <span className="ctx-arrow">›</span>
           </button>
-          {sub === "heading" ? (
+          {sub === "heading" && !locked ? (
             <div className="ctx-sub" ref={subRef}>
               {[1, 2, 3, 4, 5, 6].map((level) => (
                 <button key={level} onClick={() => withView((current) => setHeading(current, level))} type="button">
@@ -345,7 +416,11 @@ export function EditorContextMenu() {
               ))}
               <div className="ctx-sep" />
               <button onClick={() => withView(clearHeading)} type="button">
-                <span>{t("paragraph")}</span>
+                <span>
+                  {heading === 0 ? "✓ " : ""}
+                  {t("paragraph")}
+                </span>
+                <kbd>Ctrl+0</kbd>
               </button>
             </div>
           ) : null}
@@ -353,14 +428,40 @@ export function EditorContextMenu() {
 
         <div className="ctx-row">
           <button
+            className={sub === "alert" ? "is-open" : undefined}
+            disabled={locked}
+            onMouseEnter={() => {
+              if (!locked) setSub("alert")
+            }}
+            type="button"
+          >
+            <span>{t("alertBox")}</span>
+            <span className="ctx-arrow">›</span>
+          </button>
+          {sub === "alert" && !locked ? (
+            <div className="ctx-sub" ref={subRef}>
+              {ALERT_KINDS.map((kind) => (
+                <button key={kind} onClick={() => withView((current) => insertAlert(current, kind))} type="button">
+                  {t(ALERT_KEYS[kind])}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="ctx-row">
+          <button
             className={sub === "insert" ? "is-open" : undefined}
-            onMouseEnter={() => setSub("insert")}
+            disabled={locked}
+            onMouseEnter={() => {
+              if (!locked) setSub("insert")
+            }}
             type="button"
           >
             <span>{t("insert")}</span>
             <span className="ctx-arrow">›</span>
           </button>
-          {sub === "insert" ? (
+          {sub === "insert" && !locked ? (
             <div className="ctx-sub" ref={subRef}>
               <button
                 onClick={() => {
@@ -423,13 +524,16 @@ export function EditorContextMenu() {
             <div className="ctx-row">
               <button
                 className={sub === "language" ? "is-open" : undefined}
-                onMouseEnter={() => setSub("language")}
+                disabled={locked}
+                onMouseEnter={() => {
+                  if (!locked) setSub("language")
+                }}
                 type="button"
               >
                 <span>{t("codeLanguage")}</span>
                 <span className="ctx-arrow">›</span>
               </button>
-              {sub === "language" ? (
+              {sub === "language" && !locked ? (
                 <div className="ctx-sub ctx-lang" ref={subRef}>
                   <input
                     onChange={(event) => setLangQuery(event.target.value)}
@@ -500,15 +604,6 @@ function IconDelete() {
       <path d="M3.5 5h9" />
       <path d="M6 5V3.5h4V5" />
       <path d="M5 5.5l.6 7h4.8l.6-7" />
-    </svg>
-  )
-}
-
-function IconLink() {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" viewBox="0 0 16 16">
-      <path d="M7 8.5a2.5 2.5 0 0 0 3.6.2l1.4-1.4a2.5 2.5 0 1 0-3.5-3.5L7.8 4.5" />
-      <path d="M9 7.5a2.5 2.5 0 0 0-3.6-.2L4 8.7a2.5 2.5 0 1 0 3.5 3.5l.7-.7" />
     </svg>
   )
 }

@@ -15,6 +15,7 @@ import {
   pasteClipboard,
   pickImageFile,
 } from "../editor/clipboard"
+import { insertAlert } from "../editor/alerts"
 import {
   clearHeading,
   clearInlineMarks,
@@ -243,6 +244,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     task() {
       toggleTask(view)
+    },
+    alert(kind) {
+      insertAlert(view, kind)
     },
     rule() {
       insertHorizontalRule(view)

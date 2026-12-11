@@ -3,7 +3,7 @@ import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
 import {
-  activeMarks, clearHeading, clearInlineMarks, currentHeadingLevel, setHeading,
+  activeMarks, clearHeading, clearInlineMarks, currentAlertKind, currentHeadingLevel, currentListKind, setHeading,
   toggleBold, toggleInlineCode, toggleItalic, toggleStrike,
 } from "./format"
 import { extractOutline } from "./outline"
@@ -104,6 +104,19 @@ describe("format helpers", () => {
     const editor = mount("## Title\n\nbody", { anchor: 3 })
     expect(currentHeadingLevel(editor)).toBe(2)
     expect(activeMarks(editor).heading).toBe(2)
+  })
+
+  it("detects bullet, ordered, and task list kinds", () => {
+    expect(currentListKind(mount("- item", { anchor: 2 }))).toBe("bullet")
+    expect(currentListKind(mount("1. item", { anchor: 3 }))).toBe("ordered")
+    expect(currentListKind(mount("- [ ] item", { anchor: 6 }))).toBe("task")
+    expect(currentListKind(mount("plain", { anchor: 2 }))).toBeNull()
+  })
+
+  it("detects GitHub alert kind from the surrounding quote block", () => {
+    const editor = mount("> [!WARNING]\n> cliff\n", { anchor: 16 })
+    expect(currentAlertKind(editor)).toBe("WARNING")
+    expect(activeMarks(editor).alert).toBe("WARNING")
   })
 
   it("clears heading markers back to a paragraph", () => {

@@ -427,12 +427,34 @@ export function currentHeadingLevel(view: EditorView): number {
   return match ? match[1].length : 0
 }
 
+export type ListKind = "bullet" | "ordered" | "task"
+
+export function currentListKind(view: EditorView): ListKind | null {
+  const line = view.state.doc.lineAt(view.state.selection.main.head).text
+  if (/^[-*+]\s+\[[ xX]\]\s+/.test(line)) return "task"
+  if (/^\d+\.\s+/.test(line)) return "ordered"
+  if (/^[-*+]\s+/.test(line)) return "bullet"
+  return null
+}
+
+/** Resolve the alert type for the blockquote containing the caret, if any. */
+export function currentAlertKind(view: EditorView): string | null {
+  const doc = view.state.doc
+  let number = doc.lineAt(view.state.selection.main.head).number
+  if (!/^>\s?/.test(doc.line(number).text)) return null
+  while (number > 1 && /^>\s?/.test(doc.line(number - 1).text)) number -= 1
+  const match = /^>\s?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(doc.line(number).text)
+  return match ? match[1].toUpperCase() : null
+}
+
 export type ActiveMarks = {
   bold: boolean
   italic: boolean
   strike: boolean
   code: boolean
   heading: number
+  list: ListKind | null
+  alert: string | null
 }
 
 /** Lightweight mark detection around the caret for toolbar pressed state. */
@@ -447,6 +469,8 @@ export function activeMarks(view: EditorView): ActiveMarks {
     strike: names.has("Strikethrough"),
     code: names.has("InlineCode"),
     heading: currentHeadingLevel(view),
+    list: currentListKind(view),
+    alert: currentAlertKind(view),
   }
 }
 

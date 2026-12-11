@@ -36,6 +36,15 @@ describe("renderMarkdown", () => {
     expect(html).not.toContain("&lt;img")
   })
 
+  it("renders GitHub-style alert callouts", () => {
+    const html = renderMarkdown("> [!WARNING]\n> Watch the cliff\n")
+    expect(html).toContain('class="markdown-alert markdown-alert-warning"')
+    expect(html).toContain("markdown-alert-title")
+    expect(html).toContain("Warning")
+    expect(html).toContain("Watch the cliff")
+    expect(html).not.toContain("[!WARNING]")
+  })
+
   it("keeps local image sources for the exporter", () => {
     const html = renderMarkdown("![Plot](assets/plot.png)\n")
     expect(html).toContain('src="assets/plot.png"')

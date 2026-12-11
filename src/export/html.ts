@@ -46,6 +46,19 @@ const exportCss = `
   pre { background: #ebe4d6; padding: 0.85em 1em; border-radius: 8px; border: 1px solid #e4ddd3; overflow: auto; margin: 0.85em 0; }
   pre code { background: transparent; padding: 0; }
   blockquote { margin: 0.85em 0; padding-left: 0.9em; border-left: 3px solid #e0620d; color: #4a433b; }
+  .markdown-alert { margin: 0.9em 0; padding: 0.55em 0.9em 0.55em 0.95em; border-left: 3px solid #0969da; color: #24292f; }
+  .markdown-alert-note { border-left-color: #0969da; }
+  .markdown-alert-tip { border-left-color: #1a7f37; }
+  .markdown-alert-important { border-left-color: #8250df; }
+  .markdown-alert-warning { border-left-color: #9a6700; }
+  .markdown-alert-caution { border-left-color: #cf222e; }
+  .markdown-alert-title { display: flex; align-items: center; gap: 0.4em; margin: 0 0 0.35em; font-weight: 700; }
+  .markdown-alert-note .markdown-alert-title { color: #0969da; }
+  .markdown-alert-tip .markdown-alert-title { color: #1a7f37; }
+  .markdown-alert-important .markdown-alert-title { color: #8250df; }
+  .markdown-alert-warning .markdown-alert-title { color: #9a6700; }
+  .markdown-alert-caution .markdown-alert-title { color: #cf222e; }
+  .markdown-alert > :last-child { margin-bottom: 0; }
   table { border-collapse: collapse; width: 100%; margin: 0.85em 0; }
   th, td { border: 1px solid #e4ddd3; padding: 0.45em 0.7em; text-align: left; }
   img { max-width: 100%; vertical-align: middle; }

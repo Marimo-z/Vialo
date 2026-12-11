@@ -1,3 +1,4 @@
+import { ALERT_LABELS, alertSvg, isAlertKind, parseAlertKind } from "../editor/alerts"
 import { embedMermaid, katexToHtml } from "../editor/diagrams"
 import { readFrontMatter } from "../editor/frontmatter"
 import { sanitizePreviewHtml } from "../editor/htmlPreview"
@@ -9,6 +10,67 @@ const markdown = createOutlineParser()
 markdown.set({ html: true })
 markdown.renderer.rules.html_block = (tokens, index) => sanitizePreviewHtml(tokens[index].content)
 markdown.renderer.rules.html_inline = (tokens, index) => sanitizePreviewHtml(tokens[index].content)
+
+markdown.core.ruler.after("block", "vialo_alerts", (state) => {
+  const tokens = state.tokens
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (tokens[index].type !== "blockquote_open") continue
+    let inline = -1
+    for (let cursor = index + 1; cursor < tokens.length; cursor += 1) {
+      if (tokens[cursor].type === "blockquote_close" && tokens[cursor].level === tokens[index].level) break
+      if (tokens[cursor].type === "inline") {
+        inline = cursor
+        break
+      }
+    }
+    if (inline < 0) continue
+    const kind = parseAlertKind(tokens[inline].content)
+    if (!kind || !isAlertKind(kind)) continue
+    tokens[index].attrSet("class", `markdown-alert markdown-alert-${kind.toLowerCase()}`)
+    tokens[index].attrSet("data-alert", kind)
+    const stripped = tokens[inline].content.replace(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*/i, "")
+    tokens[inline].content = stripped.replace(/^\n/, "")
+    const children = tokens[inline].children
+    if (children?.[0]?.type === "text") {
+      children[0].content = children[0].content.replace(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*/i, "")
+      if (children[0].content === "" && children[1]?.type === "softbreak") {
+        children.splice(0, 2)
+      } else if (children[0].content.startsWith("\n")) {
+        children[0].content = children[0].content.slice(1)
+      }
+    }
+    if (
+      !tokens[inline].content.trim() &&
+      tokens[inline - 1]?.type === "paragraph_open" &&
+      tokens[inline + 1]?.type === "paragraph_close"
+    ) {
+      tokens.splice(inline - 1, 3)
+    }
+    const title = new state.Token("html_block", "", 0)
+    title.content = `<p class="markdown-alert-title">${alertSvg(kind)} ${ALERT_LABELS[kind]}</p>\n`
+    tokens.splice(index + 1, 0, title)
+  }
+})
+
+markdown.renderer.rules.blockquote_open = (tokens, index, options, _env, self) => {
+  if (tokens[index].attrGet("data-alert")) return `<div${self.renderAttrs(tokens[index])}>\n`
+  return self.renderToken(tokens, index, options)
+}
+
+markdown.renderer.rules.blockquote_close = (tokens, index, options, _env, self) => {
+  let depth = 0
+  for (let cursor = index; cursor >= 0; cursor -= 1) {
+    if (tokens[cursor].type === "blockquote_close") depth += 1
+    if (tokens[cursor].type === "blockquote_open") {
+      depth -= 1
+      if (depth === 0) {
+        if (tokens[cursor].attrGet("data-alert")) return "</div>\n"
+        break
+      }
+    }
+  }
+  return self.renderToken(tokens, index, options)
+}
 
 markdown.core.ruler.after("inline", "vialo_tasks", (state) => {
   const tokens = state.tokens

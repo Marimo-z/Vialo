@@ -1,11 +1,204 @@
-import { useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { documents } from "../docs"
+import { ALERT_KINDS, type AlertKind } from "../editor/alerts"
 import { editorBridge } from "../editor/bridge"
-import { activeMarks } from "../editor/format"
-import { t } from "../i18n"
+import { activeMarks, type ListKind } from "../editor/format"
+import { t, type Key } from "../i18n"
 import { toggleAiPanel } from "../prefs"
 import { useWorkspace } from "../store"
 import { TipButton } from "./Tip"
+import {
+  IconAlert,
+  IconAlertCaution,
+  IconAlertImportant,
+  IconAlertNote,
+  IconAlertTip,
+  IconAlertWarning,
+  IconBold,
+  IconBullet,
+  IconCodeBlock,
+  IconHeading,
+  IconImage,
+  IconInlineCode,
+  IconItalic,
+  IconLink,
+  IconList,
+  IconMath,
+  IconOrdered,
+  IconParagraph,
+  IconQuote,
+  IconRule,
+  IconStrike,
+  IconTable,
+  IconTask,
+} from "./toolbarIcons"
+
+type MenuAction = {
+  id: string
+  label: string
+  shortcut?: string
+  checked?: boolean
+  run?: () => void
+}
+
+type MenuItem = { id: string; sep: true } | MenuAction
+
+const ALERT_KEYS: Record<AlertKind, Key> = {
+  NOTE: "alertNote",
+  TIP: "alertTip",
+  IMPORTANT: "alertImportant",
+  WARNING: "alertWarning",
+  CAUTION: "alertCaution",
+}
+
+function headingLabel(level: number) {
+  return t(`heading${level}` as Key)
+}
+
+function styleTriggerIcon(heading: number) {
+  return heading > 0 ? <IconHeading level={heading} /> : <IconParagraph />
+}
+
+function listTriggerIcon(list: ListKind | null) {
+  if (list === "ordered") return <IconOrdered />
+  if (list === "task") return <IconTask />
+  if (list === "bullet") return <IconBullet />
+  return <IconList />
+}
+
+function alertTriggerIcon(kind: string | null) {
+  switch (kind) {
+    case "NOTE":
+      return <IconAlertNote />
+    case "TIP":
+      return <IconAlertTip />
+    case "IMPORTANT":
+      return <IconAlertImportant />
+    case "WARNING":
+      return <IconAlertWarning />
+    case "CAUTION":
+      return <IconAlertCaution />
+    default:
+      return <IconAlert />
+  }
+}
+
+function listTip(list: ListKind | null) {
+  if (list === "ordered") return t("orderedList")
+  if (list === "task") return t("taskList")
+  if (list === "bullet") return t("bulletList")
+  return t("listMenu")
+}
+
+function alertTip(kind: string | null) {
+  if (kind === "NOTE") return t("alertNote")
+  if (kind === "TIP") return t("alertTip")
+  if (kind === "IMPORTANT") return t("alertImportant")
+  if (kind === "WARNING") return t("alertWarning")
+  if (kind === "CAUTION") return t("alertCaution")
+  return t("alertBox")
+}
+
+function styleTip(heading: number) {
+  return heading > 0 ? headingLabel(heading) : t("paragraphMenu")
+}
+
+function ToolbarMenu({
+  label,
+  tip,
+  disabled,
+  active,
+  items,
+}: {
+  label: ReactNode
+  tip: string
+  disabled?: boolean
+  active?: boolean
+  items: MenuItem[]
+}) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false)
+    }
+    window.addEventListener("pointerdown", onPointer)
+    window.addEventListener("keydown", onKey)
+    return () => {
+      window.removeEventListener("pointerdown", onPointer)
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
+  return (
+    <div className={open ? "toolbar-menu is-open" : "toolbar-menu"} ref={root}>
+      <TipButton
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        className={active || open ? "is-on toolbar-menu-trigger" : "toolbar-menu-trigger"}
+        disabled={disabled}
+        onClick={() => {
+          if (disabled) return
+          setOpen((value) => !value)
+        }}
+        placement="bottom"
+        tip={tip}
+      >
+        {label}
+        <span className="toolbar-caret" aria-hidden="true">
+          ▾
+        </span>
+      </TipButton>
+      {open && !disabled ? (
+        <div className="toolbar-dropdown" id={menuId} role="menu">
+          {items.map((item) => {
+            if ("sep" in item) return <div className="toolbar-dropdown-sep" key={item.id} />
+            const action = item
+            return (
+              <div className="toolbar-dropdown-item" key={action.id}>
+                <button
+                  className={action.checked ? "is-checked" : undefined}
+                  disabled={disabled}
+                  onClick={() => {
+                    if (disabled) return
+                    action.run?.()
+                    setOpen(false)
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <span>
+                    {action.checked ? "✓ " : ""}
+                    {action.label}
+                  </span>
+                  {action.shortcut ? <kbd>{action.shortcut}</kbd> : null}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
 
 export function FormatToolbar() {
   const visible = useWorkspace((state) => state.toolbarVisible)
@@ -26,104 +219,180 @@ export function FormatToolbar() {
   if (!visible) return null
 
   const view = editorBridge.current?.view
-  const marks = view ? activeMarks(view) : { bold: false, italic: false, strike: false, code: false, heading: 0 }
-  // Touch store fields so selection/doc changes re-render the pressed state.
+  const marks = view
+    ? activeMarks(view)
+    : { bold: false, italic: false, strike: false, code: false, heading: 0, list: null, alert: null }
   void cursorHead
   void text
 
+  const locked = readOnlyMode
+  const run = (action: () => void) => () => {
+    if (locked) return
+    action()
+  }
+
+  const styleItems: MenuItem[] = [
+    ...([1, 2, 3, 4, 5, 6] as const).map((level) => ({
+      id: `h${level}`,
+      label: headingLabel(level),
+      shortcut: `Ctrl+${level}`,
+      checked: marks.heading === level,
+      run: run(() => editorBridge.current?.heading(level)),
+    })),
+    {
+      id: "paragraph",
+      label: t("paragraph"),
+      shortcut: "Ctrl+0",
+      checked: marks.heading === 0,
+      run: run(() => editorBridge.current?.clearHeading()),
+    },
+  ]
+
+  const listItems: MenuItem[] = [
+    {
+      id: "bullet",
+      label: t("bulletList"),
+      checked: marks.list === "bullet",
+      run: run(() => editorBridge.current?.bullet()),
+    },
+    {
+      id: "ordered",
+      label: t("orderedList"),
+      checked: marks.list === "ordered",
+      run: run(() => editorBridge.current?.ordered()),
+    },
+    {
+      id: "task",
+      label: t("taskList"),
+      checked: marks.list === "task",
+      run: run(() => editorBridge.current?.task()),
+    },
+  ]
+
+  const alertItems: MenuItem[] = ALERT_KINDS.map((kind) => ({
+    id: kind,
+    label: t(ALERT_KEYS[kind]),
+    checked: marks.alert === kind,
+    run: run(() => editorBridge.current?.alert(kind)),
+  }))
+
   return (
-    <div className={readOnlyMode ? "format-toolbar is-readonly" : "format-toolbar"} aria-disabled={readOnlyMode || undefined}>
-      <TipButton
-        className={marks.heading === 1 ? "is-on" : undefined}
-        onClick={() => {
-          if (readOnlyMode) return
-          editorBridge.current?.heading(1)
-        }}
-        placement="bottom"
-        tip={t("heading1")}
-      >
-        H1
-      </TipButton>
-      <TipButton
-        className={marks.heading === 2 ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.heading(2)}
-        placement="bottom"
-        tip={t("heading2")}
-      >
-        H2
-      </TipButton>
-      <TipButton
-        className={marks.heading === 3 ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.heading(3)}
-        placement="bottom"
-        tip={t("heading3")}
-      >
-        H3
-      </TipButton>
+    <div className={locked ? "format-toolbar is-readonly" : "format-toolbar"} aria-disabled={locked || undefined}>
+      <ToolbarMenu
+        active
+        disabled={locked}
+        items={styleItems}
+        label={styleTriggerIcon(marks.heading)}
+        tip={styleTip(marks.heading)}
+      />
       <span className="toolbar-sep" />
       <TipButton
         className={marks.bold ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.bold()}
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.bold())}
         placement="bottom"
         tip={t("bold")}
       >
-        B
+        <IconBold />
       </TipButton>
       <TipButton
         className={marks.italic ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.italic()}
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.italic())}
         placement="bottom"
         tip={t("italic")}
       >
-        I
+        <IconItalic />
       </TipButton>
       <TipButton
         className={marks.strike ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.strike()}
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.strike())}
         placement="bottom"
         tip={t("strike")}
       >
-        S
+        <IconStrike />
       </TipButton>
       <TipButton
         className={marks.code ? "is-on" : undefined}
-        onClick={() => editorBridge.current?.code()}
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.code())}
         placement="bottom"
         tip={t("inlineCode")}
       >
-        {"<>"}
+        <IconInlineCode />
       </TipButton>
-      <TipButton onClick={() => editorBridge.current?.link()} placement="bottom" tip={t("insertLink")}>
-        Link
-      </TipButton>
-      <span className="toolbar-sep" />
-      <TipButton onClick={() => editorBridge.current?.bullet()} placement="bottom" tip={t("bulletList")}>
-        •
-      </TipButton>
-      <TipButton onClick={() => editorBridge.current?.ordered()} placement="bottom" tip={t("orderedList")}>
-        1.
-      </TipButton>
-      <TipButton onClick={() => editorBridge.current?.task()} placement="bottom" tip={t("taskList")}>
-        [ ]
-      </TipButton>
-      <TipButton onClick={() => editorBridge.current?.quote()} placement="bottom" tip={t("quote")}>
-        {">"}
-      </TipButton>
-      <TipButton onClick={() => editorBridge.current?.rule()} placement="bottom" tip={t("horizontalRule")}>
-        —
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.link())}
+        placement="bottom"
+        tip={t("insertLink")}
+      >
+        <IconLink />
       </TipButton>
       <span className="toolbar-sep" />
-      <TipButton onClick={() => editorBridge.current?.pickImage()} placement="bottom" tip={t("insertImage")}>
-        Img
+      <ToolbarMenu
+        active={!!marks.list}
+        disabled={locked}
+        items={listItems}
+        label={listTriggerIcon(marks.list)}
+        tip={listTip(marks.list)}
+      />
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.quote())}
+        placement="bottom"
+        tip={t("quote")}
+      >
+        <IconQuote />
       </TipButton>
-      <TipButton onClick={() => editorBridge.current?.insertTable()} placement="bottom" tip={t("insertTable")}>
-        Tbl
+      <ToolbarMenu
+        active={!!marks.alert}
+        disabled={locked}
+        items={alertItems}
+        label={alertTriggerIcon(marks.alert)}
+        tip={alertTip(marks.alert)}
+      />
+      <span className="toolbar-sep" />
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.insertTable())}
+        placement="bottom"
+        tip={t("insertTable")}
+      >
+        <IconTable />
       </TipButton>
-      <TipButton onClick={() => editorBridge.current?.insertCodeBlock()} placement="bottom" tip={t("insertCodeBlock")}>
-        {"</>"}
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.insertCodeBlock())}
+        placement="bottom"
+        tip={t("insertCodeBlock")}
+      >
+        <IconCodeBlock />
       </TipButton>
-      <TipButton onClick={() => editorBridge.current?.insertMathBlock()} placement="bottom" tip={t("insertMathBlock")}>
-        ∑
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.insertMathBlock())}
+        placement="bottom"
+        tip={t("insertMathBlock")}
+      >
+        <IconMath />
+      </TipButton>
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.pickImage())}
+        placement="bottom"
+        tip={t("insertImage")}
+      >
+        <IconImage />
+      </TipButton>
+      <TipButton
+        disabled={locked}
+        onClick={run(() => editorBridge.current?.rule())}
+        placement="bottom"
+        tip={t("horizontalRule")}
+      >
+        <IconRule />
       </TipButton>
       <div className="format-toolbar-right">
         <TipButton
