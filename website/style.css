@@ -1817,7 +1817,7 @@ h4 {
 }
 
 .download-card {
-  min-height: 360px;
+  min-height: 420px;
   padding: 36px;
   background: var(--paper-light);
   border: 1px solid var(--line-strong);
@@ -1860,7 +1860,8 @@ h4 {
 
 .download-card-dark .download-meta,
 .download-card-dark > p,
-.download-card-dark > small {
+.download-card-dark > small,
+.download-card-dark .download-steps {
   color: #857e72;
 }
 
@@ -1897,10 +1898,29 @@ h4 {
   border-color: var(--accent);
 }
 
+.download-steps {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.download-steps li + li {
+  margin-top: 4px;
+}
+
+.download-steps code {
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
 .download-card > small {
   color: var(--muted);
   font-family: var(--mono);
   font-size: 8px;
+  line-height: 1.6;
 }
 
 .download-foot {

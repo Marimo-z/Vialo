@@ -19,14 +19,15 @@
 
 <p align="center">
   <a href="https://vialo.marimo.top">官网</a> ·
-  <a href="#功能特性">功能特性</a> ·
-  <a href="#下载与安装">下载与安装</a> ·
-  <a href="#技术栈">技术栈</a> ·
-  <a href="#开发指南">开发指南</a> ·
-  <a href="#项目结构">项目结构</a> ·
-  <a href="#安全与隐私">安全与隐私</a> ·
-  <a href="#参与贡献">参与贡献</a> ·
-  <a href="#许可证">许可证</a>
+  <a href="#screenshots">截图</a> ·
+  <a href="#features">功能特性</a> ·
+  <a href="#download--installation">下载与安装</a> ·
+  <a href="#technology-stack">技术栈</a> ·
+  <a href="#development">开发指南</a> ·
+  <a href="#project-structure">项目结构</a> ·
+  <a href="#security--privacy">安全与隐私</a> ·
+  <a href="#contributing">参与贡献</a> ·
+  <a href="#license">许可证</a>
 </p>
 
 ---
@@ -40,6 +41,24 @@ Its live preview keeps documents readable as you write, while the syntax at the 
 Vialo 是一款面向 Windows 和 macOS 的轻量 Markdown 桌面编辑器，专注于提供简洁、流畅的写作体验，将文档编辑、阅读与管理整合在一个清晰的工作空间中。
 
 编辑过程中，文档始终保持实时排版效果，光标所在位置则显示对应的 Markdown 源码，方便随时进行精确编辑。通过文件夹工作区和本地优先的设计，文档以文件形式保存在自己的设备上。
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/product-light.png" alt="Vialo light theme" width="820" />
+</p>
+
+<p align="center">
+  <em>Light theme · 浅色主题</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/product-dark.png" alt="Vialo dark theme" width="820" />
+</p>
+
+<p align="center">
+  <em>Dark theme · 深色主题</em>
+</p>
 
 ## Features
 
@@ -57,18 +76,28 @@ Vialo 是一款面向 Windows 和 macOS 的轻量 Markdown 桌面编辑器，专
 
 ## Download & Installation
 
-Vialo is available for **Windows** and **macOS**.
+Vialo is available for **Windows** and **macOS**. Download from the [official website](https://vialo.marimo.top/#download) or [GitHub Releases](https://github.com/Marimo-z/Vialo/releases/latest).
 
-Download the installer for your operating system from the [official website](https://vialo.marimo.top/#download) or the project's [GitHub Releases](https://github.com/Marimo-z/Vialo/releases/latest) page.
+Vialo 已提供 Windows 和 macOS 版本。请前往[官网](https://vialo.marimo.top/#download)或 [GitHub Releases](https://github.com/Marimo-z/Vialo/releases/latest) 下载对应安装包。
 
-Vialo 已提供 Windows 和 macOS 版本。请前往[官网](https://vialo.marimo.top/#download)或项目 GitHub Releases 页面，下载与你的操作系统对应的安装包，并按照系统提示完成安装。
+### Windows
 
-- **Windows:** [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe)
-- **macOS:** [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg)
+1. Download [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe) and run it.
+2. The setup wizard starts with a language selector (简体中文 / 繁體中文 / English / 日本語 / 한국어).
 
-> **macOS first launch:** the build is ad-hoc signed, not notarized with an Apple Developer certificate, so macOS may block it with “Apple cannot verify…”. Open **System Settings → Privacy & Security**, find the Vialo entry and choose **Open Anyway**. On older releases of macOS you can also Control-click the app and choose *Open*.
+下载 [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe) 并运行；安装向导会先让你选择界面语言。
+
+### macOS
+
+1. Download [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg).
+2. Open the DMG and drag **Vialo** into **Applications**.
+3. On first launch, right-click **Vialo** and choose **Open**. Alternatively, use **System Settings → Privacy & Security → Open Anyway**.
+
+下载 [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg)，打开后将 **Vialo** 拖入 **应用程序**。首次启动若被拦截，请右键选择「打开」，或在 **系统设置 → 隐私与安全性** 中选择「仍要打开」。
+
+> **macOS first launch:** the build is ad-hoc signed and not Apple-notarized, so macOS may block it with “Apple cannot verify…”. Open **System Settings → Privacy & Security**, find the Vialo entry and choose **Open Anyway**. On older macOS releases you can also Control-click the app and choose *Open*.
 >
-> **macOS 首次启动：** 安装包为 ad-hoc 签名，未使用 Apple 开发者证书公证，系统可能提示“无法验证”。请打开 **系统设置 → 隐私与安全性**，找到 Vialo 并点击 **仍要打开**；较旧版本的 macOS 也可以按住 Control 点击应用选择“打开”。
+> **macOS 首次启动：** 当前为临时签名、尚未 Apple 公证，系统可能提示“无法验证”。请打开 **系统设置 → 隐私与安全性**，找到 Vialo 并选择 **仍要打开**；较旧版本也可按住 Control 点击应用选择“打开”。
 
 ## Roadmap
 
@@ -146,6 +175,7 @@ Vialo/
 ├── src-tauri/                # Tauri application and Rust backend
 │   ├── icons/                # App icons generated from vialo-icon
 │   └── src/                  # File I/O, settings, and file watchers
+├── docs/screenshots/         # Product screenshots for README
 ├── website/                  # Official static website (GitHub Pages)
 ├── samples/                  # Sample Markdown documents
 └── package.json
