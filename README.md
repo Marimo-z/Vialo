@@ -91,9 +91,9 @@ Vialo 已提供 Windows 和 macOS 版本。请前往[官网](https://vialo.marim
 
 1. Download [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg).
 2. Open the DMG and drag **Vialo** into **Applications**.
-3. On first launch, right-click **Vialo** and choose **Open**. Alternatively, use **System Settings → Privacy & Security → Open Anyway**.
+3. On first launch, if macOS blocks the app, open **System Settings → Privacy & Security** and choose **Open Anyway**. On older macOS releases you can also Control-click **Vialo** and choose **Open**.
 
-下载 [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg)，打开后将 **Vialo** 拖入 **应用程序**。首次启动若被拦截，请右键选择「打开」，或在 **系统设置 → 隐私与安全性** 中选择「仍要打开」。
+下载 [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg)，打开后将 **Vialo** 拖入 **应用程序**。首次启动若被拦截，请打开 **系统设置 → 隐私与安全性** 并选择「仍要打开」；较旧版本的 macOS 也可以按住 Control 点击应用选择「打开」。
 
 > **macOS first launch:** the build is ad-hoc signed and not Apple-notarized, so macOS may block it with “Apple cannot verify…”. Open **System Settings → Privacy & Security**, find the Vialo entry and choose **Open Anyway**. On older macOS releases you can also Control-click the app and choose *Open*.
 >
