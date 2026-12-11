@@ -66,6 +66,10 @@ Vialo 已提供 Windows 和 macOS 版本。请前往[官网](https://vialo.marim
 - **Windows:** [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe)
 - **macOS:** [`Vialo_1.0.0_universal.dmg`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_universal.dmg)
 
+> **macOS first launch:** the build is ad-hoc signed, not notarized with an Apple Developer certificate, so macOS may block it with “Apple cannot verify…”. Open **System Settings → Privacy & Security**, find the Vialo entry and choose **Open Anyway**. On older releases of macOS you can also Control-click the app and choose *Open*.
+>
+> **macOS 首次启动：** 安装包为 ad-hoc 签名，未使用 Apple 开发者证书公证，系统可能提示“无法验证”。请打开 **系统设置 → 隐私与安全性**，找到 Vialo 并点击 **仍要打开**；较旧版本的 macOS 也可以按住 Control 点击应用选择“打开”。
+
 ## Roadmap
 
 The following items are planned:
