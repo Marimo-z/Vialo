@@ -59,7 +59,15 @@
     "windows": {
       "nsis": {
         "installerIcon": "icons/vialo-icon.ico",
-        "uninstallerIcon": "icons/vialo-icon.ico"
+        "uninstallerIcon": "icons/vialo-icon.ico",
+        "languages": [
+          "SimpChinese",
+          "TradChinese",
+          "English",
+          "Japanese",
+          "Korean"
+        ],
+        "displayLanguageSelector": true
       }
     }
   }
