@@ -769,13 +769,15 @@ function paintFenceChrome(
 
     // Typora-style: hide ``` markers while editing body; reveal when caret is on them
     // or when a range selection overlaps the fence (need real source under the drag).
+    // Read-only keeps markers concealed so browsing never peels fences into source.
     // Only replace marker text (not the trailing newline). Eating the newline joins the
     // next source line onto the fence line and drops Decoration.line on the body head.
     const concealFence =
       endLine.number > startLine.number + 1 &&
-      !selectionIntersects(state, fence.from, fence.to) &&
-      !selectionCovers(state, startLine.from, startLine.to) &&
-      !selectionCovers(state, endLine.from, endLine.to)
+      (isReadingOnly(state) ||
+        (!selectionIntersects(state, fence.from, fence.to) &&
+          !selectionCovers(state, startLine.from, startLine.to) &&
+          !selectionCovers(state, endLine.from, endLine.to)))
     if (concealFence) {
       addLine(lines, startLine.from, "vp-fence-marker")
       addLine(lines, endLine.from, "vp-fence-marker")
@@ -801,6 +803,11 @@ function frontMatter(state: EditorState): { from: number; to: number; inner: str
     return { from, to, inner: doc.sliceString(innerFrom, innerTo) }
   }
   return null
+}
+
+/** True when the editor (or workspace) is in read-only / reading mode. */
+function isReadingOnly(state: EditorState): boolean {
+  return state.readOnly || useWorkspace.getState().readOnlyMode
 }
 
 /** Reveal source only when an empty caret sits inside [from, to). Range drags never reveal. */
@@ -1015,6 +1022,7 @@ function build(state: EditorState): DecorationSet {
   ensureSyntaxTree(state, state.doc.length, 80)
   const doc = state.doc
   const preview = state.facet(previewOptionsFacet)
+  const readingOnly = isReadingOnly(state)
   const replaces: ReplaceSpan[] = []
   const styles: StyleSpan[] = []
   const links: { from: number; to: number; href: string }[] = []
@@ -1024,12 +1032,14 @@ function build(state: EditorState): DecorationSet {
     const line = doc.line(number)
     const editingMarker = state.selection.ranges.some((range) => range.empty && range.head > line.from && range.head <= line.to)
     // Only dissolve the TOC when the selection actually covers that marker line.
-    if (!state.readOnly && (editingMarker || selectionIntersects(state, line.from, line.to))) continue
+    if (!readingOnly && (editingMarker || selectionIntersects(state, line.from, line.to))) continue
     replaces.push({ from: line.from, to: line.to, deco: Decoration.replace({ widget: new TocWidget(toc.headings), block: true }) })
   }
   const matter = frontMatter(state)
   const matterConcealed =
-    !!matter && !selectionCovers(state, matter.from, matter.to) && !selectionIntersects(state, matter.from, matter.to)
+    !!matter &&
+    (readingOnly ||
+      (!selectionCovers(state, matter.from, matter.to) && !selectionIntersects(state, matter.from, matter.to)))
   if (matter) {
     const start = doc.lineAt(matter.from).number
     const end = doc.lineAt(Math.max(matter.from, matter.to - 1)).number
@@ -1081,8 +1091,13 @@ function build(state: EditorState): DecorationSet {
       }
       if (node.name === "HeaderMark" && !concealedMatter) {
         const parent = node.parent?.name ?? ""
-        if (parent.startsWith("ATX") && !active) replaces.push(hide(node.from, withSpace(state, node.to)))
-        if (parent.startsWith("Setext") && node.parent && !selectionCovers(state, node.parent.from, node.parent.to)) {
+        // Read-only never peels `#` / setext underlines back into source.
+        if (parent.startsWith("ATX") && (!active || readingOnly)) replaces.push(hide(node.from, withSpace(state, node.to)))
+        if (
+          parent.startsWith("Setext") &&
+          node.parent &&
+          (readingOnly || !selectionCovers(state, node.parent.from, node.parent.to))
+        ) {
           const line = doc.lineAt(node.from)
           replaces.push(hide(line.from, Math.min(doc.length, line.to + 1)))
         }
@@ -1094,7 +1109,8 @@ function build(state: EditorState): DecorationSet {
           styles.push({ from: marks[0].to, to: marks[marks.length - 1].from, className })
         }
         for (const mark of marks) {
-          if (active) styles.push({ from: mark.from, to: mark.to, className: "vp-syntax" })
+          // Keep `**` / `*` / `~~` / `` ` `` concealed while reading.
+          if (active && !readingOnly) styles.push({ from: mark.from, to: mark.to, className: "vp-syntax" })
           else replaces.push(hide(mark.from, mark.to))
         }
       }
@@ -1109,20 +1125,23 @@ function build(state: EditorState): DecorationSet {
         if (!alertLabel) {
           if (marks.length >= 2 && marks[0].to < marks[1].from) styles.push({ from: marks[0].to, to: marks[1].from, className: "vp-link" })
           const url = node.getChild("URL")
-          if (url && marks.length >= 2 && marks[0].to < marks[1].from && !concealedMatter && (!active || state.readOnly)) {
+          if (url && marks.length >= 2 && marks[0].to < marks[1].from && !concealedMatter && (!active || readingOnly)) {
             const href = doc.sliceString(url.from, url.to).replace(/^<|>$/g, "")
             if (/^(?:#|(?!(?:[a-z][\w+.-]*:|\/\/))[^#]+\.(?:md|markdown)#)/i.test(href)) {
               links.push({ from: marks[0].to, to: marks[1].from, href })
             }
           }
-          if (!active) {
+          if (!active || readingOnly) {
             for (let child = node.firstChild; child; child = child.nextSibling) {
               if (child.name === "LinkMark" || child.name === "URL") replaces.push(hide(child.from, child.to))
             }
           }
         }
       }
-      if (node.name === "Image" && !active && !selectionIntersects(state, node.from, node.to)) {
+      if (
+        node.name === "Image" &&
+        (readingOnly || (!active && !selectionIntersects(state, node.from, node.to)))
+      ) {
         const marks = node.getChildren("LinkMark")
         const url = node.getChild("URL")
         const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from).trim() : ""
@@ -1141,11 +1160,15 @@ function build(state: EditorState): DecorationSet {
       }
       // Keep HTML rendered by default (docs often open at 1:1). Click enters
       // source edit; only a selection that overlaps this block reveals its source.
-      if ((node.name === "HTMLBlock" || node.name === "HTMLTag") && !selectionIntersects(state, node.from, node.to)) {
+      // Read-only never enters HTML source edit and keeps the widget under the caret.
+      if (
+        (node.name === "HTMLBlock" || node.name === "HTMLTag") &&
+        (readingOnly || !selectionIntersects(state, node.from, node.to))
+      ) {
         const html = doc.sliceString(node.from, node.to)
         if (!/^\s*</.test(html)) return
         const editingHtml = state.field(htmlEditField, false) as HtmlEdit | null
-        const editing = editingHtml && editingHtml.from === node.from && editingHtml.to === node.to
+        const editing = !readingOnly && editingHtml && editingHtml.from === node.from && editingHtml.to === node.to
         if (editing) {
           const start = doc.lineAt(node.from).number
           const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
@@ -1157,7 +1180,6 @@ function build(state: EditorState): DecorationSet {
           }
           return false
         }
-        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
         const resolveSync = state.facet(resolveImageFacet)
         const resolveAsync = state.facet(resolveImageAsyncFacet)
         replaces.push({
@@ -1171,7 +1193,7 @@ function build(state: EditorState): DecorationSet {
               node.name === "HTMLBlock",
               resolveSync,
               resolveAsync,
-              readOnly,
+              readingOnly,
               htmlImageResolveKey(html, resolveSync),
             ),
             block: node.name === "HTMLBlock",
@@ -1181,11 +1203,10 @@ function build(state: EditorState): DecorationSet {
       }
       if (node.name === "TaskMarker") {
         const marker = doc.sliceString(node.from, node.to)
-        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
         replaces.push({
           from: node.from,
           to: node.to,
-          deco: Decoration.replace({ widget: new TaskWidget(/x/i.test(marker), node.from, readOnly) }),
+          deco: Decoration.replace({ widget: new TaskWidget(/x/i.test(marker), node.from, readingOnly) }),
         })
         return false
       }
@@ -1210,7 +1231,7 @@ function build(state: EditorState): DecorationSet {
       if (node.name === "ListMark") {
         const mark = doc.sliceString(node.from, node.to).trim()
         if (/^[-*+]$/.test(mark)) {
-          if (active) styles.push({ from: node.from, to: node.to, className: "vp-bullet-source" })
+          if (active && !readingOnly) styles.push({ from: node.from, to: node.to, className: "vp-bullet-source" })
           else {
             replaces.push({
               from: node.from,
@@ -1220,7 +1241,7 @@ function build(state: EditorState): DecorationSet {
           }
         } else if (/^\d+[.)]$/.test(mark)) {
           // Keep source mark metrics close to the widget so caret-on-mark doesn't jump.
-          if (active) styles.push({ from: node.from, to: node.to, className: "vp-number vp-number-source" })
+          if (active && !readingOnly) styles.push({ from: node.from, to: node.to, className: "vp-number vp-number-source" })
           else {
             replaces.push({
               from: node.from,
@@ -1231,15 +1252,13 @@ function build(state: EditorState): DecorationSet {
         }
       }
       if (node.name === "QuoteMark") {
-        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
-        if (active && !readOnly) styles.push({ from: node.from, to: node.to, className: "vp-quote-mark" })
+        if (active && !readingOnly) styles.push({ from: node.from, to: node.to, className: "vp-quote-mark" })
         else replaces.push(hide(node.from, withSpace(state, node.to)))
       }
       if (node.name === "Blockquote") {
         const start = doc.lineAt(node.from).number
         const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
         const alertKind = parseAlertKindFromQuotedLine(doc.line(start).text)
-        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
         for (let line = start; line <= end; line += 1) {
           const from = doc.line(line).from
           addLine(lines, from, "vp-quote")
@@ -1251,7 +1270,7 @@ function build(state: EditorState): DecorationSet {
         // Keep alert titles rendered in read-only even under the caret, matching HR behavior.
         if (
           alertKind &&
-          (readOnly || (!active && !selectionIntersects(state, node.from, node.to)))
+          (readingOnly || (!active && !selectionIntersects(state, node.from, node.to)))
         ) {
           const titleLine = doc.line(start)
           const match = /^>(\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(titleLine.text)
@@ -1260,7 +1279,7 @@ function build(state: EditorState): DecorationSet {
             replaces.push({
               from: bracketFrom,
               to: titleLine.from + match[0].length,
-              deco: Decoration.replace({ widget: new AlertTitleWidget(alertKind, readOnly) }),
+              deco: Decoration.replace({ widget: new AlertTitleWidget(alertKind, readingOnly) }),
             })
           }
         }
@@ -1270,9 +1289,7 @@ function build(state: EditorState): DecorationSet {
       if (
         node.name === "HorizontalRule" &&
         !concealedMatter &&
-        (state.readOnly ||
-          useWorkspace.getState().readOnlyMode ||
-          (!active && !selectionIntersects(state, node.from, node.to)))
+        (readingOnly || (!active && !selectionIntersects(state, node.from, node.to)))
       ) {
         const line = doc.lineAt(node.from)
         // Include the trailing newline so the widget owns the whole line block —
@@ -1287,7 +1304,10 @@ function build(state: EditorState): DecorationSet {
         const startLine = doc.lineAt(node.from)
         const endLine = doc.lineAt(Math.max(node.from, node.to - 1))
         const info = fenceInfo(startLine.text)
-        if (!active && !selectionIntersects(state, node.from, node.to) && endLine.number > startLine.number) {
+        if (
+          (readingOnly || (!active && !selectionIntersects(state, node.from, node.to))) &&
+          endLine.number > startLine.number
+        ) {
           const body = fenceBody(doc, startLine.number, endLine.number)
           if (info === "mermaid" && preview.mermaidDiagrams) {
             replaces.push({
@@ -1318,7 +1338,6 @@ function build(state: EditorState): DecorationSet {
       // Cell edit chrome is painted by TableFocusPainter — keep editing out of eq()
       // so clicking cells does not remount the widget.
       if (node.name === "Table") {
-        const readOnly = state.readOnly || useWorkspace.getState().readOnlyMode
         replaces.push({
           from: node.from,
           to: node.to,
@@ -1328,7 +1347,7 @@ function build(state: EditorState): DecorationSet {
               node.from,
               null,
               useWorkspace.getState().spellcheck,
-              readOnly,
+              readingOnly,
             ),
             block: true,
           }),

@@ -1,5 +1,5 @@
 export const ko = {
-  tagline: "조용한 Markdown 편집기",
+  tagline: "생각을 자유롭게 글로.",
   writingSpace: "글쓰기 공간",
   emptyRecentFolders: "열었던 폴더가 여기에 표시됩니다.",
   resizePanelHint: "끌거나 좌우 화살표 키로 너비를 조절합니다. 두 번 클릭하면 기본값으로 돌아갑니다",

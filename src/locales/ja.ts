@@ -1,5 +1,5 @@
 export const ja = {
-  tagline: "静かな Markdown エディタ",
+  tagline: "思考を、自由に文章へ。",
   writingSpace: "執筆スペース",
   emptyRecentFolders: "開いたフォルダがここに表示されます。",
   resizePanelHint: "ドラッグするか左右キーで幅を調整。ダブルクリックで既定に戻します",

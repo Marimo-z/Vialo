@@ -78,6 +78,56 @@ describe("live preview", () => {
     expect(editor.dom.textContent).not.toContain("[!NOTE]")
   })
 
+  it("keeps inline marks, links, and headings rendered in read-only under the caret", () => {
+    const doc = "see **bold** and *italics* plus [jump](#title)\n\n# Title\n"
+    const editor = mount(doc)
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: doc.indexOf("bold") },
+    })
+    expect(editor.dom.querySelector(".vp-strong")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("**")
+    expect(editor.dom.querySelector(".vp-syntax")).toBeNull()
+
+    editor.dispatch({ selection: { anchor: doc.indexOf("italics") } })
+    expect(editor.dom.querySelector(".vp-em")).toBeTruthy()
+    expect(editor.dom.textContent).not.toMatch(/\*italics\*/)
+
+    editor.dispatch({ selection: { anchor: doc.indexOf("jump") } })
+    expect(editor.dom.querySelector(".vp-link")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("](")
+    expect(editor.dom.textContent).not.toContain("[jump]")
+
+    editor.dispatch({ selection: { anchor: doc.indexOf("Title") } })
+    expect(editor.dom.querySelector(".vp-heading-face")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("#")
+  })
+
+  it("keeps images rendered in read-only when the caret sits on them", () => {
+    const doc = "before\n\n![shot](pic.png)\n\nafter\n"
+    const editor = mount(doc)
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: doc.indexOf("shot") },
+    })
+    expect(editor.dom.querySelector(".vp-figure")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("![")
+    expect(editor.dom.textContent).not.toContain("](")
+  })
+
+  it("keeps list markers rendered in read-only when the caret sits on them", () => {
+    const editor = mount("- alpha\n1. beta\n")
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: 0 },
+    })
+    expect(editor.dom.querySelector(".vp-bullet")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-bullet-source")).toBeNull()
+    editor.dispatch({ selection: { anchor: editor.state.doc.toString().indexOf("1.") } })
+    expect(editor.dom.querySelector(".vp-number")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-number-source")).toBeNull()
+  })
+
   it("renders ordered list markers as compact number widgets", () => {
     const editor = mount("1. first\n2. second\n\n")
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })

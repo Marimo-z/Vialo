@@ -61,8 +61,9 @@ const exportCss = `
   .markdown-alert > :last-child { margin-bottom: 0; }
   table { border-collapse: collapse; width: 100%; margin: 0.85em 0; }
   th, td { border: 1px solid #e4ddd3; padding: 0.45em 0.7em; text-align: left; }
-  img { max-width: 100%; vertical-align: middle; }
+  img { max-width: 100%; height: auto; vertical-align: middle; border-radius: 12px; }
   p > img { display: inline-block; margin: 0.15em 0.35em 0.15em 0; }
+  p[align="center"] > img:only-child:not([width]) { display: block; width: 100%; margin: 0.35em auto; }
   hr { border: 0; border-top: 1px solid #e4ddd3; margin: 1.4em 0; }
 `
 

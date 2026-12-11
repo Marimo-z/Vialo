@@ -161,6 +161,7 @@ function ToolbarMenu({
         }}
         placement="bottom"
         tip={tip}
+        tipEnabled={!open}
       >
         {label}
         <span className="toolbar-caret" aria-hidden="true">

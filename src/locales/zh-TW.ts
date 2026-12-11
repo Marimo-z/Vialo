@@ -1,5 +1,5 @@
 export const zhTW = {
-  tagline: "一個安靜的 Markdown 編輯器",
+  tagline: "讓思緒，自由成文。",
   writingSpace: "寫作空間",
   emptyRecentFolders: "開啟過的資料夾會顯示在這裡。",
   resizePanelHint: "拖曳或按左右方向鍵調整寬度，按兩下還原預設",

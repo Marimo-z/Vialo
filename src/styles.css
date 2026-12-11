@@ -940,7 +940,10 @@ body.is-resizing {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 16%, transparent);
+  /* Neutral dark shadow — avoid var(--ink) so dark theme does not glow pale. */
+  box-shadow:
+    0 1px 2px rgba(44, 44, 44, 0.04),
+    0 8px 20px rgba(44, 44, 44, 0.08);
   animation: fade-in var(--dur-tip) var(--ease-out);
 }
 .toolbar-dropdown-item {
@@ -994,7 +997,9 @@ body.is-resizing {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 16%, transparent);
+  box-shadow:
+    0 1px 2px rgba(44, 44, 44, 0.04),
+    0 8px 20px rgba(44, 44, 44, 0.08);
 }
 @media (max-width: 720px) {
   .toolbar-submenu {
@@ -1873,11 +1878,18 @@ body.is-resizing {
   max-width: 100%;
   height: auto;
   vertical-align: middle;
-  border-radius: 6px;
+  border-radius: 12px;
 }
 .preview-article p > img {
   display: inline-block;
   margin: 0.12em 0.3em 0.12em 0;
+}
+.preview-article p[align="center"] > img:only-child:not([width]),
+.preview-article p[style*="text-align: center"] > img:only-child:not([width]),
+.preview-article p[style*="text-align:center"] > img:only-child:not([width]) {
+  display: block;
+  width: 100%;
+  margin: 0.35em auto;
 }
 .preview-article hr {
   border: 0;
@@ -2449,10 +2461,21 @@ a.vp-link:hover,
 }
 .vp-html img {
   display: inline-block;
-  max-width: min(100%, 420px);
+  max-width: 100%;
   height: auto;
   vertical-align: middle;
   margin: 0.04em 0.14em;
+  border-radius: 12px;
+}
+/* Centered screenshots without an explicit width fill the reading column. */
+.vp-html p[align="center"] > img:only-child:not([width]),
+.vp-html p[style*="text-align: center"] > img:only-child:not([width]),
+.vp-html p[style*="text-align:center"] > img:only-child:not([width]) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0.35em auto;
+  border-radius: 12px;
 }
 .vp-html img.is-broken {
   outline: 1px dashed color-mix(in srgb, var(--danger, #c44) 55%, var(--line));
@@ -2479,7 +2502,7 @@ a.vp-link:hover,
 .vp-figure img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: 12px;
   vertical-align: middle;
   transition: box-shadow 0.16s var(--ease-out);
 }
@@ -2931,9 +2954,44 @@ a.vp-link:hover,
 }
 .welcome h1 img { width: 42px; height: 42px; }
 .welcome-tagline {
-  margin: 14px 0 28px;
+  position: relative;
+  margin: 14px 0 16px;
   color: var(--muted);
   font: 14px/1.7 var(--font-ui);
+  min-height: 1.7em;
+}
+.welcome-tagline-reserve {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+.welcome-tagline-live {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: 100%;
+}
+.welcome-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.9em;
+  margin-left: 2px;
+  vertical-align: -0.1em;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: welcome-caret-blink 1.05s step-end infinite;
+}
+.welcome-caret.is-idle {
+  opacity: 0.45;
+}
+@keyframes welcome-caret-blink {
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-caret {
+    animation: none;
+    opacity: 0;
+  }
 }
 .welcome-actions {
   display: grid;

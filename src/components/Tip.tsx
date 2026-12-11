@@ -16,6 +16,8 @@ export type TipPlacement = "top" | "bottom"
 type TipButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tip: string
   placement?: TipPlacement
+  /** When false, hide any visible tip and block hover/focus reveals (e.g. open dropdown). */
+  tipEnabled?: boolean
   children: ReactNode
 }
 
@@ -39,14 +41,17 @@ function placeBubble(rect: DOMRect, placement: TipPlacement, bubbleWidth = 0): B
 export function TipButton({
   tip,
   placement = "top",
+  tipEnabled = true,
   className,
   children,
   type = "button",
   "aria-label": ariaLabel,
   onBlur,
+  onClick,
   onFocus,
   onMouseEnter,
   onMouseLeave,
+  onPointerDown,
   ...rest
 }: TipButtonProps) {
   const tipId = useId()
@@ -72,15 +77,17 @@ export function TipButton({
   }, [placement])
 
   const reveal = useCallback(() => {
+    if (!tipEnabled) return
     const nextInstant = tipIsInstant()
     tipMarkShown(nextInstant)
     setInstant(nextInstant)
     const node = hostRef.current
     if (node) setPos(placeBubble(node.getBoundingClientRect(), placement, 0))
     setOpen(true)
-  }, [placement])
+  }, [placement, tipEnabled])
 
   const show = useCallback(() => {
+    if (!tipEnabled) return
     clearDelay()
     const delay = tipShowDelayMs()
     if (delay <= 0) {
@@ -91,7 +98,7 @@ export function TipButton({
       delayRef.current = null
       reveal()
     }, delay)
-  }, [clearDelay, reveal])
+  }, [clearDelay, reveal, tipEnabled])
 
   const hide = useCallback(() => {
     clearDelay()
@@ -100,6 +107,11 @@ export function TipButton({
   }, [clearDelay])
 
   useEffect(() => () => clearDelay(), [clearDelay])
+
+  // Dismiss tip when the host opens a menu / disables tips (avoids overlapping dropdowns).
+  useEffect(() => {
+    if (!tipEnabled) hide()
+  }, [tipEnabled, hide])
 
   // Remeasure after mount so edge clamping uses the real bubble width.
   useEffect(() => {
@@ -138,6 +150,10 @@ export function TipButton({
         hide()
         onBlur?.(event)
       }}
+      onClick={(event) => {
+        hide()
+        onClick?.(event)
+      }}
       onFocus={(event) => {
         show()
         onFocus?.(event)
@@ -149,6 +165,11 @@ export function TipButton({
       onMouseLeave={(event) => {
         hide()
         onMouseLeave?.(event)
+      }}
+      onPointerDown={(event) => {
+        // Clear tip before menus mount so the bubble never covers the dropdown.
+        hide()
+        onPointerDown?.(event)
       }}
       ref={hostRef}
       type={type}

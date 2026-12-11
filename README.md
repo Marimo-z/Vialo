@@ -45,7 +45,7 @@ Vialo 是一款面向 Windows 和 macOS 的轻量 Markdown 桌面编辑器，专
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/product-light.png" alt="Vialo light theme" width="820" />
+  <img src="docs/screenshots/product-light.png" alt="Vialo light theme" />
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ Vialo 是一款面向 Windows 和 macOS 的轻量 Markdown 桌面编辑器，专
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/product-dark.png" alt="Vialo dark theme" width="820" />
+  <img src="docs/screenshots/product-dark.png" alt="Vialo dark theme" />
 </p>
 
 <p align="center">
