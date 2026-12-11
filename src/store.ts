@@ -85,6 +85,7 @@ type WorkspaceState = {
   paletteOpen: boolean
   paletteMode: "files" | "commands"
   shortcutsOpen: boolean
+  aboutOpen: boolean
   root: string | null
   recentRoots: string[]
   tree: TreeNode | null
@@ -140,6 +141,7 @@ type WorkspaceState = {
   setAiPanelWidth: (width: number) => void
   setPaletteOpen: (open: boolean, mode?: WorkspaceState["paletteMode"]) => void
   setShortcutsOpen: (open: boolean) => void
+  setAboutOpen: (open: boolean) => void
   setRoot: (root: string | null) => void
   setRecent: (roots: string[]) => void
   setTree: (tree: TreeNode | null) => void
@@ -204,6 +206,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   paletteOpen: false,
   paletteMode: "files",
   shortcutsOpen: false,
+  aboutOpen: false,
   root: null,
   recentRoots: [],
   tree: null,
@@ -265,6 +268,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setPaletteOpen: (paletteOpen, mode) =>
     set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+  setAboutOpen: (aboutOpen) => set({ aboutOpen }),
   setRoot: (root) => set({ root }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),

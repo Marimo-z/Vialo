@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { editorBridge } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
-import { getVersion } from "@tauri-apps/api/app"
+import { api } from "../api"
 import { currentLang, localeNativeLabel, t } from "../i18n"
+import { LINKS } from "../links"
 import { useWorkspace } from "../store"
 import { checkForUpdates } from "../update"
 import {
@@ -165,12 +166,18 @@ export function MenuBar() {
         { id: "h4", label: t("heading4"), shortcut: "Ctrl+4", action: () => editorBridge.current?.heading(4) },
         { id: "h5", label: t("heading5"), shortcut: "Ctrl+5", action: () => editorBridge.current?.heading(5) },
         { id: "h6", label: t("heading6"), shortcut: "Ctrl+6", action: () => editorBridge.current?.heading(6) },
-        { id: "paragraph", label: t("paragraph"), action: () => editorBridge.current?.clearHeading() },
+        { id: "paragraph", label: t("paragraph"), shortcut: "Ctrl+0", action: () => editorBridge.current?.clearHeading() },
         { id: "sep-block", sep: true },
         { id: "quote", label: t("quote"), action: () => editorBridge.current?.quote() },
         { id: "bullet", label: t("bulletList"), action: () => editorBridge.current?.bullet() },
         { id: "ordered", label: t("orderedList"), action: () => editorBridge.current?.ordered() },
         { id: "task", label: t("taskList"), action: () => editorBridge.current?.task() },
+        { id: "sep-alert", sep: true },
+        { id: "alertNote", label: t("alertNote"), action: () => editorBridge.current?.alert("NOTE") },
+        { id: "alertTip", label: t("alertTip"), action: () => editorBridge.current?.alert("TIP") },
+        { id: "alertImportant", label: t("alertImportant"), action: () => editorBridge.current?.alert("IMPORTANT") },
+        { id: "alertWarning", label: t("alertWarning"), action: () => editorBridge.current?.alert("WARNING") },
+        { id: "alertCaution", label: t("alertCaution"), action: () => editorBridge.current?.alert("CAUTION") },
         { id: "rule", label: t("horizontalRule"), action: () => editorBridge.current?.rule() },
       ],
     },
@@ -318,6 +325,22 @@ export function MenuBar() {
       label: menuLabel(t("menuHelp"), "H"),
       items: [
         {
+          id: "website",
+          label: t("officialWebsite"),
+          action: () => void api.openExternal(LINKS.website),
+        },
+        {
+          id: "changelog",
+          label: t("changelog"),
+          action: () => void api.openExternal(LINKS.changelog),
+        },
+        {
+          id: "github",
+          label: t("github"),
+          action: () => void api.openExternal(LINKS.github),
+        },
+        { id: "sep-help-tools", sep: true },
+        {
           id: "shortcuts",
           label: t("keyboardShortcuts"),
           action: () => useWorkspace.getState().setShortcutsOpen(true),
@@ -327,22 +350,11 @@ export function MenuBar() {
           label: t("checkForUpdates"),
           action: () => void checkForUpdates(),
         },
+        { id: "sep-help-about", sep: true },
         {
           id: "about",
           label: t("about"),
-          action: () => {
-            void getVersion()
-              .then((version) => {
-                const message = `Vialo ${version}`
-                useWorkspace.getState().setToast(message)
-                window.setTimeout(() => {
-                  if (useWorkspace.getState().toast === message) useWorkspace.getState().setToast(null)
-                }, 2400)
-              })
-              .catch(() => {
-                useWorkspace.getState().setToast("Vialo")
-              })
-          },
+          action: () => useWorkspace.getState().setAboutOpen(true),
         },
       ],
     },

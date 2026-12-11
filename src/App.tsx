@@ -11,6 +11,7 @@ import { MenuBar } from "./components/MenuBar"
 import { PreviewPane } from "./components/PreviewPane"
 import { Prompt, Toast } from "./components/Prompt"
 import { SettingsPanel } from "./components/SettingsPanel"
+import { AboutDialog } from "./components/AboutDialog"
 import { ShortcutsHelp } from "./components/ShortcutsHelp"
 import { Sidebar } from "./components/Sidebar"
 import { StatusBar } from "./components/StatusBar"
@@ -115,6 +116,7 @@ export function App() {
       <Prompt />
       <SettingsPanel />
       <ShortcutsHelp />
+      <AboutDialog />
       <CommandPalette />
       <EditorContextMenu />
       <SelectionAiBar />

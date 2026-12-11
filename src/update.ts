@@ -1,10 +1,11 @@
 import { getVersion } from "@tauri-apps/api/app"
 import { openUrl } from "@tauri-apps/plugin-opener"
 import { t } from "./i18n"
+import { LINKS } from "./links"
 import { askDialog, useWorkspace } from "./store"
 
 const RELEASES_API = "https://api.github.com/repos/Marimo-z/Vialo/releases/latest"
-const RELEASES_PAGE = "https://github.com/Marimo-z/Vialo/releases/latest"
+const RELEASES_PAGE = LINKS.changelog
 
 type ReleaseInfo = {
   tag_name?: string
