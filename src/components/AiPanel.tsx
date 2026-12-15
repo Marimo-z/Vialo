@@ -8,10 +8,9 @@ import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
-import { toggleAiPanel } from "../prefs"
 import { PanelResizer } from "./PanelResizer"
 import { useWorkspace } from "../store"
-import { IconSettings } from "./icons"
+import { IconAiConfig } from "./icons"
 import { TipButton } from "./Tip"
 
 function selectionText(): string {
@@ -176,12 +175,9 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               placement="bottom"
               tip={t("settingsAi")}
             >
-              <IconSettings />
+              <IconAiConfig />
             </TipButton>
           </div>
-          <TipButton className="ai-panel-close" onClick={() => toggleAiPanel()} placement="bottom" tip={t("close")}>
-            ×
-          </TipButton>
         </header>
 
         {empty ? (
@@ -223,7 +219,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 </button>
               ))}
             </div>
-            <div className="ai-context-hint">{contextHint}</div>
+            <div className={`ai-context-hint${liveContext.missingSelection ? " is-warning" : liveContext.truncated || truncated ? " is-truncated" : contextMode === "none" ? " is-muted" : ""}`} role="status">{contextHint}</div>
 
             {mode === "polish" ? (
               <div className="ai-chip-row">
@@ -271,7 +267,10 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               ) : null}
               {busy && !draft ? <div className="ai-busy"><span className="ai-busy-dots" />{t("aiThinking")}</div> : null}
               {error ? (
-                <div className="ai-error">{error === "no-provider" ? t("aiNoProvider") : error}</div>
+                <div className="ai-error" role="alert">
+                  <span>{error === "no-provider" ? t("aiNoProvider") : error}</span>
+                  {canRetry ? <button type="button" onClick={() => void useAiSession.getState().retry()}>{t("aiRetry")}</button> : null}
+                </div>
               ) : null}
               <div ref={threadEnd} />
             </div>

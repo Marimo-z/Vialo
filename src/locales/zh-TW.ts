@@ -208,6 +208,8 @@ export const zhTW = {
   insertCodeBlock: "程式碼區塊",
   insertMathBlock: "公式區塊",
   insertToc: "內容目錄",
+  backToTop: "回到頂部",
+  previewScrollSync: "同步編輯器與預覽",
   insertYamlFrontMatter: "YAML Front Matter",
   insertParagraphAbove: "段落（上方）",
   insertParagraphBelow: "段落（下方）",

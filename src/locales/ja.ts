@@ -208,6 +208,8 @@ export const ja = {
   insertCodeBlock: "コードブロック",
   insertMathBlock: "数式ブロック",
   insertToc: "目次",
+  backToTop: "先頭に戻る",
+  previewScrollSync: "エディターとプレビューを同期",
   insertYamlFrontMatter: "YAML Front Matter",
   insertParagraphAbove: "段落（上）",
   insertParagraphBelow: "段落（下）",

@@ -58,6 +58,17 @@ export function IconSettings(props: IconProps) {
   )
 }
 
+export function IconAiConfig(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M2 4.5h5m3 0h4M2 8h2m3 0h7M2 11.5h7m3 0h2" />
+      <circle cx="8.5" cy="4.5" r="1.5" />
+      <circle cx="5.5" cy="8" r="1.5" />
+      <circle cx="10.5" cy="11.5" r="1.5" />
+    </svg>
+  )
+}
+
 export function IconClose(props: IconProps) {
   return (
     <svg {...base({ strokeWidth: 1.8, ...props })}>

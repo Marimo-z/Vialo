@@ -3,5 +3,6 @@ dist
 src-tauri/target
 src-tauri/gen
 .tool-mirror
+.cursor/
 .DS_Store
 *.log

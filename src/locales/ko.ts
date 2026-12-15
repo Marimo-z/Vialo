@@ -208,6 +208,8 @@ export const ko = {
   insertCodeBlock: "코드 블록",
   insertMathBlock: "수식 블록",
   insertToc: "목차",
+  backToTop: "맨 위로",
+  previewScrollSync: "편집기와 미리보기 동기화",
   insertYamlFrontMatter: "YAML Front Matter",
   insertParagraphAbove: "단락(위)",
   insertParagraphBelow: "단락(아래)",
