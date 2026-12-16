@@ -56,7 +56,7 @@ pub fn path_string(path: &Path) -> String {
     dunce::simplified(path).to_string_lossy().into_owned()
 }
 
-pub fn decode_utf8(bytes: &[u8]) -> Result<String, String> {
+pub fn decode_utf8(bytes: &[u8]) -> Result<&str, String> {
     if bytes.starts_with(&[0xFF, 0xFE])
         || bytes.starts_with(&[0xFE, 0xFF])
         || bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF])
@@ -64,7 +64,7 @@ pub fn decode_utf8(bytes: &[u8]) -> Result<String, String> {
         return Err("not-utf8".into());
     }
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    String::from_utf8(bytes.to_vec()).map_err(|_| "not-utf8".into())
+    std::str::from_utf8(bytes).map_err(|_| "not-utf8".into())
 }
 
 pub fn strip_bom(text: &str) -> &str {
@@ -279,21 +279,16 @@ pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
             has_children,
         });
     }
-    entries.sort_by(|left, right| {
-        right
-            .is_dir
-            .cmp(&left.is_dir)
-            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
-    });
+    entries.sort_by_cached_key(|entry| (!entry.is_dir, entry.name.to_lowercase()));
     Ok(entries)
 }
 
 pub fn read_note_at(path: &Path) -> Result<NoteDto, String> {
     let bytes = fs::read(path).map_err(|error| error.to_string())?;
     let decoded = decode_utf8(&bytes)?;
-    let ending = detect_line_ending(&decoded);
+    let ending = detect_line_ending(decoded);
     Ok(NoteDto {
-        text: normalize_to_lf(strip_bom(&decoded)),
+        text: normalize_to_lf(strip_bom(decoded)),
         line_ending: ending.as_str().into(),
     })
 }
@@ -413,7 +408,7 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|error| error.to_string())?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(target_os = "macos")]
     {
@@ -422,7 +417,7 @@ pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
             .arg(path)
             .spawn()
             .map_err(|error| error.to_string())?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
@@ -475,10 +470,12 @@ pub fn search_notes(
     mut still_current: impl FnMut() -> bool,
 ) -> Result<Vec<SearchHit>, String> {
     let needle = query.trim();
-    if needle.is_empty() {
+    if limit == 0 || needle.is_empty() {
         return Ok(Vec::new());
     }
     let needle_lower = needle.to_ascii_lowercase();
+    let fold_ascii = needle.bytes().any(|byte| byte.is_ascii_alphabetic());
+    let mut scratch = String::new();
     let mut hits = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     let mut checked = 0usize;
@@ -489,7 +486,7 @@ pub fn search_notes(
         let entries = fs::read_dir(&dir).map_err(|error| error.to_string())?;
         for entry in entries.flatten() {
             checked += 1;
-            if checked % 32 == 0 && !still_current() {
+            if checked.is_multiple_of(32) && !still_current() {
                 return Ok(Vec::new());
             }
             let path = entry.path();
@@ -514,9 +511,21 @@ pub fn search_notes(
             let Ok(text) = decode_utf8(&bytes) else {
                 continue;
             };
-            let body = strip_bom(&text);
+            let body = strip_bom(text);
             for (index, line) in body.lines().enumerate() {
-                if line.to_ascii_lowercase().contains(&needle_lower) {
+                if index.is_multiple_of(512) && !still_current() {
+                    return Ok(Vec::new());
+                }
+                // Chinese-only queries can search the borrowed line directly.
+                let haystack = if fold_ascii {
+                    scratch.clear();
+                    scratch.push_str(line);
+                    scratch.make_ascii_lowercase();
+                    scratch.as_str()
+                } else {
+                    line
+                };
+                if haystack.contains(&needle_lower) {
                     hits.push(SearchHit {
                         path: path_string(&path),
                         line: (index + 1) as u32,
@@ -598,5 +607,12 @@ mod tests {
         let cancelled = search_notes(&root, "FIND ME", 50, || false).unwrap();
         assert!(cancelled.is_empty());
         assert!(hits[0].text.contains("find me"));
+        fs::write(root.join("c.md"), "正文\n中文 Markdown").unwrap();
+        assert!(search_notes(&root, "中文", 0, || true).unwrap().is_empty());
+        for query in ["中文", "中文 MARKdown"] {
+            let hits = search_notes(&root, query, 1, || true).unwrap();
+            assert_eq!(hits[0].text, "中文 Markdown");
+            assert_eq!(hits[0].line, 2);
+        }
     }
 }

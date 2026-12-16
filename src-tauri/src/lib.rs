@@ -19,7 +19,7 @@ pub fn run() {
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let files = open_files::paths_from_args(argv.into_iter().skip(1));
-            open_files::deliver(&app, files);
+            open_files::deliver(app, files);
         }));
     }
 
