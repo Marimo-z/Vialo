@@ -8,6 +8,7 @@ import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
 import { useWorkspace } from "../store"
 import { newUntitled, openLink, openTabFromNote } from "../workspace"
+import { renderMarkdown, renderPreview } from "../export/markdown"
 import { EditorPane } from "./EditorPane"
 import { PreviewPane } from "./PreviewPane"
 
@@ -100,4 +101,16 @@ it.each([false, true])("jumps from split preview to the actual heading in both p
       else Reflect.deleteProperty(proto, key)
     })
   }
+})
+
+it("maps preview blocks to document lines without adding markers to exports", () => {
+  const source = [
+    "---", "title: Test", "---", "# Title", "", "Text", "", "- item", "",
+    "> quote", "", "| a |", "|---|", "| b |", "", "```js", "code", "```",
+  ].join("\n")
+  const article = document.createElement("article")
+  article.innerHTML = renderPreview(source).html
+  expect(Array.from(article.children, (element) => element.getAttribute("data-preview-line")))
+    .toEqual(["4", "6", "8", "10", "12", "16"])
+  expect(renderMarkdown(source)).not.toContain("data-preview-line")
 })

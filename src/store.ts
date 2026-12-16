@@ -74,6 +74,7 @@ type WorkspaceState = {
   exportBareHtml: boolean
   autoPair: boolean
   smartPaste: boolean
+  showBackToTop: boolean
   splitPreview: boolean
   customTheme: boolean
   autoCheckUpdates: boolean
@@ -195,6 +196,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   exportBareHtml: false,
   autoPair: true,
   smartPaste: true,
+  showBackToTop: true,
   splitPreview: false,
   customTheme: true,
   autoCheckUpdates: true,
@@ -281,7 +283,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setActive: (activeId) => set({ activeId }),
   setDirty: (id, dirty) => set((state) => ({ dirty: { ...state.dirty, [id]: dirty } })),
   bumpDoc: (id) => set((state) => ({ docGen: { ...state.docGen, [id]: (state.docGen[id] ?? 0) + 1 } })),
-  setFind: (findOpen, replace) => set((state) => ({ findOpen, replaceOpen: replace ?? state.replaceOpen })),
+  setFind: (findOpen, replace) => set((state) => ({ findOpen, replaceOpen: !state.readOnlyMode && (replace ?? state.replaceOpen) })),
   setStatus: (status) => set({ status }),
   setToast: (toast) => set({ toast }),
   setDialog: (dialog) => set({ dialog }),

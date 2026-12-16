@@ -11,6 +11,7 @@ import { useWorkspace } from "../store"
 import { useDialogFocus } from "./useDialogFocus"
 import {
   clearRecentRoots,
+  toggleReadOnlyMode,
   persistPreference,
   setAutoSave,
   setBlockMath,
@@ -67,6 +68,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
       "toolbar",
       "focusMode",
       "typewriterMode",
+      "backToTop",
       "readOnlyMode",
     ],
   },
@@ -172,6 +174,7 @@ function EditorPaneSettings() {
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
   const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
+  const showBackToTop = useWorkspace((state) => state.showBackToTop)
   const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
   const autoPair = useWorkspace((state) => state.autoPair)
   const smartPaste = useWorkspace((state) => state.smartPaste)
@@ -192,6 +195,14 @@ function EditorPaneSettings() {
       />
       <ToggleRow checked={autoPair} hint={t("autoPairHint")} label={t("autoPair")} onChange={(value) => void setAutoPair(value)} />
       <ToggleRow checked={smartPaste} hint={t("smartPasteHint")} label={t("smartPaste")} onChange={(value) => void setSmartPaste(value)} />
+      <ToggleRow
+        checked={showBackToTop}
+        label={t("backToTop")}
+        onChange={(showBackToTop) => {
+          useWorkspace.setState({ showBackToTop })
+          void persistPreference()
+        }}
+      />
       <ToggleRow checked={spellcheck} hint={t("spellcheckHint")} label={t("spellcheck")} onChange={(value) => void setSpellcheck(value)} />
       <ToggleRow
         checked={toolbarVisible}
@@ -224,11 +235,7 @@ function EditorPaneSettings() {
         checked={readOnlyMode}
         hint={t("readOnlyModeHint")}
         label={t("readOnlyMode")}
-        onChange={(value) => {
-          useWorkspace.getState().setReadOnlyMode(value)
-          editorBridge.current?.setReadOnly(value)
-          void persistPreference()
-        }}
+        onChange={toggleReadOnlyMode}
       />
     </>
   )

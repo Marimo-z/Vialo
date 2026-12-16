@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react"
+import { BackToTop } from "./components/BackToTop"
 import { AiPanel } from "./components/AiPanel"
 import { CommandPalette } from "./components/CommandPalette"
 import { EditorContextMenu } from "./components/EditorContextMenu"
@@ -18,6 +19,7 @@ import { StatusBar } from "./components/StatusBar"
 import { TabStrip } from "./components/TabStrip"
 import { Welcome } from "./components/Welcome"
 import { PanelResizer } from "./components/PanelResizer"
+import type { AnchoredHeading } from "./editor/outline"
 import { editorBridge } from "./editor/bridge"
 import { dismissLaunchScreen } from "./launch"
 import { panelLayout } from "./lib/panelLayout"
@@ -45,12 +47,15 @@ export function App() {
   const monoFont = useWorkspace((state) => state.monoFont)
   const lineHeight = useWorkspace((state) => state.lineHeight)
   const contentWidth = useWorkspace((state) => state.contentWidth)
+  const showBackToTop = useWorkspace((state) => state.showBackToTop)
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const dirty = useWorkspace((state) => (active ? !!state.dirty[active.id] : false))
+  const [outlineJump, setOutlineJump] = useState<{ id: string; slug: string } | null>(null)
   const [viewport, setViewport] = useState(() => window.innerWidth)
   const panels = panelLayout(viewport, collapsed ? null : width, aiPanelOpen ? aiWidth : null)
 
   useEffect(() => startWorkspace(), [])
+  useEffect(() => { setOutlineJump(null) }, [active?.id, splitPreview])
   useLayoutEffect(() => { if (ready) return dismissLaunchScreen() }, [ready])
   useEffect(() => { if (ready) applyTheme(theme) }, [ready, theme])
   useEffect(() => {
@@ -87,14 +92,18 @@ export function App() {
       <div className="shell-body">
         {collapsed ? null : (
           <>
-            <Sidebar onJump={(pos) => editorBridge.current?.scrollTo(pos)} width={panels.left} />
+            <Sidebar onJump={(heading: AnchoredHeading) => {
+              if (!active) return
+              editorBridge.current?.scrollToDocument(active.id, heading.pos)
+              if (splitPreview) setOutlineJump({ id: active.id, slug: heading.slug })
+            }} width={panels.left} />
             <PanelResizer panel="sidebar" width={panels.left} max={panels.leftMax} />
           </>
         )}
         <div className="workspace">
           <TabStrip />
-          <FormatToolbar />
-          <FrontmatterBar />
+          {!readOnlyMode && <FormatToolbar />}
+          {!readOnlyMode && <FrontmatterBar />}
           <FindBar />
           {active ? (
             <div className={splitPreview ? "editor-split" : "editor-main"}>
@@ -105,8 +114,9 @@ export function App() {
                 sourceMode={active.sourceMode || splitPreview}
               />
               {splitPreview ? (
-                <PreviewPane id={active.id} noteDir={noteDir} />
+                <PreviewPane id={active.id} noteDir={noteDir} outlineJump={outlineJump} />
               ) : null}
+              {showBackToTop && <BackToTop id={active.id} split={splitPreview} />}
             </div>
           ) : <Welcome />}
           <StatusBar />

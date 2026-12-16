@@ -74,6 +74,8 @@ pub struct Settings {
     #[serde(default = "default_true")]
     pub auto_pair: bool,
     #[serde(default = "default_true")]
+    pub show_back_to_top: bool,
+    #[serde(default = "default_true")]
     pub smart_paste: bool,
     #[serde(default)]
     pub split_preview: bool,
@@ -145,6 +147,8 @@ struct Preferences {
     export_bare_html: bool,
     #[serde(default = "default_true")]
     auto_pair: bool,
+    #[serde(default = "default_true")]
+    show_back_to_top: bool,
     #[serde(default = "default_true")]
     smart_paste: bool,
     #[serde(default = "default_true")]
@@ -279,6 +283,7 @@ impl Default for Preferences {
             open_export_folder: true,
             export_bare_html: false,
             auto_pair: true,
+            show_back_to_top: true,
             smart_paste: true,
             custom_theme: true,
             auto_check_updates: true,
@@ -352,6 +357,7 @@ fn merge(prefs: Preferences, session: SessionData) -> Settings {
         open_export_folder: prefs.open_export_folder,
         export_bare_html: prefs.export_bare_html,
         auto_pair: prefs.auto_pair,
+        show_back_to_top: prefs.show_back_to_top,
         smart_paste: prefs.smart_paste,
         split_preview: session.split_preview,
         custom_theme: prefs.custom_theme,
@@ -393,6 +399,7 @@ fn split(settings: &Settings) -> (Preferences, SessionData) {
             open_export_folder: settings.open_export_folder,
             export_bare_html: settings.export_bare_html,
             auto_pair: settings.auto_pair,
+            show_back_to_top: settings.show_back_to_top,
             smart_paste: settings.smart_paste,
             custom_theme: settings.custom_theme,
             auto_check_updates: settings.auto_check_updates,
@@ -455,6 +462,8 @@ pub struct SessionPatch {
     pub open_export_folder: bool,
     pub export_bare_html: bool,
     pub auto_pair: bool,
+    #[serde(default = "default_true")]
+    pub show_back_to_top: bool,
     pub smart_paste: bool,
     pub split_preview: bool,
     pub custom_theme: bool,
@@ -626,6 +635,7 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     settings.open_export_folder = patch.open_export_folder;
     settings.export_bare_html = patch.export_bare_html;
     settings.auto_pair = patch.auto_pair;
+    settings.show_back_to_top = patch.show_back_to_top;
     settings.smart_paste = patch.smart_paste;
     settings.split_preview = patch.split_preview;
     settings.custom_theme = patch.custom_theme;

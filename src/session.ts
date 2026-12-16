@@ -49,6 +49,7 @@ export function buildSessionPatch(
     exportBareHtml: state.exportBareHtml,
     autoPair: state.autoPair,
     smartPaste: state.smartPaste,
+    showBackToTop: state.showBackToTop,
     splitPreview: state.splitPreview,
     customTheme: state.customTheme,
     autoCheckUpdates: state.autoCheckUpdates,

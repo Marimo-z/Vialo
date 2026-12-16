@@ -62,6 +62,7 @@ export type Settings = {
   exportBareHtml: boolean
   autoPair: boolean
   smartPaste: boolean
+  showBackToTop: boolean
   splitPreview: boolean
   customTheme: boolean
   autoCheckUpdates: boolean
@@ -160,6 +161,7 @@ export type SessionPatch = {
   exportBareHtml: boolean
   autoPair: boolean
   smartPaste: boolean
+  showBackToTop: boolean
   splitPreview: boolean
   customTheme: boolean
   autoCheckUpdates: boolean
