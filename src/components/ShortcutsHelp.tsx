@@ -42,6 +42,11 @@ const GROUPS: ShortcutGroup[] = [
   {
     title: "menuParagraph",
     rows: [
+      { label: "paragraph", shortcut: "Ctrl+0" },
+      { label: "hardBreak", shortcut: "Shift+Enter" },
+      { label: "orderedList", shortcut: "Ctrl+Shift+7" },
+      { label: "bulletList", shortcut: "Ctrl+Shift+8" },
+      { label: "taskList", shortcut: "Ctrl+Shift+9" },
       { label: "heading1", shortcut: "Ctrl+1" },
       { label: "heading2", shortcut: "Ctrl+2" },
       { label: "heading3", shortcut: "Ctrl+3" },
@@ -54,6 +59,7 @@ const GROUPS: ShortcutGroup[] = [
     title: "menuFormat",
     rows: [
       { label: "bold", shortcut: "Ctrl+B" },
+      { label: "strike", shortcut: "Ctrl+Shift+X" },
       { label: "italic", shortcut: "Ctrl+I" },
       { label: "insertLink", shortcut: "Ctrl+K" },
       { label: "insertImage", shortcut: "Ctrl+Shift+I" },
@@ -65,6 +71,7 @@ const GROUPS: ShortcutGroup[] = [
   {
     title: "menuView",
     rows: [
+      { label: "resetTextSize", shortcut: "Ctrl+Shift+0" },
       { label: "sidebar", shortcut: "Ctrl+Shift+B" },
       { label: "filesMode", shortcut: "Ctrl+Shift+1" },
       { label: "outlineMode", shortcut: "Ctrl+Shift+2" },

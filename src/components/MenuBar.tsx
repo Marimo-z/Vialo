@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { editorBridge } from "../editor/bridge"
+import { editorBridge, requiresEditing } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
 import { api } from "../api"
 import { currentLang, localeNativeLabel, t } from "../i18n"
@@ -169,9 +169,9 @@ export function MenuBar() {
         { id: "paragraph", label: t("paragraph"), shortcut: "Ctrl+0", action: () => editorBridge.current?.clearHeading() },
         { id: "sep-block", sep: true },
         { id: "quote", label: t("quote"), action: () => editorBridge.current?.quote() },
-        { id: "bullet", label: t("bulletList"), action: () => editorBridge.current?.bullet() },
-        { id: "ordered", label: t("orderedList"), action: () => editorBridge.current?.ordered() },
-        { id: "task", label: t("taskList"), action: () => editorBridge.current?.task() },
+        { id: "bullet", label: t("bulletList"), shortcut: "Ctrl+Shift+8", action: () => editorBridge.current?.bullet() },
+        { id: "ordered", label: t("orderedList"), shortcut: "Ctrl+Shift+7", action: () => editorBridge.current?.ordered() },
+        { id: "task", label: t("taskList"), shortcut: "Ctrl+Shift+9", action: () => editorBridge.current?.task() },
         { id: "sep-alert", sep: true },
         { id: "alertNote", label: t("alertNote"), action: () => editorBridge.current?.alert("NOTE") },
         { id: "alertTip", label: t("alertTip"), action: () => editorBridge.current?.alert("TIP") },
@@ -187,7 +187,7 @@ export function MenuBar() {
       items: [
         { id: "bold", label: t("bold"), shortcut: "Ctrl+B", action: () => editorBridge.current?.bold() },
         { id: "italic", label: t("italic"), shortcut: "Ctrl+I", action: () => editorBridge.current?.italic() },
-        { id: "strike", label: t("strike"), action: () => editorBridge.current?.strike() },
+        { id: "strike", label: t("strike"), shortcut: "Ctrl+Shift+X", action: () => editorBridge.current?.strike() },
         { id: "code", label: t("inlineCode"), action: () => editorBridge.current?.code() },
         { id: "link", label: t("insertLink"), shortcut: "Ctrl+K", action: () => editorBridge.current?.link() },
         {
@@ -381,6 +381,7 @@ export function MenuBar() {
                     <div className="menubar-sep" key={item.id} />
                   ) : (
                     <button
+                      disabled={readOnlyMode && requiresEditing(item.id)}
                       className={item.checked ? "is-checked" : undefined}
                       key={item.id}
                       onClick={() => {

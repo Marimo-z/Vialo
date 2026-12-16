@@ -860,6 +860,7 @@ export async function exportActive() {
 }
 
 export function cycleLineEnding() {
+  if (useWorkspace.getState().readOnlyMode) return
   const tab = activeTab()
   if (!tab) return
   const next = tab.lineEnding === "lf" ? "crlf" : "lf"
@@ -872,15 +873,24 @@ export function cycleLineEnding() {
 }
 
 async function insertImage(file: File) {
+  if (useWorkspace.getState().readOnlyMode) return
   const tab = activeTab()
   if (!tab?.path) {
     toast(t("saveBeforeImage"))
     return
   }
   try {
+    const view = editorBridge.current?.view
+    const original = view?.state.doc
+    const canInsert = () => view && view === editorBridge.current?.view && !view.state.readOnly &&
+      view.state.doc === original && !useWorkspace.getState().readOnlyMode &&
+      activeTab()?.id === tab.id && activeTab()?.path === tab.path
+    if (!canInsert()) return
     const bytes = new Uint8Array(await file.arrayBuffer())
+    if (!canInsert()) return
     const relative = await api.writeImage(tab.path, bytesToBase64(bytes), extensionForMime(file.type))
     const state = useWorkspace.getState()
+    if (!canInsert()) return
     const src = formatImageSrc(relative, tab.path, {
       preferRelative: state.preferRelativeImages,
       dotSlash: state.imageDotSlash,
@@ -1039,6 +1049,7 @@ export function syncWindowTitle() {
 }
 
 function onKey(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
   const state = useWorkspace.getState()
   // This is a window capture listener, so modal controls cannot stop it
   // themselves. Let the active modal own both Escape and its input shortcuts.
@@ -1127,10 +1138,10 @@ function onKey(event: KeyboardEvent) {
     toggleAiPanel()
     return
   }
-  if (event.shiftKey && key >= "1" && key <= "3") {
+  if (event.shiftKey && /^Digit[123]$/.test(event.code)) {
     event.preventDefault()
     const modes = ["files", "outline", "search"] as const
-    setSidebarMode(modes[Number(key) - 1])
+    setSidebarMode(modes[Number(event.code.slice(-1)) - 1])
     return
   }
   if (key === "t" && event.shiftKey) {
@@ -1160,7 +1171,7 @@ function onKey(event: KeyboardEvent) {
     void setFontSize(next)
     return
   }
-  if (key === "0" && !event.shiftKey) {
+  if (event.code === "Digit0" && event.shiftKey) {
     event.preventDefault()
     void setFontSize(19)
     return
@@ -1187,6 +1198,7 @@ function onKey(event: KeyboardEvent) {
     editorBridge.current?.copyAsMarkdown()
     return
   }
+  if (useWorkspace.getState().readOnlyMode) return
   if (key === "v" && event.shiftKey) {
     event.preventDefault()
     editorBridge.current?.pasteAsPlain()
@@ -1210,6 +1222,17 @@ function onKey(event: KeyboardEvent) {
   if (key === "m" && event.shiftKey) {
     event.preventDefault()
     editorBridge.current?.insertMathBlock()
+    return
+  }
+  if (event.shiftKey && /^Digit[789]$/.test(event.code)) {
+    event.preventDefault()
+    const action = event.code === "Digit7" ? "ordered" : event.code === "Digit8" ? "bullet" : "task"
+    editorBridge.current?.[action]()
+    return
+  }
+  if (key === "x" && event.shiftKey) {
+    event.preventDefault()
+    editorBridge.current?.strike()
     return
   }
   if (key === "b") {
@@ -1425,6 +1448,7 @@ export function startWorkspace() {
       useWorkspace.getState().setExportBareHtml(!!settings.exportBareHtml)
       useWorkspace.getState().setAutoPair(settings.autoPair !== false)
       useWorkspace.getState().setSmartPaste(settings.smartPaste !== false)
+      useWorkspace.setState({ showBackToTop: settings.showBackToTop !== false })
       useWorkspace.getState().setSplitPreview(!!settings.splitPreview)
       useWorkspace.getState().setCustomTheme(settings.customTheme !== false)
       useWorkspace.getState().setAutoCheckUpdates(settings.autoCheckUpdates !== false)

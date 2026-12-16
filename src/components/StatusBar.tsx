@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react"
 import { documents } from "../docs"
+import { editorBridge } from "../editor/bridge"
 import { countText } from "../editor/words"
 import { currentLang, t } from "../i18n"
 import { useWorkspace } from "../store"
@@ -96,7 +97,12 @@ export function StatusBar() {
     () => documents.get(activeId)?.cursorHead ?? 0,
     () => 0,
   )
-  const counts = useMemo(() => countText(text), [text])
+  const selection = useSyncExternalStore(editorBridge.subscribe, () => {
+    const handle = editorBridge.current
+    const range = handle?.view?.state.selection.main
+    return range && !range.empty && handle?.getDocument()?.id === activeId ? range : null
+  }, () => null)
+  const counts = useMemo(() => countText(selection ? text.slice(selection.from, selection.to) : text), [text, selection])
   const lang = currentLang()
   const format = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const cursorCol =
@@ -132,7 +138,7 @@ export function StatusBar() {
           <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
             {autoSave ? t("autoSave") : t("manualSave")}
           </TipButton>
-          {activeId && <TipButton className="status-chip" onClick={cycleLineEnding} tip={t("lineEnding")}>
+          {activeId && <TipButton className="status-chip" disabled={readOnlyMode} onClick={cycleLineEnding} tip={t("lineEnding")}>
             {ending === "crlf" ? "CRLF" : "LF"}
           </TipButton>}
         </div>
@@ -142,6 +148,7 @@ export function StatusBar() {
           </span>
         ) : null}
         {activeId && <div className="status-group status-counts">
+          {selection && <span className="status-meta">{t("aiContextSelection")}</span>}
           <span className="status-meta">
             {format.format(counts.words)} {t("words")}
           </span>

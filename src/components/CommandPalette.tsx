@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { editorBridge } from "../editor/bridge"
+import { editorBridge, requiresEditing } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
 import { t } from "../i18n"
 import { baseName, noteTitle } from "../lib/paths"
@@ -115,9 +115,9 @@ export function CommandPalette() {
       { id: "h6", label: t("heading6"), shortcut: "Ctrl+6", run: () => editorBridge.current?.heading(6) },
       { id: "paragraph", label: t("paragraph"), shortcut: "Ctrl+0", run: () => editorBridge.current?.clearHeading() },
       { id: "quote", label: t("quote"), run: () => editorBridge.current?.quote() },
-      { id: "bullet", label: t("bulletList"), run: () => editorBridge.current?.bullet() },
-      { id: "ordered", label: t("orderedList"), run: () => editorBridge.current?.ordered() },
-      { id: "task", label: t("taskList"), run: () => editorBridge.current?.task() },
+      { id: "bullet", label: t("bulletList"), shortcut: "Ctrl+Shift+8", run: () => editorBridge.current?.bullet() },
+      { id: "ordered", label: t("orderedList"), shortcut: "Ctrl+Shift+7", run: () => editorBridge.current?.ordered() },
+      { id: "task", label: t("taskList"), shortcut: "Ctrl+Shift+9", run: () => editorBridge.current?.task() },
       { id: "alertNote", label: `${t("alertBox")} · ${t("alertNote")}`, run: () => editorBridge.current?.alert("NOTE") },
       { id: "alertTip", label: `${t("alertBox")} · ${t("alertTip")}`, run: () => editorBridge.current?.alert("TIP") },
       { id: "alertImportant", label: `${t("alertBox")} · ${t("alertImportant")}`, run: () => editorBridge.current?.alert("IMPORTANT") },
@@ -126,7 +126,7 @@ export function CommandPalette() {
       { id: "rule", label: t("horizontalRule"), run: () => editorBridge.current?.rule() },
       { id: "bold", label: t("bold"), shortcut: "Ctrl+B", run: () => editorBridge.current?.bold() },
       { id: "italic", label: t("italic"), shortcut: "Ctrl+I", run: () => editorBridge.current?.italic() },
-      { id: "strike", label: t("strike"), run: () => editorBridge.current?.strike() },
+      { id: "strike", label: t("strike"), shortcut: "Ctrl+Shift+X", run: () => editorBridge.current?.strike() },
       { id: "code", label: t("inlineCode"), run: () => editorBridge.current?.code() },
       { id: "link", label: t("insertLink"), shortcut: "Ctrl+K", run: () => editorBridge.current?.link() },
       { id: "clearMarks", label: t("clearMarks"), run: () => editorBridge.current?.clearInlineMarks() },
@@ -190,9 +190,11 @@ export function CommandPalette() {
     }
   }, [open, mode, root])
 
+  const readOnly = useWorkspace((state) => state.readOnlyMode)
   const items = useMemo(() => {
     if (mode === "commands") {
       return commands
+        .filter((item) => !readOnly || !requiresEditing(item.id))
         .map((item) => ({ item, points: score(query, `${item.label} ${item.detail ?? ""}`) }))
         .filter((entry) => entry.points > 0)
         .sort((a, b) => b.points - a.points || a.item.label.localeCompare(b.item.label))
@@ -216,7 +218,7 @@ export function CommandPalette() {
       .sort((a, b) => b.points - a.points || a.item.label.localeCompare(b.item.label))
       .slice(0, 80)
       .map((entry) => entry.item)
-  }, [commands, files, mode, query])
+  }, [commands, files, mode, query, readOnly])
 
   useLayoutEffect(() => {
     setIndex(0)
