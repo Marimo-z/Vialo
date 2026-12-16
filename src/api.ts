@@ -214,7 +214,7 @@ export const api = {
   saveAiConfig: (config: AiConfig) => invoke<void>("save_ai_config", { config }),
   aiChatStream: (request: { messages: AiChatMessage[]; provider?: AiProvider }) =>
     invoke<number>("ai_chat_stream", { request }),
-  aiCancel: () => invoke<void>("ai_cancel"),
+  aiCancel: (requestId: number) => invoke<void>("ai_cancel", { requestId }),
   clearRecentRoots: () => invoke<void>("clear_recent_roots"),
   openThemesFolder: () => invoke<void>("open_themes_folder"),
   readCustomTheme: () => invoke<string>("read_custom_theme"),

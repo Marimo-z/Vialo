@@ -49,7 +49,10 @@ export function buildUserContent(options: {
 }): string {
   const parts: string[] = []
   if (options.contextMode === "selection" && options.selection.trim()) {
-    parts.push("Selected text:\n```md\n" + options.selection.trim() + "\n```")
+    const fenceLength = (options.selection.match(/`{3,}/g) ?? [])
+      .reduce((length, run) => Math.max(length, run.length + 1), 3)
+    const fence = "`".repeat(fenceLength)
+    parts.push("Selected text:\n" + fence + "md\n" + options.selection + "\n" + fence)
   } else if (options.contextMode === "document" && options.document.trim()) {
     const note = options.truncated
       ? "Document excerpt near the cursor (truncated):\n```md\n"

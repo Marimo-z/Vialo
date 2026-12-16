@@ -19,59 +19,47 @@ export async function startAiChat(
   handlers: AiStreamHandlers,
 ): Promise<{ requestId: number; dispose: () => void }> {
   const unlistens: UnlistenFn[] = []
-  // -1 means "not locked yet" so early events from this call can bind the id.
-  let activeId = -1
-  let finished = false
+  const queued: Array<{ id: number; deliver: () => void; terminal: boolean }> = []
+  let requestId: number | undefined
+  let disposed = false
 
-  const accepts = (requestId: number) => {
-    if (activeId < 0) activeId = requestId
-    return activeId === requestId
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    queued.length = 0
+    for (const unlisten of unlistens) unlisten()
   }
 
-  const finish = (fn: () => void) => {
-    if (finished) return
-    finished = true
-    fn()
+  function receive(id: number, deliver: () => void, terminal = false) {
+    if (disposed) return
+    if (requestId === undefined) {
+      queued.push({ id, deliver, terminal })
+      return
+    }
+    if (id !== requestId) return
+    if (terminal) dispose()
+    deliver()
   }
-
-  unlistens.push(
-    await listen<ChunkPayload>("ai-chunk", (event) => {
-      if (!accepts(event.payload.requestId)) return
-      handlers.onChunk(event.payload.text)
-    }),
-  )
-  unlistens.push(
-    await listen<DonePayload>("ai-done", (event) => {
-      if (!accepts(event.payload.requestId)) return
-      finish(() => handlers.onDone())
-    }),
-  )
-  unlistens.push(
-    await listen<ErrorPayload>("ai-error", (event) => {
-      if (!accepts(event.payload.requestId)) return
-      finish(() => handlers.onError(event.payload.message))
-    }),
-  )
 
   try {
-    const requestId = await api.aiChatStream({
-      messages,
-      provider: provider ?? undefined,
-    })
-    if (activeId < 0) activeId = requestId
+    unlistens.push(await listen<ChunkPayload>("ai-chunk", ({ payload }) => {
+      receive(payload.requestId, () => handlers.onChunk(payload.text))
+    }))
+    unlistens.push(await listen<DonePayload>("ai-done", ({ payload }) => {
+      receive(payload.requestId, handlers.onDone, true)
+    }))
+    unlistens.push(await listen<ErrorPayload>("ai-error", ({ payload }) => {
+      receive(payload.requestId, () => handlers.onError(payload.message), true)
+    }))
+    requestId = await api.aiChatStream({ messages, provider: provider ?? undefined })
+    for (const event of queued.splice(0)) receive(event.id, event.deliver, event.terminal)
+    return { requestId, dispose }
   } catch (error) {
-    for (const unlisten of unlistens) unlisten()
+    dispose()
     throw error
-  }
-
-  return {
-    requestId: activeId,
-    dispose: () => {
-      for (const unlisten of unlistens) unlisten()
-    },
   }
 }
 
-export async function cancelAiChat() {
-  await api.aiCancel()
+export async function cancelAiChat(requestId: number) {
+  await api.aiCancel(requestId)
 }

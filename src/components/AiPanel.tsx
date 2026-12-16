@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef } from "react"
-import { applyAiText, type AiTextRange } from "../ai/apply"
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { applyAiText, editorSnapshot, sourceStatus, type AiSource } from "../ai/apply"
 import { resolveContext } from "../ai/context"
 import { useAiSession } from "../ai/session"
-import { providerLabel, type AiContextMode, type AiMode, type AiPolishKind } from "../ai/types"
-import { documents } from "../docs"
+import { CONTEXT_CHAR_LIMIT, providerLabel, type AiContextMode, type AiMode, type AiPolishKind } from "../ai/types"
 import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
@@ -13,49 +12,38 @@ import { useWorkspace } from "../store"
 import { IconAiConfig } from "./icons"
 import { TipButton } from "./Tip"
 
-function selectionText(): string {
-  const view = editorBridge.current?.view
-  if (!view) return ""
-  const selection = view.state.selection.main
-  if (selection.empty) return ""
-  return view.state.doc.sliceString(selection.from, selection.to)
-}
-
-function documentText(): string {
-  const id = useWorkspace.getState().activeId
-  return documents.get(id)?.text ?? editorBridge.current?.view?.state.doc.toString() ?? ""
-}
-
-function cursorPos(): number {
-  const view = editorBridge.current?.view
-  if (!view) return 0
-  return view.state.selection.main.head
-}
-
-function selectionRange(): AiTextRange | undefined {
-  const view = editorBridge.current?.view
-  if (!view) return undefined
-  const selection = view.state.selection.main
-  if (selection.empty) return undefined
-  return { from: selection.from, to: selection.to }
-}
-
-function editorSnapshot() {
-  return {
-    selection: selectionText(),
-    document: documentText(),
-    cursor: cursorPos(),
-    range: selectionRange(),
+function sourceHint(source: AiSource | undefined) {
+  switch (sourceStatus(source)) {
+    case "ready": return null
+    case "other": return t("aiSwitchToSource")
+    case "readonly": return t("aiReadOnlyTarget")
+    case "stale": return t("aiSourceUnavailable")
   }
 }
 
-function applyDraft(preferReplace: boolean) {
-  const draft = useAiSession.getState().draft
-  const range = preferReplace ? useAiSession.getState().lastPayload?.range : undefined
-  const applied = applyAiText(draft, preferReplace, range)
-  if (applied === "replace") useWorkspace.getState().setToast(t("aiAppliedReplace"))
-  else if (applied === "insert") useWorkspace.getState().setToast(t("aiAppliedInsert"))
-  if (applied !== "none") useAiSession.getState().clearDraft()
+function writeResult(content: string, action: "replace" | "insert", source?: AiSource) {
+  if (!applyAiText(content, action, source)) {
+    useWorkspace.getState().setToast(sourceHint(source) ?? t("aiSourceUnavailable"))
+    return false
+  }
+  useWorkspace.getState().setToast(t(action === "insert" ? "aiAppliedInsert"
+    : source?.chapter ? "aiSectionReplaced" : "aiAppliedReplace"))
+  return true
+}
+
+function DraftReview({ draft, original, busy }: { draft: string; original?: string; busy: boolean }) {
+  return (
+    <div className="ai-msg is-draft ai-review">
+      {original !== undefined ? <section aria-label={t("aiOriginal")}>
+        <h3>{t("aiOriginal")}</h3>
+        <pre tabIndex={0}>{original}</pre>
+      </section> : null}
+      <section aria-label={t("aiSuggestion")}>
+        <h3>{busy ? t("aiStreaming") : t("aiSuggestion")}</h3>
+        <pre tabIndex={0}>{draft}</pre>
+      </section>
+    </div>
+  )
 }
 
 async function copyText(text: string) {
@@ -86,6 +74,12 @@ function MarkdownBody({ source }: { source: string }) {
 export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }) {
   const open = useWorkspace((state) => state.aiPanelOpen)
   const focusMode = useWorkspace((state) => state.focusMode)
+  const activeId = useWorkspace((state) => state.activeId)
+  const generation = useWorkspace((state) => state.docGen[activeId ?? ""] ?? 0)
+  const readOnly = useWorkspace((state) => state.readOnlyMode)
+  const editorState = useSyncExternalStore(editorBridge.subscribe,
+    () => editorBridge.current?.view?.state ?? null, () => null)
+  const snapshot = useMemo(() => editorSnapshot(), [activeId, generation, editorState])
   const config = useAiSession((state) => state.config)
   const mode = useAiSession((state) => state.mode)
   const contextMode = useAiSession((state) => state.contextMode)
@@ -97,15 +91,28 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const error = useAiSession((state) => state.error)
   const truncated = useAiSession((state) => state.truncated)
   const contextChars = useAiSession((state) => state.contextChars)
-  const lastPayload = useAiSession((state) => state.lastPayload)
+  const request = useAiSession((state) => state.request)
+  const chapter = useAiSession((state) => state.chapter)
+  const complete = useAiSession((state) => state.draftComplete)
+  const stopping = useAiSession((state) => state.stopping)
+  const chatResult = useAiSession((state) => state.chatResult)
+  const chapterAction = useRef<HTMLButtonElement>(null)
+  const settingsAction = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLElement>(null)
   const threadEnd = useRef<HTMLDivElement>(null)
   const provider =
     config.providers.find((item) => item.id === config.activeProviderId) ?? config.providers[0] ?? null
 
   useEffect(() => {
-    if (!open) return
-    threadEnd.current?.scrollIntoView({ block: "end" })
-  }, [open, messages, draft, busy, error])
+    if (open && mode === "chat") threadEnd.current?.scrollIntoView?.({ block: "end" })
+  }, [open, mode, messages, draft, busy, error])
+
+  useEffect(() => {
+    if (!open || !chapter) return
+    const action = chapterAction.current
+    const target = action && !action.disabled ? action : settingsAction.current ?? panel.current
+    target?.focus()
+  }, [open, chapter])
 
   if (!open) return null
 
@@ -128,37 +135,57 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   ]
 
   const empty = !config.providers.length
-  const snapshot = editorSnapshot()
-  const liveContext = resolveContext({
-    contextMode,
-    selection: snapshot.selection,
-    document: snapshot.document,
-    cursor: snapshot.cursor,
-  })
-  const showDraft = Boolean(draft) && (mode !== "chat" || busy)
-  const canRetry = Boolean(lastPayload) && !busy
+  const visibleRequest = request?.mode === mode ? request : null
+  const contextSnapshot = chapter ?? snapshot
+  const liveContext = resolveContext({ ...contextSnapshot, contextMode: mode === "polish" ? "selection" : contextMode })
+  const showDraft = Boolean(draft) && Boolean(visibleRequest)
+  const resultSource = mode === "chat" ? chatResult?.source : visibleRequest?.source
+  const resultHint = sourceHint(resultSource)
+  const retryStatus = sourceStatus(visibleRequest?.source)
+  const canRetry = Boolean(visibleRequest) && !busy &&
+    (!visibleRequest?.source || retryStatus === "ready" || (mode !== "polish" && retryStatus === "readonly"))
+  const chapterHint = chapter ? sourceHint(chapter.source) : null
+  const polishBlocked = mode === "polish" && (
+    readOnly || !contextSnapshot.selection.trim() || contextSnapshot.selection.length > CONTEXT_CHAR_LIMIT ||
+    Boolean(chapterHint)
+  )
+  const displayedError = error
 
   const contextHint = (() => {
-    if (contextMode === "none") return t("aiContextHintNone")
-    if (liveContext.missingSelection) return t("aiContextHintNeedSelection")
-    const count = (busy || draft || truncated ? contextChars || liveContext.chars : liveContext.chars).toLocaleString()
-    const cut = truncated || liveContext.truncated
-    if (contextMode === "selection") {
-      return (cut ? t("aiContextHintSelectionCut") : t("aiContextHintSelection")).replace("{n}", count)
-    }
-    return (cut ? t("aiContextHintDocumentCut") : t("aiContextHintDocument")).replace("{n}", count)
+    if (chapter) return chapterHint ?? t("aiSectionRange")
+      .replace("{from}", String(chapter.document.slice(0, chapter.source?.range?.from).split("\n").length))
+      .replace("{to}", String(chapter.document.slice(0, chapter.source?.range?.to).split("\n").length))
+      .replace("{n}", chapter.selection.length.toLocaleString())
+    const selectedContext = busy && visibleRequest ? visibleRequest.contextMode : liveContext.mode
+    if (selectedContext === "none") return t("aiContextHintNone")
+    if (mode === "polish" && readOnly) return t("aiReadOnlyTarget")
+    if (!busy && liveContext.missingSelection) return t("aiContextHintNeedSelection")
+    if (mode === "polish" && contextSnapshot.selection.length > CONTEXT_CHAR_LIMIT) return t("aiSectionTooLong")
+    const count = (busy && visibleRequest ? contextChars : liveContext.chars).toLocaleString()
+    const cut = busy && visibleRequest ? truncated : liveContext.truncated
+    return t(selectedContext === "selection"
+      ? (cut ? "aiContextHintSelectionCut" : "aiContextHintSelection")
+      : (cut ? "aiContextHintDocumentCut" : "aiContextHintDocument")).replace("{n}", count)
   })()
+
+  function applyDraft(action: "replace" | "insert") {
+    const latest = useAiSession.getState()
+    if (latest.busy || !latest.draftComplete || latest.request !== visibleRequest) return
+    if (!writeResult(latest.draft, action, latest.request?.source)) return
+    latest.clearDraft()
+    if (latest.request?.source?.chapter) latest.clearChapter()
+  }
 
   return (
     <>
       <PanelResizer panel="ai" width={width} max={maxWidth} />
-      <aside id="ai-panel" className={focusMode ? "ai-panel is-focus" : "ai-panel"} style={{ width }}>
+      <aside id="ai-panel" ref={panel} tabIndex={-1} className={focusMode ? "ai-panel is-focus" : "ai-panel"} style={{ width }}>
         <header className="ai-panel-header">
           <div className="ai-panel-header-left">
             <select
               aria-label={t("aiActiveProvider")}
               className="ai-provider-select"
-              disabled={!config.providers.length}
+              disabled={busy || !config.providers.length}
               onChange={(event) => void useAiSession.getState().setActiveProvider(event.target.value)}
               value={provider?.id ?? ""}
             >
@@ -180,12 +207,24 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
           </div>
         </header>
 
+        {chapter ? (
+          <div className="ai-chapter">
+            <div>
+              <span>{chapter.source?.chapter?.documentName}</span>
+              <strong>{chapter.source?.chapter?.title}</strong>
+            </div>
+            <button disabled={busy} type="button" onClick={() => useAiSession.getState().clearChapter()}>{t("aiClearSection")}</button>
+          </div>
+        ) : null}
+        {chapter ? <div className="ai-context-hint" role="status">{contextHint}</div> : null}
+
         {empty ? (
           <div className="ai-empty">
             <h3>{t("aiEmptyTitle")}</h3>
             <p>{t("aiEmptyBody")}</p>
             <button
               className="primary"
+              ref={settingsAction}
               onClick={() => useWorkspace.getState().setSettingsOpen(true, "ai")}
               type="button"
             >
@@ -197,6 +236,8 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
             <div className="ai-mode-row">
               {modes.map((item) => (
                 <button
+                  disabled={busy}
+                  aria-pressed={mode === item.id}
                   className={mode === item.id ? "is-on" : undefined}
                   key={item.id}
                   onClick={() => useAiSession.getState().setMode(item.id)}
@@ -207,30 +248,33 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               ))}
             </div>
 
-            <div className="ai-chip-row">
-              {contexts.map((item) => (
-                <button
-                  className={contextMode === item.id ? "is-on" : undefined}
-                  key={item.id}
-                  onClick={() => useAiSession.getState().setContextMode(item.id)}
-                  type="button"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className={`ai-context-hint${liveContext.missingSelection ? " is-warning" : liveContext.truncated || truncated ? " is-truncated" : contextMode === "none" ? " is-muted" : ""}`} role="status">{contextHint}</div>
+            {!chapter && mode !== "polish" ? (
+              <div className="ai-chip-row">
+                {contexts.map((item) => (
+                  <button
+                    className={contextMode === item.id ? "is-on" : undefined}
+                    disabled={busy}
+                    aria-pressed={contextMode === item.id}
+                    key={item.id}
+                    onClick={() => useAiSession.getState().setContextMode(item.id)}
+                    type="button"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {!chapter ? <div className="ai-context-hint" role="status">{contextHint}</div> : null}
 
             {mode === "polish" ? (
               <div className="ai-chip-row">
-                {polishKinds.map((item) => (
+                {polishKinds.map((item, index) => (
                   <button
                     className={polishKind === item.id ? "is-on" : undefined}
+                    ref={index === 0 ? chapterAction : undefined}
+                    disabled={busy || polishBlocked}
                     key={item.id}
-                    onClick={() => {
-                      const snap = editorSnapshot()
-                      void useAiSession.getState().runPolish(item.id, snap.selection, snap.document, snap.cursor, snap.range)
-                    }}
+                    onClick={() => void useAiSession.getState().runPolish(item.id, chapter ?? editorSnapshot())}
                     type="button"
                   >
                     {item.label}
@@ -260,80 +304,64 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   ))
                 : null}
               {showDraft ? (
-                <div className="ai-msg is-draft">
-                  <div className="ai-draft-label">{busy ? t("aiStreaming") : t("aiDraft")}</div>
-                  {mode === "chat" ? <pre>{draft}</pre> : <MarkdownBody source={draft} />}
-                </div>
+                <DraftReview
+                  draft={draft}
+                  original={visibleRequest?.mode === "polish" && visibleRequest.source?.range
+                    ? visibleRequest.source.text.slice(visibleRequest.source.range.from, visibleRequest.source.range.to)
+                    : undefined}
+                  busy={busy && !stopping}
+                />
               ) : null}
               {busy && !draft ? <div className="ai-busy"><span className="ai-busy-dots" />{t("aiThinking")}</div> : null}
-              {error ? (
+              {displayedError ? (
                 <div className="ai-error" role="alert">
-                  <span>{error === "no-provider" ? t("aiNoProvider") : error}</span>
-                  {canRetry ? <button type="button" onClick={() => void useAiSession.getState().retry()}>{t("aiRetry")}</button> : null}
+                  <span>{displayedError === "no-provider" ? t("aiNoProvider") : displayedError}</span>
                 </div>
               ) : null}
               <div ref={threadEnd} />
             </div>
 
-            {draft && mode !== "chat" && !busy ? (
-              <div className="ai-apply-row">
-                <button onClick={() => applyDraft(true)} type="button">
-                  {t("aiReplaceSelection")}
-                </button>
-                <button onClick={() => applyDraft(false)} type="button">
-                  {t("aiInsert")}
-                </button>
-                <button onClick={() => void copyText(draft)} type="button">
-                  {t("aiCopy")}
-                </button>
-                <button onClick={() => useAiSession.getState().clearDraft()} type="button">
-                  {t("aiDismissDraft")}
-                </button>
-                {canRetry ? (
-                  <button onClick={() => void useAiSession.getState().retry()} type="button">
-                    {t("aiRetry")}
-                  </button>
+            {!busy && (showDraft || chatResult && mode === "chat" || canRetry || displayedError && visibleRequest) ? (
+              <div className="ai-result-actions">
+                {resultHint && (resultSource || showDraft && complete || mode === "chat" && chatResult) ? (
+                  <p className="ai-context-hint is-warning" role="status">{resultHint}</p>
                 ) : null}
-              </div>
-            ) : null}
-            {mode === "chat" && !busy && messages.some((message) => message.role === "assistant") ? (
-              <div className="ai-apply-row">
-                <button
-                  onClick={() => {
-                    const last = [...messages].reverse().find((message) => message.role === "assistant")
-                    if (!last) return
-                    const applied = applyAiText(last.content, true, useAiSession.getState().lastPayload?.range)
-                    if (applied === "replace") useWorkspace.getState().setToast(t("aiAppliedReplace"))
-                    else if (applied === "insert") useWorkspace.getState().setToast(t("aiAppliedInsert"))
-                  }}
-                  type="button"
-                >
-                  {t("aiInsertLast")}
-                </button>
-                <button
-                  onClick={() => {
-                    const last = [...messages].reverse().find((message) => message.role === "assistant")
-                    if (last) void copyText(last.content)
-                  }}
-                  type="button"
-                >
-                  {t("aiCopy")}
-                </button>
-                {canRetry ? (
-                  <button onClick={() => void useAiSession.getState().retry()} type="button">
-                    {t("aiRetry")}
-                  </button>
-                ) : null}
+                <div className="ai-apply-row">
+                  {showDraft && mode !== "chat" && complete && visibleRequest?.source?.range && mode === "polish" ? (
+                    <button className="ai-write-action" disabled={Boolean(resultHint)} onClick={() => applyDraft("replace")} type="button">
+                      {t(resultSource?.chapter ? "aiReplaceSection" : "aiReplaceSelection")}
+                    </button>
+                  ) : null}
+                  {showDraft && mode !== "chat" && complete && !resultSource?.chapter ? (
+                    <button className="ai-write-action" disabled={Boolean(resultHint)} onClick={() => applyDraft("insert")} type="button">{t("aiInsertCaptured")}</button>
+                  ) : null}
+                  {mode === "chat" && chatResult ? (
+                    <button className="ai-write-action" disabled={Boolean(resultHint)} onClick={() => {
+                      if (writeResult(chatResult.content, "insert", chatResult.source)) useAiSession.setState({ chatResult: undefined })
+                    }} type="button">{t("aiInsertCaptured")}</button>
+                  ) : null}
+                  {showDraft || mode === "chat" && chatResult ? (
+                    <button onClick={() => void copyText(showDraft ? draft : chatResult?.content ?? "")} type="button">{t("aiCopy")}</button>
+                  ) : null}
+                  {showDraft ? (
+                    <button onClick={() => useAiSession.getState().clearDraft()} type="button">{t("aiDismissDraft")}</button>
+                  ) : null}
+                  {visibleRequest ? (
+                    <button disabled={!canRetry} onClick={() => void useAiSession.getState().retry()} type="button">{t("aiRetry")}</button>
+                  ) : null}
+                </div>
               </div>
             ) : null}
 
             <div className="ai-composer">
               <textarea
+                aria-label={t("aiInstruction")}
+                disabled={busy}
                 onChange={(event) => useAiSession.getState().setInput(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                     event.preventDefault()
-                    void useAiSession.getState().send(editorSnapshot())
+                    if (!polishBlocked) void useAiSession.getState().send(editorSnapshot())
                   }
                 }}
                 placeholder={
@@ -343,16 +371,17 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 value={input}
               />
               <div className="ai-composer-actions">
-                <button className="ghost" onClick={() => useAiSession.getState().clearChat()} type="button">
+                <button className="ghost" disabled={busy} onClick={() => useAiSession.getState().clearChat()} type="button">
                   {t("aiClear")}
                 </button>
                 {busy ? (
-                  <button className="ghost" onClick={() => void useAiSession.getState().stop()} type="button">
+                  <button className="ghost" disabled={stopping} onClick={() => void useAiSession.getState().stop()} type="button">
                     {t("aiStop")}
                   </button>
                 ) : (
                   <button
                     className="primary"
+                    disabled={polishBlocked}
                     onClick={() => void useAiSession.getState().send(editorSnapshot())}
                     type="button"
                   >

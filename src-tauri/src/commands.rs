@@ -584,9 +584,8 @@ pub async fn ai_chat_stream(
 }
 
 #[tauri::command]
-pub fn ai_cancel(state: State<'_, AppState>) -> Result<(), String> {
-    crate::ai_chat::cancel(&state);
-    Ok(())
+pub fn ai_cancel(state: State<'_, AppState>, request_id: u64) -> Result<(), String> {
+    crate::ai_chat::cancel(&state, request_id)
 }
 
 #[tauri::command]

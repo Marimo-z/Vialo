@@ -1,7 +1,9 @@
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
-use futures_util::StreamExt;
+use futures_util::{
+    future::{AbortHandle, Abortable},
+    StreamExt,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
@@ -63,20 +65,11 @@ fn chat_url(base_url: &str) -> String {
     }
 }
 
-fn extract_delta(chunk: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(chunk).ok()?;
-    // Only streaming deltas — falling back to message.content would replay the full answer.
-    value
-        .pointer("/choices/0/delta/content")
-        .and_then(|delta| delta.as_str().map(str::to_string))
-}
-
 async fn run_stream(
     app: AppHandle,
     provider: AiProvider,
     messages: Vec<AiMessage>,
     request_id: u64,
-    cancel: Arc<std::sync::atomic::AtomicBool>,
 ) {
     let url = chat_url(&provider.base_url);
     let payload = ChatPayload {
@@ -127,13 +120,9 @@ async fn run_stream(
     }
 
     let mut stream = response.bytes_stream();
-    let mut buffer = String::new();
+    let mut buffer = Vec::new();
 
     while let Some(item) = stream.next().await {
-        if cancel.load(Ordering::SeqCst) {
-            let _ = app.emit("ai-done", AiDoneEvent { request_id });
-            return;
-        }
         let chunk = match item {
             Ok(chunk) => chunk,
             Err(error) => {
@@ -147,28 +136,67 @@ async fn run_stream(
                 return;
             }
         };
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
-        while let Some(index) = buffer.find('\n') {
-            let line = buffer[..index].trim_end_matches('\r').to_string();
-            buffer.drain(..=index);
+        buffer.extend_from_slice(&chunk);
+        while let Some(index) = buffer.iter().position(|byte| *byte == b'\n') {
+            let bytes: Vec<u8> = buffer.drain(..=index).collect();
+            let line = String::from_utf8_lossy(&bytes);
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
             }
-            let data = trimmed.strip_prefix("data:").map(str::trim).unwrap_or(trimmed);
+            let data = trimmed
+                .strip_prefix("data:")
+                .map(str::trim)
+                .unwrap_or(trimmed);
             if data == "[DONE]" {
                 let _ = app.emit("ai-done", AiDoneEvent { request_id });
                 return;
             }
-            if let Some(text) = extract_delta(data) {
+            let Ok(event) = serde_json::from_str::<serde_json::Value>(data) else {
+                continue;
+            };
+            // Only deltas: message.content would replay the whole answer.
+            if let Some(text) = event
+                .pointer("/choices/0/delta/content")
+                .and_then(|v| v.as_str())
+            {
                 if !text.is_empty() {
-                    let _ = app.emit("ai-chunk", AiChunkEvent { request_id, text });
+                    let _ = app.emit(
+                        "ai-chunk",
+                        AiChunkEvent {
+                            request_id,
+                            text: text.to_string(),
+                        },
+                    );
                 }
+            }
+            if let Some(reason) = event
+                .pointer("/choices/0/finish_reason")
+                .and_then(|v| v.as_str())
+            {
+                if reason == "stop" {
+                    let _ = app.emit("ai-done", AiDoneEvent { request_id });
+                } else {
+                    let _ = app.emit(
+                        "ai-error",
+                        AiErrorEvent {
+                            request_id,
+                            message: format!("AI response ended before completion ({reason})."),
+                        },
+                    );
+                }
+                return;
             }
         }
     }
 
-    let _ = app.emit("ai-done", AiDoneEvent { request_id });
+    let _ = app.emit(
+        "ai-error",
+        AiErrorEvent {
+            request_id,
+            message: "AI response ended before completion.".into(),
+        },
+    );
 }
 
 /// Validates provider, returns request id immediately, then streams events in the background.
@@ -189,18 +217,29 @@ pub async fn chat_stream(
         return Err("Provider model is empty".into());
     }
 
+    let (abort, registration) = AbortHandle::new_pair();
+    let mut active = state.ai_stream.lock().map_err(|e| e.to_string())?;
     let request_id = state.ai_request_id.fetch_add(1, Ordering::SeqCst) + 1;
-    state.ai_cancel.store(false, Ordering::SeqCst);
-    let cancel = Arc::clone(&state.ai_cancel);
+    if let Some((_, old)) = active.replace((request_id, abort)) {
+        old.abort();
+    }
     let messages = request.messages;
-
     tauri::async_runtime::spawn(async move {
-        run_stream(app, provider, messages, request_id, cancel).await;
+        let _ = Abortable::new(
+            run_stream(app, provider, messages, request_id),
+            registration,
+        )
+        .await;
     });
-
     Ok(request_id)
 }
 
-pub fn cancel(state: &AppState) {
-    state.ai_cancel.store(true, Ordering::SeqCst);
+pub fn cancel(state: &AppState, request_id: u64) -> Result<(), String> {
+    let mut active = state.ai_stream.lock().map_err(|e| e.to_string())?;
+    if active.as_ref().is_some_and(|(id, _)| *id == request_id) {
+        if let Some((_, abort)) = active.take() {
+            abort.abort();
+        }
+    }
+    Ok(())
 }

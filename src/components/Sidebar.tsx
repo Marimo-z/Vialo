@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
 import { documents } from "../docs"
-import { extractOutline, outlineHasChildren, outlineIsVisible } from "../editor/outline"
+import { editorSnapshot } from "../ai/apply"
+import { useAiSession } from "../ai/session"
+import { CONTEXT_CHAR_LIMIT } from "../ai/types"
+import { parseOutline, sectionBody, outlineHasChildren, outlineIsVisible, type AnchoredHeading } from "../editor/outline"
+import { setAiPanelOpen } from "../prefs"
 import { t } from "../i18n"
 import { baseName, noteTitle, parentDir, samePath } from "../lib/paths"
 import { anchorFromPoint, type MenuAnchor } from "../lib/placeMenu"
@@ -27,6 +31,7 @@ import {
 } from "../workspace"
 import { FloatingMenu } from "./FloatingMenu"
 import { IconPlus } from "./icons"
+import { IconAi } from "./toolbarIcons"
 import { SearchPanel } from "./SearchPanel"
 import { IconTipButton, TipButton } from "./Tip"
 
@@ -173,13 +178,17 @@ function sortNotes(notes: { name: string; path: string }[], sort: FileSort) {
 
 function OutlinePanel({
   docId,
+  documentName,
   onJump,
 }: {
   docId: string | null
-  onJump: (pos: number) => void
+  documentName: string
+  onJump: (heading: AnchoredHeading) => void
 }) {
   const { text, line } = useDoc(docId)
-  const headings = useMemo(() => extractOutline(text), [text])
+  const { headings, sections } = useMemo(() => parseOutline(text), [text])
+  const busy = useAiSession((state) => state.busy)
+  const readOnly = useWorkspace((state) => state.readOnlyMode)
   const current = [...headings].reverse().find((heading) => heading.line <= line)?.pos
   const [outlineCollapsed, setOutlineCollapsed] = useState<Record<number, boolean>>({})
   const collapsedSet = useMemo(
@@ -206,6 +215,14 @@ function OutlinePanel({
         if (!outlineIsVisible(headings, index, collapsedSet)) return null
         const foldable = outlineHasChildren(headings, index)
         const folded = !!outlineCollapsed[heading.pos]
+        const bounds = sections.get(heading.slug)
+        const range = bounds ? sectionBody(text, bounds) : null
+        const reason = readOnly ? t("aiReadOnlyTarget")
+          : busy ? t("aiStreaming")
+          : !range ? t("aiSectionEmpty")
+          : range.to - range.from > CONTEXT_CHAR_LIMIT ? t("aiSectionTooLong")
+          : null
+        const actionLabel = t("aiEditSection").replace("{title}", () => heading.text)
         return (
           <div
             className={heading.pos === current ? "outline-row is-current" : "outline-row"}
@@ -226,9 +243,32 @@ function OutlinePanel({
             ) : (
               <span className="outline-twist-spacer" />
             )}
-            <button className="outline-item" onClick={() => onJump(heading.pos)} type="button">
+            <button aria-current={heading.pos === current ? "location" : undefined} className="outline-item" onClick={() => onJump(heading)} type="button">
               {heading.text}
             </button>
+            {bounds ? (
+              <button
+                aria-label={reason ? `${actionLabel}. ${reason}` : actionLabel}
+                aria-disabled={Boolean(reason)}
+                className="outline-ai"
+                title={reason ?? actionLabel}
+                type="button"
+                onClick={() => {
+                  if (reason || !range || useAiSession.getState().busy) return
+                  const snapshot = editorSnapshot(range)
+                  if (!snapshot.source || snapshot.source.id !== docId || snapshot.document !== text) {
+                    useWorkspace.getState().setToast(t("aiSourceUnavailable"))
+                    return
+                  }
+                  snapshot.source.chapter = { title: heading.text, documentName }
+                  onJump(heading)
+                  useAiSession.getState().stageChapter(snapshot)
+                  setAiPanelOpen(true)
+                }}
+              >
+                <IconAi />
+              </button>
+            ) : null}
           </div>
         )
       })}
@@ -236,7 +276,7 @@ function OutlinePanel({
   )
 }
 
-export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; width: number }) {
+export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
   const tree = useWorkspace((state) => state.tree)
   const recent = useWorkspace((state) => state.recentRoots)
@@ -338,7 +378,7 @@ export function Sidebar({ onJump, width }: { onJump: (pos: number) => void; widt
       {mode === "search" ? (
         <SearchPanel />
       ) : mode === "outline" ? (
-        <OutlinePanel docId={active?.id ?? null} onJump={onJump} />
+        <OutlinePanel key={active?.id} docId={active?.id ?? null} documentName={noteTitle(active?.path ?? active?.recoveredFrom ?? null, t("untitled"))} onJump={onJump} />
       ) : (
         <div className="tree-wrap">
           {root && tree ? (

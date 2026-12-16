@@ -1,5 +1,6 @@
 import type { EditorView } from "@codemirror/view"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { editorSnapshot } from "../ai/apply"
 import { useAiSession } from "../ai/session"
 import { ALERT_KINDS, insertAlert, type AlertKind } from "../editor/alerts"
 import { editorBridge, type ContextMenuInfo } from "../editor/bridge"
@@ -70,6 +71,7 @@ function run(action: () => void, close: () => void) {
 }
 
 export function EditorContextMenu() {
+  const aiBusy = useAiSession((state) => state.busy)
   const [menu, setMenu] = useState<ContextMenuInfo | null>(null)
   const [sub, setSub] = useState<SubMenu>(null)
   const [langQuery, setLangQuery] = useState("")
@@ -272,28 +274,17 @@ export function EditorContextMenu() {
 
         <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
           <button
+            disabled={locked || aiBusy}
             onClick={() => {
-              const view = editorBridge.current?.view
-              const selection = view?.state.selection.main
-              const selected =
-                view && selection && !selection.empty
-                  ? view.state.doc.sliceString(selection.from, selection.to)
-                  : ""
-              if (!selected.trim()) {
+              if (useAiSession.getState().busy) return
+              const snapshot = editorSnapshot()
+              if (!snapshot.selection.trim()) {
                 useWorkspace.getState().setToast(t("aiNoSelection"))
                 close()
                 return
               }
               setAiPanelOpen(true)
-              void useAiSession
-                .getState()
-                .runPolish(
-                  "polish",
-                  selected,
-                  view?.state.doc.toString() ?? "",
-                  selection?.from ?? 0,
-                  selection && !selection.empty ? { from: selection.from, to: selection.to } : undefined,
-                )
+              void useAiSession.getState().runPolish("polish", snapshot)
               close()
             }}
             type="button"
@@ -538,7 +529,7 @@ export function EditorContextMenu() {
                   <input
                     onChange={(event) => setLangQuery(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" && languages[0]) {
+                      if (!event.nativeEvent.isComposing && event.keyCode !== 229 && event.key === "Enter" && languages[0]) {
                         event.preventDefault()
                         pickLanguage(languages[0])
                       }
