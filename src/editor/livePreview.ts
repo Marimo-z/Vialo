@@ -1019,6 +1019,28 @@ class TableFocusPainter {
   }
 }
 
+// Only typing the opening hashes starts a draft. Visiting a saved heading
+// (including with Home or a mouse click) must not expand its prefix again.
+const headingDraft = StateField.define<number | null>({
+  create: () => null,
+  update(previous, tr) {
+    if (isReadingOnly(tr.state)) return null
+    const { main, ranges } = tr.newSelection
+    if (ranges.length !== 1) return null
+    const line = tr.newDoc.lineAt(main.head)
+    if (main.from < line.from || main.to > line.to) return null
+    if (previous !== null && tr.changes.mapPos(previous) === line.from &&
+        /^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)) return line.from
+    if (!tr.docChanged || !main.empty || tr.isUserEvent("input.paste") ||
+        !/^ {0,3}#{1,6}$/.test(line.text.slice(0, main.head - line.from))) return null
+    let typed = false
+    tr.changes.iterChanges((_from, _to, _start, end, inserted) => {
+      if (end === main.head && inserted.toString() === "#") typed = true
+    })
+    return typed ? line.from : null
+  },
+})
+
 function build(state: EditorState): DecorationSet {
   ensureSyntaxTree(state, state.doc.length, 80)
   const doc = state.doc
@@ -1071,6 +1093,11 @@ function build(state: EditorState): DecorationSet {
 
       if (/^ATXHeading[1-6]$/.test(node.name) && !concealedMatter) {
         const headingLine = doc.lineAt(node.from)
+        // Keep the whole draft in source layout until the caret leaves its line.
+        if (!readingOnly && state.field(headingDraft) === headingLine.from) return false
+        // A bare prefix is still being composed, even though CommonMark
+        // already parses a single hash as an empty level-one heading.
+        if (!readingOnly && /^#{1,6}[ \t]*$/.test(doc.sliceString(node.from, headingLine.to))) return false
         addLine(lines, headingLine.from, `vp-h${node.name.slice(-1)}`)
         if (headingLine.number > 1) {
           const prev = doc.line(headingLine.number - 1)
@@ -1093,7 +1120,7 @@ function build(state: EditorState): DecorationSet {
       if (node.name === "HeaderMark" && !concealedMatter) {
         const parent = node.parent?.name ?? ""
         // Read-only never peels `#` / setext underlines back into source.
-        if (parent.startsWith("ATX") && (!active || readingOnly)) replaces.push(hide(node.from, withSpace(state, node.to)))
+        if (parent.startsWith("ATX")) replaces.push(hide(node.from, withSpace(state, node.to)))
         if (
           parent.startsWith("Setext") &&
           node.parent &&
@@ -1475,6 +1502,7 @@ const tocTheme = EditorView.baseTheme({
 export function livePreview() {
   const noteLink = (event: MouseEvent) => event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-note-link]") : null
   return [
+    headingDraft,
     liveField,
     tocTheme,
     ViewPlugin.fromClass(TreeWatcher),

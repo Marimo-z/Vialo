@@ -196,13 +196,39 @@ describe("live preview", () => {
     expect(editor.dom.textContent).not.toContain("**")
   })
 
-  it("keeps a heading mark hidden when the caret is elsewhere on the line", () => {
-    const editor = mount("# Title")
-    const title = editor.state.doc.toString().indexOf("T")
-    editor.dispatch({ selection: { anchor: title } })
-    expect(editor.dom.textContent).not.toContain("#")
-    editor.dispatch({ selection: { anchor: 0 } })
-    expect(editor.dom.textContent).toContain("#")
+  it.each([1, 2, 6])("shows a new h%i prefix until leaving the line", (level) => {
+    const editor = mount("\n正文")
+    const type = (text: string) => editor.dispatch(editor.state.replaceSelection(text))
+    const prefix = "#".repeat(level)
+    for (const char of prefix + " ") {
+      type(char)
+      expect(editor.dom.querySelector(".vp-h1")).toBeNull()
+      expect(editor.contentDOM.querySelector(".cm-line")?.textContent).toBe(editor.state.doc.line(1).text)
+    }
+    type("测试")
+    const heading = () => editor.dom.querySelector(".vp-h" + level)
+    expect(heading()).toBeNull()
+    expect(editor.contentDOM.querySelector(".cm-line")?.textContent).toBe(prefix + " 测试")
+    if (level === 1) type("\n")
+    else editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(heading()?.textContent).toBe("测试")
+    editor.dispatch({ selection: { anchor: editor.state.doc.line(1).to } })
+    type("中")
+    expect(heading()?.textContent).toBe("测试中")
+  })
+
+  it("keeps existing headings rendered across caret and selection changes", () => {
+    const editor = mount("### Title\n## Next\n正文")
+    for (const anchor of [0, 5, 9]) {
+      editor.dispatch({ selection: { anchor } })
+      expect(editor.dom.querySelector(".vp-h3.vp-active")?.textContent).toBe("Title")
+      expect(editor.dom.querySelector(".vp-h2")?.textContent).toBe("Next")
+    }
+    editor.dispatch({ selection: { anchor: 4, head: 9 } })
+    expect(editor.dom.querySelector(".vp-h3.vp-active")?.textContent).toBe("Title")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-h3.vp-active")).toBeNull()
+    expect(editor.dom.querySelector(".vp-h3")?.textContent).toBe("Title")
   })
 
   it("scales heading text with a face mark so the line box stays clickable", () => {

@@ -2083,7 +2083,7 @@ body.is-resizing {
   box-sizing: border-box;
   padding-top: var(--content-pad-y, 56px);
   padding-bottom: max(48px, 12vh);
-  padding-inline: var(--prose-inset);
+  padding-inline: max(30px, var(--prose-inset));
   caret-color: var(--caret);
 }
 .cm-content {
@@ -2194,6 +2194,31 @@ body.is-resizing {
   font-weight: 650;
 }
 .cm-line.vp-h6 { color: var(--muted); }
+.cm-line.vp-h1 { --heading-label: "h1"; }
+.cm-line.vp-h2 { --heading-label: "h2"; }
+.cm-line.vp-h3 { --heading-label: "h3"; }
+.cm-line.vp-h4 { --heading-label: "h4"; }
+.cm-line.vp-h5 { --heading-label: "h5"; }
+.cm-line.vp-h6 { --heading-label: "h6"; }
+.is-live:not(.is-readonly) .cm-line:is(.vp-h1,.vp-h2,.vp-h3,.vp-h4,.vp-h5,.vp-h6):is(:hover,.vp-active) {
+  position: relative;
+}
+.is-live:not(.is-readonly) .cm-line:is(.vp-h1,.vp-h2,.vp-h3,.vp-h4,.vp-h5,.vp-h6):is(:hover,.vp-active)::before {
+  content: var(--heading-label);
+  position: absolute;
+  left: -28px;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: 21px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--muted);
+  font: 500 12px/16px var(--font-mono);
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+}
 .vp-heading-face {
   font-weight: inherit;
   line-height: 1.25;
