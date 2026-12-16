@@ -42,11 +42,11 @@ export class DraftCheckpoints {
     }, 750))
   }
 
-  flush(id: string) {
+  flush(id: string, discard = false) {
     clearTimeout(this.timers.get(id))
     this.timers.delete(id)
     return this.writes.run(id, async () => {
-      const draft = this.snapshot(id)
+      const draft = discard ? null : this.snapshot(id)
       if (!draft && !this.known.has(id)) return
       if (draft) this.known.add(id)
       await this.persist(id, draft)
@@ -54,7 +54,7 @@ export class DraftCheckpoints {
     })
   }
 
-  flushPending() {
-    return Promise.all([...new Set([...this.timers.keys(), ...this.known])].map(id => this.flush(id)))
+  flushPending(discard?: ReadonlySet<string>) {
+    return Promise.all([...new Set([...this.timers.keys(), ...this.known])].map(id => this.flush(id, discard?.has(id))))
   }
 }

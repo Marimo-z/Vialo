@@ -101,6 +101,8 @@ export const ja = {
   keepMine: "自分の変更を残す",
   reloadDisk: "ディスクから読み込み直す",
   quitTitle: "Vialo を終了",
+  saveAll: "すべて保存",
+  discardAll: "すべて破棄",
   keepDraftAndQuit: "下書きを残して終了",
   quitDraftBody: "未保存の下書きがあります。残すと、次回起動時に復元されます。",
   retrySave: "保存を再試行",

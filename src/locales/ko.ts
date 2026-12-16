@@ -101,6 +101,8 @@ export const ko = {
   keepMine: "내 변경 내용 유지",
   reloadDisk: "디스크 버전 다시 불러오기",
   quitTitle: "Vialo 종료",
+  saveAll: "모두 저장",
+  discardAll: "모두 버리기",
   keepDraftAndQuit: "초안을 유지하고 종료",
   quitDraftBody: "저장하지 않은 초안이 있습니다. 유지하면 다음에 Vialo를 열 때 복원됩니다.",
   retrySave: "저장 다시 시도",

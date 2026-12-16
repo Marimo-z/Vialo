@@ -101,6 +101,8 @@ export const zhTW = {
   keepMine: "保留我的版本",
   reloadDisk: "重新載入磁碟版本",
   quitTitle: "結束 Vialo",
+  saveAll: "全部儲存",
+  discardAll: "全部捨棄",
   keepDraftAndQuit: "保留草稿並結束",
   quitDraftBody: "還有未儲存的草稿。保留後，下次開啟 Vialo 會還原這些內容。",
   retrySave: "重試儲存",

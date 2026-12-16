@@ -486,6 +486,7 @@ async function writeTab(id: string) {
       setSaveStatus(t("unsaved"))
     }
   } catch (error) {
+    setSaveStatus(t("unsaved"))
     if (isLikelyMissing(error)) {
       await handleMissingTab(id)
       return
@@ -510,6 +511,7 @@ function scheduleSave(id: string) {
   saveTimers.set(
     id,
     window.setTimeout(() => {
+      saveTimers.delete(id)
       void saveTab(id).catch((error) => {
         setSaveStatus(t("unsaved"))
         toast(explain(error))
@@ -543,7 +545,7 @@ export async function saveActive() {
     await saveActiveAs()
     return
   }
-  window.clearTimeout(saveTimers.get(tab.id))
+  clearSaveTimer(tab.id)
   try {
     await saveTab(tab.id)
   } catch (error) {
@@ -611,9 +613,10 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   if (!tab) return true
   clearSaveTimer(id)
+  const { text, lineEnding } = documents.get(id)!
   const choice = await askDialog({
     title: t("save"),
-    body: t("unsavedConfirmBody"),
+    body: (tab.path ?? tab.recoveredFrom ?? t("untitled")) + "\n" + t("unsavedConfirmBody"),
     actions: [
       { id: "save", label: t("save"), tone: "primary" },
       { id: "discard", label: t("discard"), tone: "secondary" },
@@ -621,7 +624,10 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
     ],
   })
   if (choice.action === "cancel") return false
-  if (choice.action === "discard") return true
+  if (choice.action === "discard") {
+    const current = documents.get(id)
+    return current?.text === text && current.lineEnding === lineEnding
+  }
   if (!tab.path) {
     const saved = await documentWrites.run(id, () => saveAs(id))
     return saved && !documents.isDirty(id)
@@ -636,13 +642,16 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
 }
 
 function dropTab(id: string) {
-  window.clearTimeout(saveTimers.get(id))
+  clearSaveTimer(id)
   documents.remove(id)
   editorBridge.current?.forget(id)
 }
 
 export async function closeTab(id: string) {
-  if (!(await confirmCloseDirty(id))) return
+  if (!(await confirmCloseDirty(id))) {
+    resumeAutoSave(id)
+    return false
+  }
   dropTab(id)
   const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
   useWorkspace.getState().setTabs(tabs)
@@ -651,12 +660,13 @@ export async function closeTab(id: string) {
   }
   syncWindowTitle()
   await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
+  return true
 }
 
 export async function closeOtherTabs(id: string) {
   for (const tab of [...useWorkspace.getState().tabs]) {
     if (tab.id === id) continue
-    await closeTab(tab.id)
+    if (!(await closeTab(tab.id))) break
   }
 }
 
@@ -664,20 +674,20 @@ export async function closeTabsToRight(id: string) {
   const index = useWorkspace.getState().tabs.findIndex((tab) => tab.id === id)
   if (index < 0) return
   for (const tab of [...useWorkspace.getState().tabs].slice(index + 1)) {
-    await closeTab(tab.id)
+    if (!(await closeTab(tab.id))) break
   }
 }
 
 export async function closeSavedTabs() {
   for (const tab of [...useWorkspace.getState().tabs]) {
     if (documents.isDirty(tab.id)) continue
-    await closeTab(tab.id)
+    if (!(await closeTab(tab.id))) break
   }
 }
 
 export async function closeAllTabs() {
   for (const tab of [...useWorkspace.getState().tabs]) {
-    await closeTab(tab.id)
+    if (!(await closeTab(tab.id))) break
   }
 }
 
@@ -1001,8 +1011,8 @@ export async function onFilesChanged(paths: string[]) {
     }
     const doc = documents.get(tab.id)
     if (!doc || note.text === doc.text) continue
-    if (doc.text !== doc.savedText) {
-      window.clearTimeout(saveTimers.get(tab.id))
+    if (documents.isDirty(tab.id)) {
+      clearSaveTimer(tab.id)
       const choice = await askDialog({
         title: t("conflictTitle"),
         body: t("conflictBody"),
@@ -1261,63 +1271,105 @@ function onKey(event: KeyboardEvent) {
   }
 }
 
-/** Keep the window alive until each named document has reached disk and every
- * remaining untitled draft has reached its independent recovery file. */
-export async function prepareToQuit(): Promise<boolean> {
-  let keepDrafts = false
-  for (;;) {
-    for (const { id } of useWorkspace.getState().tabs) {
-      clearSaveTimer(id)
-      try {
-        await saveTab(id) // also joins a manual save / Save As already in flight
-      } catch (error) {
-        const path = useWorkspace.getState().tabs.find(item => item.id === id)?.path
-        const choice = await askDialog({
-          title: t("saveFailed"),
-          body: `${path ?? t("untitled")}\n${explain(error)}`,
-          actions: [
-            { id: "cancel", label: t("cancel"), tone: "ghost" },
-            { id: "as", label: t("saveAs"), tone: "secondary" },
-            { id: "retry", label: t("retrySave"), tone: "primary" },
-          ],
-        })
-        if (choice.action === "retry") continue
-        if (choice.action !== "as" || !(await documentWrites.run(id, () => saveAs(id)))) return false
-      }
-    }
+function resumeAutoSave(id: string) {
+  const state = useWorkspace.getState()
+  if (state.autoSave && state.tabs.some(tab => tab.id === id && tab.path) && documents.isDirty(id)) scheduleSave(id)
+}
 
-    const dirtyTabs = () => useWorkspace.getState().tabs.filter(tab => documents.isDirty(tab.id))
-    const dirty = dirtyTabs()
-    if (dirty.some(tab => tab.path)) continue
-    if (dirty.length && !keepDrafts) {
+async function saveBeforeExit(id: string): Promise<boolean> {
+  for (;;) {
+    const tab = useWorkspace.getState().tabs.find(item => item.id === id)
+    if (!tab || !documents.isDirty(id)) return true
+    if (!tab.path) return documentWrites.run(id, () => saveAs(id))
+    try {
+      await saveTab(id)
+      return true
+    } catch (error) {
       const choice = await askDialog({
-        title: t("quitTitle"), body: t("quitDraftBody"),
-        dismissAction: "stay",
+        title: t("saveFailed"),
+        body: tab.path + "\n" + explain(error),
         actions: [
-          { id: "stay", label: t("cancel"), tone: "ghost" },
-          { id: "keep", label: t("keepDraftAndQuit"), tone: "primary" },
+          { id: "cancel", label: t("cancel"), tone: "ghost" },
+          { id: "as", label: t("saveAs"), tone: "secondary" },
+          { id: "retry", label: t("retrySave"), tone: "primary" },
         ],
       })
-      if (choice.action !== "keep") return false
-      keepDrafts = true
+      if (choice.action === "retry") continue
+      return choice.action === "as" && documentWrites.run(id, () => saveAs(id))
     }
-    const snapshots = new Map(dirty.map(tab => {
-      const { text, lineEnding } = documents.get(tab.id)!
-      return [tab.id, { text, lineEnding }] as const
-    }))
-    try {
-      for (const id of snapshots.keys()) checkpoints.changed(id)
-      await checkpoints.flushPending()
-    } catch (error) {
-      toast(`${t("recoveryFailed")}: ${explain(error)}`)
-      return false
+  }
+}
+
+export async function prepareToQuit(): Promise<boolean> {
+  let ready = false
+  try {
+    for (;;) {
+      const tabs = useWorkspace.getState().tabs
+      for (const { id } of tabs) clearSaveTimer(id)
+      await Promise.all(tabs.map(({ id }) => documentWrites.settle(id)))
+      const dirtyTabs = () => useWorkspace.getState().tabs.filter(tab => documents.isDirty(tab.id))
+      const dirty = dirtyTabs()
+      const snapshots = new Map(dirty.map(tab => {
+        const { text, lineEnding } = documents.get(tab.id)!
+        return [tab.id, { text, lineEnding, path: tab.path }] as const
+      }))
+      const unchanged = () => dirtyTabs().every(tab => {
+        const snapshot = snapshots.get(tab.id)
+        const doc = documents.get(tab.id)
+        return snapshot && doc && snapshot.path === tab.path && snapshot.text === doc.text && snapshot.lineEnding === doc.lineEnding
+      })
+      let discard = false
+      if (dirty.length) {
+        const drafts = dirty.every(tab => !tab.path)
+        const names = dirty.map(tab => tab.path ?? ((tab.recoveredFrom ?? t("untitled")) + " · " +
+          snapshots.get(tab.id)!.text.trim().split("\n", 1)[0].slice(0, 48)))
+        const choice = await askDialog({
+          title: t("quitTitle"),
+          body: (drafts ? t("quitDraftBody") : t("unsavedConfirmBody")) + "\n\n" + names.join("\n"),
+          actions: [
+            { id: "cancel", label: t("cancel"), tone: "ghost" },
+            { id: "discard", label: dirty.length > 1 ? t("discardAll") : t("discard"), tone: "danger" },
+            ...(drafts ? [{ id: "keep", label: t("keepDraftAndQuit"), tone: "secondary" as const }] : []),
+            { id: "save", label: dirty.length > 1 ? t("saveAll") : t("save"), tone: "primary" },
+          ],
+        })
+        if (choice.action === "cancel") return false
+        if (!unchanged()) continue
+        if (choice.action === "save") {
+          for (const { id } of dirty) {
+            if (!unchanged()) break
+            if (!(await saveBeforeExit(id))) return false
+          }
+          continue
+        }
+        discard = choice.action === "discard"
+        if (!discard && choice.action !== "keep") return false
+      }
+      await flushPersistSession()
+      if (!unchanged()) continue
+      try {
+        for (const id of snapshots.keys()) checkpoints.changed(id)
+        await checkpoints.flushPending(discard ? new Set(snapshots.keys()) : undefined)
+      } catch (error) {
+        toast(t("recoveryFailed") + ": " + explain(error))
+        return false
+      }
+      if (unchanged()) {
+        ready = true
+        return true
+      }
     }
-    await flushPersistSession()
-    if (dirtyTabs().every(tab => {
-      const snapshot = snapshots.get(tab.id)
-      const doc = documents.get(tab.id)
-      return !tab.path && snapshot && doc && snapshot.text === doc.text && snapshot.lineEnding === doc.lineEnding
-    })) return true
+  } finally {
+    if (!ready) resumeAfterCancelledQuit()
+  }
+}
+
+function resumeAfterCancelledQuit() {
+  for (const { id } of useWorkspace.getState().tabs) {
+    if (documents.isDirty(id)) {
+      checkpoints.changed(id)
+      resumeAutoSave(id)
+    }
   }
 }
 
@@ -1404,6 +1456,7 @@ export function startWorkspace() {
       try {
         if (await prepareToQuit()) await api.destroyWindow()
       } catch (error) {
+        resumeAfterCancelledQuit()
         toast(explain(error))
       } finally {
         closing = false

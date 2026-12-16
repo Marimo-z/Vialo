@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "./api"
 import { documents } from "./docs"
 import { useWorkspace } from "./store"
-import { newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("./api", async importOriginal => {
   const actual = await importOriginal<typeof import("./api")>()
@@ -40,6 +40,52 @@ async function choose(action: string) {
 }
 
 describe("closing and reopening documents", () => {
+  it("never writes a named note before confirmation and cancels without losing edits", async () => {
+    const id = named()
+    documents.setText(id, "未保存")
+    const quit = prepareToQuit()
+    await choose("cancel")
+    expect(await quit).toBe(false)
+    expect(api.writeNote).not.toHaveBeenCalled()
+    expect(documents.isDirty(id)).toBe(true)
+  })
+
+  it("discards only the versions listed in the confirmation", async () => {
+    const id = named()
+    documents.setText(id, "原修改")
+    const quit = prepareToQuit()
+    await vi.waitFor(() => expect(useWorkspace.getState().dialog?.body).toContain("readme.md"))
+    documents.setText(id, "新修改")
+    await choose("discard")
+    await choose("cancel")
+    expect(await quit).toBe(false)
+    expect(api.writeNote).not.toHaveBeenCalled()
+    expect(documents.get(id)?.text).toBe("新修改")
+  })
+
+  it("keeps the window open if Save As is cancelled during Save all", async () => {
+    const id = named()
+    documents.setText(id, "修改")
+    newUntitled()
+    const draft = useWorkspace.getState().activeId!
+    documents.setText(draft, "待保存")
+    vi.mocked(api.saveNoteAs).mockResolvedValueOnce(null)
+    const quit = prepareToQuit()
+    await choose("save")
+    expect(await quit).toBe(false)
+    expect(documents.isDirty(draft)).toBe(true)
+    expect(useWorkspace.getState().tabs).toHaveLength(2)
+  })
+
+  it("stops closing the remaining tabs after cancel", async () => {
+    documents.setText(named(), "修改")
+    newUntitled()
+    const closing = closeAllTabs()
+    await choose("cancel")
+    await closing
+    expect(useWorkspace.getState().tabs).toHaveLength(2)
+  })
+
   it("waits for the running save, then writes edits made while it was in flight", async () => {
     const id = named()
     documents.setText(id, "第二稿")
@@ -51,6 +97,7 @@ describe("closing and reopening documents", () => {
     const quit = prepareToQuit()
     finish()
     await first
+    await choose("save")
     expect(await quit).toBe(true)
     expect(vi.mocked(api.writeNote).mock.calls.map(call => call[1])).toEqual(["第二稿", "第一稿"])
     expect(documents.isDirty(id)).toBe(false)
@@ -61,6 +108,7 @@ describe("closing and reopening documents", () => {
     documents.setText(id, "保留这段")
     vi.mocked(api.writeNote).mockRejectedValueOnce(new Error("Access denied"))
     const quit = prepareToQuit()
+    await choose("save")
     await choose("cancel")
     expect(await quit).toBe(false)
     expect(documents.get(id)?.text).toBe("保留这段")
@@ -76,6 +124,7 @@ describe("closing and reopening documents", () => {
       imagePaths: [],
     })
     const quit = prepareToQuit()
+    await choose("save")
     await choose("as")
     expect(await quit).toBe(true)
     expect(vi.mocked(api.saveNoteAs).mock.calls[0][1]).toBe("另存此版本")
@@ -110,7 +159,7 @@ describe("closing and reopening documents", () => {
       ...initialState, openTabs: [], lastRoot: null,
     } as unknown as Awaited<ReturnType<typeof api.loadSettings>>)
     vi.spyOn(api, "onFilesChanged").mockResolvedValue(() => {})
-    vi.spyOn(api, "onCloseRequested").mockResolvedValue(() => {})
+    const listener = vi.spyOn(api, "onCloseRequested").mockResolvedValue(() => {})
     vi.spyOn(api, "readCustomTheme").mockResolvedValue("")
     vi.mocked(api.recoverDrafts).mockResolvedValueOnce([
       { id: "note-recover", sourcePath: "C:\\notes\\readme.md", text: "恢复内容", lineEnding: "crlf" },
@@ -121,6 +170,21 @@ describe("closing and reopening documents", () => {
     expect(tab).toMatchObject({ id: "note-recover", path: null, recoveredFrom: "C:\\notes\\readme.md" })
     expect(documents.get(tab.id)).toMatchObject({ text: "恢复内容", lineEnding: "crlf" })
     expect(documents.isDirty(tab.id)).toBe(true)
+    expect(api.writeNote).not.toHaveBeenCalled()
+    const destroy = vi.spyOn(api, "destroyWindow").mockResolvedValue()
+    const close = listener.mock.calls[0][0]
+    const preventDefault = vi.fn()
+    close({ preventDefault })
+    close({ preventDefault })
+    expect(preventDefault).toHaveBeenCalledTimes(2)
+    await choose("cancel")
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(destroy).not.toHaveBeenCalled()
+    expect(documents.isDirty(tab.id)).toBe(true)
+    close({ preventDefault })
+    await choose("discard")
+    await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(1))
+    expect(api.checkpointDraft).toHaveBeenCalledWith(tab.id, null)
     expect(api.writeNote).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
