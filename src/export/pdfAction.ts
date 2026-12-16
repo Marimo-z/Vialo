@@ -4,8 +4,6 @@ import { explainError, t } from "../i18n"
 import { localImageTarget } from "../lib/noteResources"
 import { joinUnder, noteTitle, parentDir } from "../lib/paths"
 import { askDialog, useWorkspace } from "../store"
-import { workspaceRenderOptions } from "./markdown"
-import { printMarkdown } from "./pdf"
 
 // Hand only the decoded filesystem path to the native bridge. Query strings and
 // SVG fragments belong on the final URL, not in the filename passed to Rust.
@@ -28,8 +26,10 @@ export async function exportActivePdf() {
   const noteDir = sourcePath ? parentDir(sourcePath) : state.root ?? ""
   state.setToast(t("pdfPrintHint"))
   try {
+    const markdown = doc.text
+    const [{ printMarkdown }, { workspaceRenderOptions }] = await Promise.all([import("./pdf"), import("./markdown")])
     await printMarkdown({
-      markdown: doc.text,
+      markdown,
       title: noteTitle(sourcePath, t("untitled")),
       ...workspaceRenderOptions(),
       resolveImage: (src) => resolvePdfImage(noteDir, src),

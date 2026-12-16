@@ -1,5 +1,6 @@
 import { ALERT_LABELS, alertSvg, isAlertKind, parseAlertKind } from "../editor/alerts"
-import { embedMermaid, katexToHtml } from "../editor/diagrams"
+import { katexToHtml } from "../editor/katex"
+import { embedMermaid } from "../editor/diagrams"
 import { readFrontMatter } from "../editor/frontmatter"
 import { sanitizePreviewHtml } from "../editor/htmlPreview"
 import { createOutlineParser, parseOutline, renderToc } from "../editor/outline"

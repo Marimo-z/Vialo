@@ -1,5 +1,4 @@
 import type { EditorView } from "@codemirror/view"
-import { finalizeRenderedMarkdown, workspaceRenderOptions } from "../export/markdown"
 import { smartPasteForSelection } from "./smartPaste"
 
 async function writeClipboard(text: string) {
@@ -60,7 +59,9 @@ export async function copyAsMarkdown(view: EditorView) {
 }
 
 export async function copyAsHtml(view: EditorView) {
-  await writeClipboard(await finalizeRenderedMarkdown(selectedOrDoc(view), workspaceRenderOptions()))
+  const source = selectedOrDoc(view)
+  const { finalizeRenderedMarkdown, workspaceRenderOptions } = await import("../export/markdown")
+  await writeClipboard(await finalizeRenderedMarkdown(source, workspaceRenderOptions()))
 }
 
 export async function copyAsPlain(view: EditorView) {

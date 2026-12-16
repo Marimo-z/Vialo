@@ -1,3 +1,5 @@
+import { incrementalProse, trackWidgets } from "./incrementalProse"
+import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
@@ -383,7 +385,7 @@ class TocWidget extends WidgetType {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link) return
       event.preventDefault()
-      const heading = this.headings.find(({ slug }) => link.getAttribute("href") === `#${slug}`)
+      const heading = tocIndex(view.state.doc).headings.find(({ slug }) => link.getAttribute("href") === `#${slug}`)
       if (heading) {
         view.dispatch({ selection: { anchor: heading.pos }, effects: EditorView.scrollIntoView(heading.pos, { y: "center" }) })
         view.focus()
@@ -789,7 +791,6 @@ function paintFenceChrome(
 }
 
 type Range = { from: number; to: number }
-type StyleSpan = Range & { className: string }
 type ReplaceSpan = Range & { deco: Decoration }
 
 function frontMatter(state: EditorState): { from: number; to: number; inner: string } | null {
@@ -835,67 +836,6 @@ function selectionIntersects(state: EditorState, from: number, to: number): bool
 
 function withSpace(state: EditorState, to: number): number {
   return to < state.doc.length && state.doc.sliceString(to, to + 1) === " " ? to + 1 : to
-}
-
-function takeReplaces(spans: ReplaceSpan[]): ReplaceSpan[] {
-  const sorted = [...spans].sort((a, b) => a.from - b.from || b.to - a.to)
-  const accepted: ReplaceSpan[] = []
-  let end = -1
-  for (const span of sorted) {
-    if (span.to <= span.from || span.from < end) continue
-    accepted.push(span)
-    end = span.to
-  }
-  return accepted
-}
-
-function subtract(range: Range, holes: Range[]): Range[] {
-  let parts = [range]
-  for (const hole of holes) {
-    const next: Range[] = []
-    for (const part of parts) {
-      if (hole.to <= part.from || hole.from >= part.to) {
-        next.push(part)
-        continue
-      }
-      if (hole.from > part.from) next.push({ from: part.from, to: hole.from })
-      if (hole.to < part.to) next.push({ from: hole.to, to: part.to })
-    }
-    parts = next
-  }
-  return parts.filter((part) => part.to > part.from)
-}
-
-function paint(styles: StyleSpan[]): { from: number; to: number; classes: string[] }[] {
-  type Event = { pos: number; close: boolean; className: string }
-  const events: Event[] = []
-  for (const style of styles) {
-    if (style.to <= style.from) continue
-    events.push({ pos: style.from, close: false, className: style.className })
-    events.push({ pos: style.to, close: true, className: style.className })
-  }
-  events.sort((a, b) => a.pos - b.pos || Number(b.close) - Number(a.close))
-  const active = new Map<string, number>()
-  const pieces: { from: number; to: number; classes: string[] }[] = []
-  let cursor = events[0]?.pos ?? 0
-  let index = 0
-  while (index < events.length) {
-    const pos = events[index].pos
-    if (pos > cursor && active.size) pieces.push({ from: cursor, to: pos, classes: [...active.keys()] })
-    cursor = pos
-    while (index < events.length && events[index].pos === pos) {
-      const event = events[index]
-      const count = active.get(event.className) ?? 0
-      if (event.close) {
-        if (count <= 1) active.delete(event.className)
-        else active.set(event.className, count - 1)
-      } else {
-        active.set(event.className, count + 1)
-      }
-      index += 1
-    }
-  }
-  return pieces
 }
 
 function hide(from: number, to: number): ReplaceSpan {
@@ -1409,8 +1349,7 @@ function build(state: EditorState): DecorationSet {
   }
 
   const accepted = takeReplaces(replaces)
-  const holes = accepted.map(({ from, to }) => ({ from, to }))
-  const painted = paint(styles.flatMap((style) => subtract(style, holes).map((part) => ({ ...part, className: style.className }))))
+  const painted = paintVisible(styles, accepted)
   const built = []
   for (const span of accepted) built.push(span.deco.range(span.from, span.to))
   for (const piece of painted) built.push(Decoration.mark({ class: piece.classes.join(" ") }).range(piece.from, piece.to))
@@ -1418,7 +1357,7 @@ function build(state: EditorState): DecorationSet {
     tagName: "a", attributes: { href: link.href, "data-note-link": "" },
   }).range(link.from, link.to))
   for (const [from, classes] of lines) built.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
-  return Decoration.set(built, true)
+  return trackWidgets(Decoration.set(built, true), accepted)
 }
 
 const refreshLive = StateEffect.define<null>()
@@ -1428,6 +1367,10 @@ const liveField = StateField.define<DecorationSet>({
     return safeBuild(state)
   },
   update(value, transaction) {
+    if (!transaction.reconfigured && !transaction.effects.length && (transaction.docChanged || transaction.selection)) {
+      const local = incrementalProse(transaction, value)
+      if (local) return local
+    }
     if (
       transaction.docChanged ||
       transaction.reconfigured ||

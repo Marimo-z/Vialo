@@ -1,6 +1,4 @@
-import katex from "katex"
-
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
     switch (character) {
       case "&":
@@ -17,14 +15,6 @@ function escapeHtml(value: string): string {
   })
 }
 
-export function katexToHtml(tex: string, displayMode: boolean): string {
-  try {
-    return katex.renderToString(tex, { throwOnError: false, displayMode, output: "html" })
-  } catch {
-    return escapeHtml(tex)
-  }
-}
-
 function loadKatexCss() {
   if (typeof window === "undefined") return
   void import("katex/dist/katex.min.css").catch(() => undefined)
@@ -34,11 +24,10 @@ export function renderKatex(tex: string, displayMode: boolean): HTMLElement {
   const host = document.createElement(displayMode ? "div" : "span")
   host.className = displayMode ? "vp-math vp-math-block" : "vp-math vp-math-inline"
   loadKatexCss()
-  try {
+  host.textContent = tex
+  void import("./katex").then(({ katexToHtml }) => {
     host.innerHTML = katexToHtml(tex, displayMode)
-  } catch {
-    host.textContent = tex
-  }
+  }).catch(() => { /* Leave the original formula visible. */ })
   return host
 }
 

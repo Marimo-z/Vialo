@@ -47,6 +47,25 @@ describe("live preview", () => {
     expect(editor.dom.textContent).toContain("[TOC]")
   })
 
+  it("resolves TOC offsets after incremental edits above the destination", () => {
+    const editor = mount("[TOC]\n\n普通段落\n\n## 结尾")
+    editor.dispatch({ selection: { anchor: 9 } })
+    editor.dispatch(editor.state.replaceSelection("新内容"))
+    editor.dom.querySelector<HTMLAnchorElement>(".vp-toc a")!.click()
+    expect(editor.state.selection.main.head).toBe(editor.state.doc.line(5).from)
+  })
+
+  it("moves the active line across prose and rebuilds when structure changes", () => {
+    const editor = mount("普通段落\n\n下一行\n\n## 标题")
+    editor.dispatch({ selection: { anchor: 7 } })
+    expect([...editor.dom.querySelectorAll(".vp-active")].map(node => node.textContent)).toEqual(["下一行"])
+    editor.dispatch(editor.state.replaceSelection("一段"))
+    expect(editor.dom.querySelector(".vp-active")?.textContent).toBe("下一段一行")
+    editor.dispatch({ changes: { from: 6, insert: "### " }, selection: { anchor: 10 } })
+    expect(editor.dom.querySelector(".vp-h3")?.textContent).toBe("下一段一行")
+    expect(editor.dom.querySelector(".vp-h2")?.textContent).toBe("标题")
+  })
+
   it("routes an ordinary click on rendered note fragments without opening a browser URL", () => {
     const editor = mount("正文\n\n[页内](#安装) 和 [跨页](指南.md#安装)\n\n## 安装")
     const open = vi.spyOn(editorBridge, "onLink").mockImplementation(() => undefined)
