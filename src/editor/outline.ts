@@ -64,6 +64,8 @@ export function parseOutline(source: string, md = parser) {
   const tokens = md.parse(body, env)
   const headings: AnchoredHeading[] = []
   const tocLines: number[] = []
+  const sections = new Map<string, { from: number; to: number }>()
+  let previousSection: { from: number; to: number } | undefined
   const ids = new Set<string>()
   const suffixes = new Map<string, number>()
   tokens.forEach((token, index) => {
@@ -71,6 +73,10 @@ export function parseOutline(source: string, md = parser) {
     const line = firstLine + token.map[0]
     if (token.type === "vialo_toc") tocLines.push(line)
     if (token.type !== "heading_open") return
+    if (token.level === 0 && previousSection) {
+      previousSection.to = offsets[token.map[0]]
+      previousSection = undefined
+    }
     const text = plainText(tokens[index + 1]?.children ?? []).trim()
     if (!text) return
     const base = slugBase(text) || "section"
@@ -81,8 +87,22 @@ export function parseOutline(source: string, md = parser) {
     ids.add(slug)
     token.attrSet("id", slug)
     headings.push({ text, slug, line, pos: offsets[token.map[0]], level: Number(token.tag.slice(1)) })
+    if (token.level === 0) {
+      previousSection = { from: offsets[token.map[1]] ?? normalized.length, to: normalized.length }
+      sections.set(slug, previousSection)
+    }
   })
-  return { tokens, env, headings, tocLines }
+  return { tokens, env, headings, tocLines, sections, firstLine }
+}
+
+/** Trim separator lines without losing Markdown indentation or hard-break spaces. */
+export function sectionBody(source: string, bounds: { from: number; to: number }) {
+  const body = source.slice(bounds.from, bounds.to)
+  const trimmedEnd = body.trimEnd()
+  if (!trimmedEnd) return null
+  const leading = body.match(/^(?:[ \t]*\n)*/)?.[0].length ?? 0
+  const trailing = body.indexOf("\n", trimmedEnd.length)
+  return { from: bounds.from + leading, to: trailing < 0 ? bounds.to : bounds.from + trailing }
 }
 
 export function extractOutline(markdown: string): Heading[] {

@@ -34,3 +34,7 @@ describe("smartPaste", () => {
     expect(formatSmartPaste("See you tomorrow.\nThanks for coming.\n", "")).toBeNull()
   })
 })
+
+it.each(["alpha\n\nbeta", "  a\n  b", "~~~ts\nx\n~~~", "![alt](a.png)\ntext", "Title\n==="])(
+  "preserves structured text %s", (source) => expect(formatSmartPaste(source, "")).toBeNull(),
+)

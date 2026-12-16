@@ -35,7 +35,8 @@ import {
   type PreviewOptions,
 } from "./livePreview"
 import { findHighlight } from "./find"
-import { formatSmartPaste } from "./smartPaste"
+import { smartPasteForSelection } from "./smartPaste"
+import { pairFences, writingKeys } from "./writing"
 import { typewriterExtension } from "./typewriter"
 
 export const liveCompartment = new Compartment()
@@ -50,7 +51,12 @@ export const spellcheckCompartment = new Compartment()
 
 export function readOnlyExtension(on: boolean): Extension {
   return on
-    ? [EditorState.readOnly.of(true), EditorView.editable.of(false)]
+    ? [
+        EditorState.readOnly.of(true),
+        EditorView.editable.of(false),
+        EditorView.contentAttributes.of({ tabindex: "0", "aria-readonly": "true" }),
+        EditorState.transactionFilter.of((transaction) => transaction.docChanged ? [] : transaction),
+      ]
     : [EditorState.readOnly.of(false), EditorView.editable.of(true)]
 }
 
@@ -123,22 +129,24 @@ export function imageExtensions(noteDir: string): Extension[] {
 
 export function behaviorExtensions(autoPairOn: boolean, smartPasteOn: boolean): Extension[] {
   const extensions: Extension[] = []
-  if (autoPairOn) extensions.push(autoPair())
+  if (autoPairOn) extensions.push(autoPair(), pairFences.of(true))
   if (smartPasteOn) {
     extensions.push(
       EditorView.domEventHandlers({
         paste(event, view) {
+          if (view.state.readOnly) return false
           if (imageFile(event.clipboardData?.files)) return false
           const text = event.clipboardData?.getData("text/plain")
           if (!text) return false
           const selection = view.state.selection.main
-          const selected = view.state.doc.sliceString(selection.from, selection.to)
-          const next = formatSmartPaste(text, selected)
+          const next = smartPasteForSelection(view.state, text)
           if (!next) return false
           event.preventDefault()
           view.dispatch({
             changes: { from: selection.from, to: selection.to, insert: next },
             selection: { anchor: selection.from + next.length },
+            userEvent: "input.paste",
+            scrollIntoView: true,
           })
           return true
         },
@@ -206,6 +214,7 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     behaviorCompartment.of(behaviorExtensions(autoPairOn, smartPasteOn)),
     spellcheckCompartment.of(spellcheckExtension(useWorkspace.getState().spellcheck)),
     fenceSpellcheckOff(),
+    writingKeys,
     markdown({
       codeLanguages: (info) => resolveCodeLanguage(info),
       extensions: GFM,
@@ -252,14 +261,19 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     ]),
     onUpdate,
     EditorView.domEventHandlers({
-      paste(event) {
+      paste(event, view) {
+        if (view.state.readOnly) return false
         const image = imageFile(event.clipboardData?.files)
         if (!image) return false
         event.preventDefault()
         editorBridge.onImage(image)
         return true
       },
-      drop(event) {
+      drop(event, view) {
+        if (view.state.readOnly) {
+          event.preventDefault()
+          return true
+        }
         const image = imageFile(event.dataTransfer?.files)
         if (!image) return false
         event.preventDefault()

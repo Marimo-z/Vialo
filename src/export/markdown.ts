@@ -154,21 +154,43 @@ markdown.renderer.rules.vialo_math_inline = (tokens, index, _options, env) => {
 }
 markdown.renderer.rules.vialo_toc = (_tokens, _index, _options, env) => renderToc(env.headings) + "\n"
 
+// Standalone blocks such as fences have custom renderers that ignore token attributes.
+for (const type of ["fence", "code_block", "vialo_math_block", "vialo_toc", "html_block"]) {
+  const render = markdown.renderer.rules[type]!
+  markdown.renderer.rules[type] = (tokens, index, options, env, self) => {
+    const html = render(tokens, index, options, env, self)
+    const line = tokens[index].attrGet("data-preview-line")
+    return line ? html.replace(/^([ \t]*<[a-z][\w-]*)/i, '$1 data-preview-line="' + line + '"') : html
+  }
+}
+
 export function renderMarkdown(source: string, options?: RenderMarkdownOptions): string {
+  return renderDocument(source, options, false).html
+}
+
+export function renderPreview(source: string, options?: RenderMarkdownOptions) {
+  return renderDocument(source, options, true)
+}
+
+function renderDocument(source: string, options: RenderMarkdownOptions | undefined, preview: boolean) {
   // Outline stays on html:false so heading text/slugs match the sidebar.
   const outline = parseOutline(source)
-  const { tokens, env } = parseOutline(source, markdown)
+  const { tokens, env, firstLine } = parseOutline(source, markdown)
   let headingIndex = 0
   for (const token of tokens) {
+    if (preview && token.map && token.level === 0 && token.nesting !== -1 && token.type !== "inline") {
+      token.attrSet("data-preview-line", String(firstLine + token.map[0]))
+    }
     if (token.type !== "heading_open") continue
     const heading = outline.headings[headingIndex++]
     if (heading) token.attrSet("id", heading.slug)
   }
-  return markdown.renderer.render(tokens, markdown.options, {
+  const html = markdown.renderer.render(tokens, markdown.options, {
     ...env,
     headings: outline.headings,
     options: resolveOptions(options),
   })
+  return { html, headings: outline.headings }
 }
 
 /** renderMarkdown plus awaited mermaid SVG, for export and copy-as-html. */

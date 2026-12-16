@@ -622,6 +622,7 @@ class TableWidget extends WidgetType {
       selectCell(row, col, true)
     })
     wrap.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return
       const target = event.target
       if (!(target instanceof HTMLTableCellElement) || target.getAttribute("contenteditable") !== "true") return
       const { row, col } = readCell(target)
@@ -1096,7 +1097,9 @@ function build(state: EditorState): DecorationSet {
         if (
           parent.startsWith("Setext") &&
           node.parent &&
-          (readingOnly || !selectionCovers(state, node.parent.from, node.parent.to))
+          // A lone "-" followed by a space can still be a Setext underline
+          // until the first list character arrives. Keep its native IME caret.
+          (readingOnly || !selectionCovers(state, node.parent.from, doc.lineAt(node.from).to + 1))
         ) {
           const line = doc.lineAt(node.from)
           replaces.push(hide(line.from, Math.min(doc.length, line.to + 1)))

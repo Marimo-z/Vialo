@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   activeMarks, clearHeading, clearInlineMarks, currentAlertKind, currentHeadingLevel, currentListKind, setHeading,
-  toggleBold, toggleInlineCode, toggleItalic, toggleStrike,
+  toggleBold, toggleInlineCode, toggleItalic, toggleStrike, toggleBullet, toggleOrdered, toggleQuote, toggleTask, insertCodeBlock,
 } from "./format"
 import { extractOutline } from "./outline"
 import { editorExtensions } from "./setup"
@@ -32,6 +32,32 @@ function mount(doc: string, selection?: { anchor: number; head?: number }) {
 }
 
 describe("format helpers", () => {
+  it("keeps the caret visible while a Setext underline becomes a list", () => {
+    const editor = mount("正文\n-\n下一段", { anchor: 4 })
+    expect(editor.contentDOM.querySelectorAll(".cm-line")[1].textContent).toBe("-")
+    editor.dispatch(editor.state.replaceSelection(" "))
+    expect(editor.contentDOM.querySelectorAll(".cm-line")[1].textContent).toBe("- ")
+    editor.dispatch(editor.state.replaceSelection("你"))
+    expect(editor.state.doc.toString()).toBe("正文\n- 你\n下一段")
+  })
+
+  it("pairs committed IME punctuation and consumes only its own closing mark", async () => {
+    const editor = mount("")
+    editor.focus()
+    async function commit(data: string) {
+      editor.dispatch(editor.state.replaceSelection(data))
+      editor.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { data, bubbles: true }))
+      await Promise.resolve()
+    }
+    await commit("（")
+    expect(editor.state.doc.toString()).toBe("（）")
+    expect(editor.state.selection.main.head).toBe(1)
+    await commit("你好")
+    await commit("）")
+    expect(editor.state.doc.toString()).toBe("（你好）")
+    expect(editor.state.selection.main.head).toBe(4)
+  })
+
   it("keeps the separator when starting a heading on a blank line", () => {
     const editor = mount("前言\n\n正文", { anchor: 3 })
     setHeading(editor, 2)
@@ -134,5 +160,78 @@ describe("format helpers", () => {
   it("detects emphasis around the caret", () => {
     const editor = mount("**bold**", { anchor: 4 })
     expect(activeMarks(editor).bold).toBe(true)
+  })
+})
+
+describe("writing shortcuts", () => {
+  it("leaves bold at its closing mark to continue in plain text", () => {
+    const editor = mount("**重点**", { anchor: 4 })
+    toggleBold(editor)
+    editor.dispatch(editor.state.replaceSelection("正文"))
+    expect(editor.state.doc.toString()).toBe("**重点**正文")
+  })
+
+  it("numbers only selected lines and preserves selection direction", () => {
+    const editor = mount("one\ntwo\nthree", { anchor: 8, head: 0 })
+    toggleOrdered(editor)
+    expect(editor.state.doc.toString()).toBe("1. one\n2. two\nthree")
+    expect(editor.state.selection.main.anchor).toBeGreaterThan(editor.state.selection.main.head)
+    toggleOrdered(editor)
+    expect(editor.state.doc.toString()).toBe("one\ntwo\nthree")
+  })
+
+  it("preserves task completion, blank lines, indentation and quotes", () => {
+    const source = "- [x] done\n  - sub\n\n> later"
+    const editor = mount(source, { anchor: 0, head: source.length })
+    toggleTask(editor)
+    expect(editor.state.doc.toString()).toBe("- [x] done\n  - [ ] sub\n\n> - [ ] later")
+    toggleBullet(editor)
+    expect(editor.state.doc.toString()).toBe("- done\n  - sub\n\n> - later")
+  })
+
+  it("quotes a list without stripping markers", () => {
+    const editor = mount("- item", { anchor: 4 })
+    toggleQuote(editor)
+    expect(editor.state.doc.toString()).toBe("> - item")
+    expect(editor.state.selection.main.head).toBe(6)
+  })
+
+  it("keeps whitespace outside emphasis and restores the full selection", () => {
+    const editor = mount("  hello  ", { anchor: 9, head: 0 })
+    toggleBold(editor)
+    expect(editor.state.doc.toString()).toBe("  **hello**  ")
+    toggleBold(editor)
+    expect(editor.state.selection.main.anchor).toBe(9)
+    expect(editor.state.doc.toString()).toBe("  hello  ")
+  })
+
+  it("uses longer delimiters for selected code with embedded backticks", () => {
+    const editor = mount("a`b", { anchor: 0, head: 3 })
+    toggleInlineCode(editor)
+    expect(editor.state.doc.toString()).toBe("``a`b``")
+    editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: "```\nx\n```" }, selection: { anchor: 0, head: 9 } })
+    insertCodeBlock(editor)
+    expect(editor.state.doc.line(1).text).toBe("````")
+  })
+
+  it.each([
+    ["- [x] done", "- [x] done\n- [ ] "],
+    ["- [ ] ", ""],
+    ["- first\n- ", "- first\n"],
+    ["> ", ""],
+    ["1. hello", "1. hello\n2. "],
+    ["```ts", "```ts\n\n```"],
+    ["~~~", "~~~\n\n~~~"],
+  ])("continues or closes Markdown on Enter for %s", (source, expected) => {
+    const editor = mount(source, { anchor: source.length })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it("inserts a Markdown hard break inside a quoted list", () => {
+    const source = "> - item"
+    const editor = mount(source, { anchor: source.length })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }))
+    expect(editor.state.doc.toString()).toBe("> - item  \n>   ")
   })
 })

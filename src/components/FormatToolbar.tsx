@@ -230,6 +230,7 @@ export function FormatToolbar() {
   const run = (action: () => void) => () => {
     if (locked) return
     action()
+    editorBridge.current?.view?.focus()
   }
 
   const styleItems: MenuItem[] = [
@@ -252,19 +253,19 @@ export function FormatToolbar() {
   const listItems: MenuItem[] = [
     {
       id: "bullet",
-      label: t("bulletList"),
+      label: t("bulletList"), shortcut: "Ctrl+Shift+8",
       checked: marks.list === "bullet",
       run: run(() => editorBridge.current?.bullet()),
     },
     {
       id: "ordered",
-      label: t("orderedList"),
+      label: t("orderedList"), shortcut: "Ctrl+Shift+7",
       checked: marks.list === "ordered",
       run: run(() => editorBridge.current?.ordered()),
     },
     {
       id: "task",
-      label: t("taskList"),
+      label: t("taskList"), shortcut: "Ctrl+Shift+9",
       checked: marks.list === "task",
       run: run(() => editorBridge.current?.task()),
     },

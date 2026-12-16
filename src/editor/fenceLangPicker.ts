@@ -117,6 +117,7 @@ class FenceLangPickerHost {
       this.renderList()
     })
     this.input.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return
       if (event.key === "Escape") {
         event.preventDefault()
         this.input.blur()

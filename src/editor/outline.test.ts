@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { extractOutline, outlineHasChildren, outlineIsVisible, parseOutline } from "./outline"
+import { extractOutline, outlineHasChildren, outlineIsVisible, parseOutline, sectionBody } from "./outline"
 
 describe("extractOutline", () => {
   it("indexes real TOCs and visible headings only, preserving normalized editor coordinates", () => {
@@ -51,4 +51,21 @@ describe("extractOutline", () => {
     expect(outlineIsVisible(headings, 3, collapsed)).toBe(false)
     expect(outlineIsVisible(headings, 4, collapsed)).toBe(true)
   })
+})
+
+it("bounds chapter bodies by real top-level headings and preserves Markdown spaces", () => {
+  const markdown = [
+    "---", "title: Sample", "---", "# Start", "", "    indented code", "",
+    "```md", "# fake", "```", "", "Text  ", "", "### Skipped levels", "",
+    "Next", "", "Setext", "======", "", "> # Quoted", "", "Tail", "",
+  ].join("\n")
+  const { sections } = parseOutline(markdown)
+  expect([...sections.keys()]).toEqual(["start", "skipped-levels", "setext"])
+  const read = (slug: string) => {
+    const body = sectionBody(markdown, sections.get(slug)!)
+    return body && markdown.slice(body.from, body.to)
+  }
+  expect(read("start")).toBe("    indented code\n\n```md\n# fake\n```\n\nText  ")
+  expect(read("skipped-levels")).toBe("Next")
+  expect(read("setext")).toBe("> # Quoted\n\nTail")
 })

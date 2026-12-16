@@ -1,7 +1,7 @@
 import { moveLineDown, moveLineUp, redo, selectAll, undo } from "@codemirror/commands"
 import type { EditorState, StateEffect } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
-import { useEffect, useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 import { documents } from "../docs"
 import { editorBridge, type EditorHandle, type EditorViewState } from "../editor/bridge"
 import { applyScrollTop } from "../editor/scrollRestore"
@@ -74,6 +74,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
     // Selection-only moves only need the line; skip allocating the full document string.
     const text = update.docChanged ? update.state.doc.toString() : ""
     editorBridge.onDoc(currentId, text, line, update.docChanged)
+    editorBridge.notify()
   })
   const view = new EditorView({ parent, state: createState("", editorExtensions(listener)) })
 
@@ -84,7 +85,12 @@ function createHandle(parent: HTMLElement): EditorHandle {
 
   return {
     view,
+    getDocument() {
+      return currentId ? { id: currentId, generation: generations.get(currentId) ?? 0 } : null
+    },
     open(spec: OpenSpec) {
+      const switching = spec.id !== currentId
+      const restoreFocus = switching && !document.activeElement?.matches("input, textarea, [contenteditable=true]:not(.cm-content), [role=dialog] *")
       if (currentId) rememberScroll(currentId)
       if (generations.get(spec.id) !== spec.generation) {
         states.delete(spec.id)
@@ -111,6 +117,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       const snapshot = snapshots.get(spec.id)
       const effects = [
         ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
+        ...(readOnly ? [tableEditEffect.of(null)] : []),
         spellcheckCompartment.reconfigure(spellcheckExtension(useWorkspace.getState().spellcheck)),
         ...(snapshot ? [snapshot] : []),
       ]
@@ -133,9 +140,10 @@ function createHandle(parent: HTMLElement): EditorHandle {
       // its jump only after switching documents and restoring that tab's view.
       if (pendingJump?.id === spec.id) this.scrollTo(pendingJump.pos)
       pendingJump = null
-      view.focus()
+      if (restoreFocus) view.focus()
     },
     insert(text) {
+      if (view.state.readOnly || useWorkspace.getState().readOnlyMode) return
       const selection = view.state.selection.main
       view.dispatch({
         changes: { from: selection.from, to: selection.to, insert: text },
@@ -144,6 +152,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       view.focus()
     },
     scrollTo(pos) {
+      view.scrollDOM.dispatchEvent(new Event("vialo-navigate"))
       const clamped = Math.max(0, Math.min(pos, view.state.doc.length))
       view.dispatch({
         selection: { anchor: clamped },
@@ -162,10 +171,10 @@ function createHandle(parent: HTMLElement): EditorHandle {
       }
     },
     undo() {
-      undo(view)
+      if (!view.state.readOnly) undo(view)
     },
     redo() {
-      redo(view)
+      if (!view.state.readOnly) redo(view)
     },
     cut() {
       void cutSelection(view)
@@ -198,7 +207,11 @@ function createHandle(parent: HTMLElement): EditorHandle {
       void pasteAsPlain(view)
     },
     pickImage() {
-      pickImageFile((file) => editorBridge.onImage(file))
+      if (view.state.readOnly) return
+      const target = view.state.doc
+      pickImageFile((file) => {
+        if (!view.state.readOnly && target === view.state.doc) editorBridge.onImage(file)
+      })
     },
     insertTable() {
       insertTable(view)
@@ -255,15 +268,6 @@ function createHandle(parent: HTMLElement): EditorHandle {
       typewriter = on
       view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
     },
-    setReadOnly(on) {
-      readOnly = on
-      view.dispatch({
-        effects: [
-          ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
-          ...(on ? [tableEditEffect.of(null)] : []),
-        ],
-      })
-    },
     setSpellcheck(on) {
       view.dispatch({ effects: spellcheckCompartment.reconfigure(spellcheckExtension(on)) })
     },
@@ -310,7 +314,7 @@ export function EditorPane({
   const smartPaste = useWorkspace((state) => state.smartPaste)
   const restoredKey = useRef<string | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!host.current) return
     const next = createHandle(host.current)
     handle.current = next
@@ -321,7 +325,7 @@ export function EditorPane({
     }
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const doc = documents.get(id)
     if (!doc) return
     const path = useWorkspace.getState().tabs.find((tab) => tab.id === id)?.path ?? null

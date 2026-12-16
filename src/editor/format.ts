@@ -87,14 +87,42 @@ function wrap(view: EditorView, marker: string, nodeName: string): boolean {
     return true
   }
 
-  const { from, to, anchor, head } = state.selection.main
+  const range = state.selection.main
+  if (range.empty) {
+    // Pressing the same shortcut at the closing mark resumes plain writing.
+    const node = syntaxTree(state).resolve(range.head, 1)
+    if (node.parent?.name === nodeName && node.from === range.head &&
+        node.parent.lastChild?.from === node.from) {
+      view.dispatch({ selection: { anchor: node.to }, scrollIntoView: true })
+      return true
+    }
+  }
   const pair = selectedWrapper(view, nodeName)
+  const selected = state.sliceDoc(range.from, range.to)
+  if (selected && !selected.trim() && nodeName !== "InlineCode") return false
+  let from = range.from
+  let to = range.to
+  let delimiter = marker
+  let padding = ""
+  if (nodeName === "InlineCode") {
+    const longest = (selected.match(/`+/g) ?? []).reduce((size, run) => Math.max(size, run.length), 0)
+    delimiter = marker.repeat(longest + 1)
+    if (/^`|`$/.test(selected) || /^ .* $/.test(selected)) padding = " "
+  } else {
+    from += selected.length - selected.trimStart().length
+    to -= selected.length - selected.trimEnd().length
+  }
   const changes = state.changes(pair
     ? [{ from: pair.open.from, to: pair.open.to }, { from: pair.close.from, to: pair.close.to }]
-    : [{ from, insert: marker }, { from: to, insert: marker }])
+    : [{ from, insert: delimiter + padding }, { from: to, insert: padding + delimiter }])
+  const offset = delimiter.length + padding.length
+  const reverse = range.anchor > range.head
   const transaction = state.update({
     changes,
-    selection: pair ? state.selection.map(changes) : EditorSelection.single(anchor + marker.length, head + marker.length),
+    selection: pair ? state.selection.map(changes)
+      : EditorSelection.single((reverse ? to : from) + offset, (reverse ? from : to) + offset),
+    userEvent: "input.format",
+    scrollIntoView: true,
   })
   view.dispatch(transaction)
   lastWrap.set(view, {
@@ -110,59 +138,61 @@ function wrap(view: EditorView, marker: string, nodeName: string): boolean {
 function selectedLines(view: EditorView) {
   const selection = view.state.selection.main
   const start = view.state.doc.lineAt(selection.from).number
-  const end = view.state.doc.lineAt(selection.to).number
+  // A selection ending at column zero does not include that next paragraph.
+  const end = view.state.doc.lineAt(selection.empty ? selection.to : selection.to - 1).number
   const lines = []
   for (let number = start; number <= end; number += 1) lines.push(view.state.doc.line(number))
   return lines
 }
 
-function stripBlockPrefix(text: string) {
-  return text
-    .replace(/^#{1,6}[ \t]+/, "")
-    .replace(/^>\s?/, "")
-    .replace(/^([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
-}
-
-function leadingMarkupLength(text: string) {
-  const match = /^(#{1,6}[ \t]+|>\s?|([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?)/.exec(text)
-  return match ? match[0].length : 0
-}
-
-function toggleLinePrefix(view: EditorView, prefix: string, pattern: RegExp) {
-  if (!canEdit(view)) return false
-  const lines = selectedLines(view)
-  const allOn = lines.every((line) => pattern.test(line.text))
-  const head = view.state.selection.main.head
-  const focus = view.state.doc.lineAt(head)
-  const focusLine = lines.find((line) => line.number === focus.number) ?? lines[0]
-  const relative = Math.max(0, head - focusLine.from)
-
-  let deltaBefore = 0
-  let focusNext = focusLine.text
-  const changes = lines.map((line) => {
-    const next = allOn ? line.text.replace(pattern, "") : `${prefix}${stripBlockPrefix(line.text)}`
-    if (line.number < focusLine.number) deltaBefore += next.length - (line.to - line.from)
-    if (line.number === focusLine.number) focusNext = next
-    return { from: line.from, to: line.to, insert: next }
-  })
-
-  const newFrom = focusLine.from + deltaBefore
-  let cursor: number
-  if (allOn) {
-    const removed = leadingMarkupLength(focusLine.text)
-    cursor = newFrom + Math.max(0, relative - removed)
-  } else {
-    const oldMarkup = leadingMarkupLength(focusLine.text)
-    const contentOffset = Math.max(0, relative - oldMarkup)
-    const contentLen = Math.max(0, focusNext.length - prefix.length)
-    cursor = newFrom + prefix.length + Math.min(contentOffset, contentLen)
-  }
-
+function applyPrefixes(view: EditorView, edits: { from: number; to: number; insert: string }[]) {
+  if (!edits.length) return false
+  const { state } = view
+  const changes = state.changes(edits)
+  const { anchor, head } = state.selection.main
   view.dispatch({
     changes,
-    selection: { anchor: cursor },
+    selection: EditorSelection.single(changes.mapPos(anchor, 1), changes.mapPos(head, 1)),
+    userEvent: "input.format",
+    scrollIntoView: true,
   })
   return true
+}
+
+const listPrefix = /^(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/
+
+function toggleLinePrefix(view: EditorView, kind: ListKind | "quote") {
+  if (!canEdit(view)) return false
+  const lines = selectedLines(view)
+  const items = lines.filter((line) => lines.length === 1 || line.text.trim()).map((line) => {
+    const indent = /^[ \t]*/.exec(line.text)![0]
+    const text = line.text.slice(indent.length)
+    const quote = kind === "quote" ? "" : /^(?:>[ \t]?)+/.exec(text)?.[0] ?? ""
+    const body = text.slice(quote.length)
+    const marker = (kind === "quote" ? /^>[ \t]?/ : listPrefix).exec(body)?.[0] ?? ""
+    const from = line.from + indent.length + quote.length
+    return { from, marker, indent, matches: kind === "quote" ? !!marker : listKind(body) === kind }
+  })
+  const remove = items.every((item) => item.matches)
+  const numbers = new Map<number, number>()
+  const edits = items.map(({ from, marker, indent, matches }) => {
+    let insert = ""
+    if (!remove) {
+      if (kind === "ordered") {
+        const depth = indent.length
+        for (const level of numbers.keys()) if (level > depth) numbers.delete(level)
+        const number = (numbers.get(depth) ?? 0) + 1
+        numbers.set(depth, number)
+        insert = number + ". "
+      } else if (matches) {
+        insert = marker
+      } else {
+        insert = kind === "quote" ? "> " : kind === "task" ? "- [ ] " : "- "
+      }
+    }
+    return { from, to: from + marker.length, insert }
+  })
+  return applyPrefixes(view, edits)
 }
 
 export function toggleBold(view: EditorView): boolean {
@@ -196,34 +226,32 @@ export function insertLink(view: EditorView): boolean {
 
 export function setHeading(view: EditorView, level: number): boolean {
   if (!canEdit(view)) return false
-  const line = view.state.doc.lineAt(view.state.selection.main.head)
-  const stripped = line.text.replace(/^#{1,6}[ \t]+/, "").replace(/\s+#+\s*$/, "")
-  const current = /^(#{1,6})[ \t]+/.exec(line.text)
-  const next =
-    current && current[1].length === level
-      ? stripped
-      : `${"#".repeat(level)} ${stripped}`
-  view.dispatch({
-    changes: { from: line.from, to: line.to, insert: next },
-    selection: { anchor: line.from + next.length },
+  const lines = selectedLines(view)
+  const items = lines.filter((line) => lines.length === 1 || line.text.trim()).map((line) => {
+    const indent = /^ {0,3}/.exec(line.text)![0]
+    const match = /^(#{1,6})(?:[ \t]+|$)/.exec(line.text.slice(indent.length))
+    return { from: line.from + indent.length, marker: match?.[0] ?? "", level: match?.[1].length ?? 0 }
   })
-  return true
+  const clear = !level || items.every((item) => item.level === level)
+  return applyPrefixes(view, items.filter((item) => !clear || item.level).map((item) => ({
+    from: item.from, to: item.from + item.marker.length, insert: clear ? "" : "#".repeat(level) + " ",
+  })))
 }
 
 export function toggleQuote(view: EditorView): boolean {
-  return toggleLinePrefix(view, "> ", /^>\s?/)
+  return toggleLinePrefix(view, "quote")
 }
 
 export function toggleBullet(view: EditorView): boolean {
-  return toggleLinePrefix(view, "- ", /^[-*+]\s+/)
+  return toggleLinePrefix(view, "bullet")
 }
 
 export function toggleOrdered(view: EditorView): boolean {
-  return toggleLinePrefix(view, "1. ", /^\d+\.\s+/)
+  return toggleLinePrefix(view, "ordered")
 }
 
 export function toggleTask(view: EditorView): boolean {
-  return toggleLinePrefix(view, "- [ ] ", /^[-*+]\s+\[[ xX]\]\s+/)
+  return toggleLinePrefix(view, "task")
 }
 
 export function insertHorizontalRule(view: EditorView): boolean {
@@ -238,15 +266,7 @@ export function insertHorizontalRule(view: EditorView): boolean {
 }
 
 export function clearHeading(view: EditorView): boolean {
-  if (!canEdit(view)) return false
-  const line = view.state.doc.lineAt(view.state.selection.main.head)
-  const stripped = line.text.replace(/^#{1,6}[ \t]+/, "").replace(/\s+#+\s*$/, "")
-  if (stripped === line.text) return false
-  view.dispatch({
-    changes: { from: line.from, to: line.to, insert: stripped },
-    selection: { anchor: line.from + stripped.length },
-  })
-  return true
+  return setHeading(view, 0)
 }
 
 export function insertCodeBlock(view: EditorView, language = ""): boolean {
@@ -254,9 +274,13 @@ export function insertCodeBlock(view: EditorView, language = ""): boolean {
   const selection = view.state.selection.main
   const selected = view.state.doc.sliceString(selection.from, selection.to)
   const lang = language.trim()
-  const body = selected || ""
-  const insert = `\`\`\`${lang}\n${body}\n\`\`\`\n`
-  const cursor = selection.from + 3 + lang.length + 1 + body.length
+  const size = (selected.match(/^[ \t]*`{3,}/gm) ?? [])
+    .reduce((length, run) => Math.max(length, run.trim().length + 1), 3)
+  const fence = "`".repeat(size)
+  const body = selected.endsWith("\n") ? selected.slice(0, -1) : selected
+  const prefix = selection.from > view.state.doc.lineAt(selection.from).from ? "\n" : ""
+  const insert = prefix + fence + lang + "\n" + body + "\n" + fence + "\n"
+  const cursor = selection.from + prefix.length + size + lang.length + 1 + body.length
   view.dispatch({
     changes: { from: selection.from, to: selection.to, insert },
     selection: { anchor: cursor },
@@ -423,7 +447,7 @@ export function setFenceLanguage(view: EditorView, fence: FenceInfo, language: s
 
 export function currentHeadingLevel(view: EditorView): number {
   const line = view.state.doc.lineAt(view.state.selection.main.head)
-  const match = /^(#{1,6})[ \t]+/.exec(line.text)
+  const match = /^ {0,3}(#{1,6})(?:[ \t]+|$)/.exec(line.text)
   return match ? match[1].length : 0
 }
 
@@ -431,8 +455,12 @@ export type ListKind = "bullet" | "ordered" | "task"
 
 export function currentListKind(view: EditorView): ListKind | null {
   const line = view.state.doc.lineAt(view.state.selection.main.head).text
-  if (/^[-*+]\s+\[[ xX]\]\s+/.test(line)) return "task"
-  if (/^\d+\.\s+/.test(line)) return "ordered"
+  return listKind(line.replace(/^[ \t]*(?:>[ \t]?)*[ \t]*/, ""))
+}
+
+function listKind(line: string): ListKind | null {
+  if (/^(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+/.test(line)) return "task"
+  if (/^\d+[.)]\s+/.test(line)) return "ordered"
   if (/^[-*+]\s+/.test(line)) return "bullet"
   return null
 }

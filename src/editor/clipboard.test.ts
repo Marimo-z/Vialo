@@ -41,3 +41,17 @@ describe("clipboard helpers", () => {
     view.destroy()
   })
 })
+
+it("ignores a late paste after switching editor documents", async () => {
+  const view = new EditorView({ state: EditorState.create({ doc: "first" }) })
+  vi.stubGlobal("navigator", { clipboard: { readText: async () => "late" } })
+  try {
+    const pending = pasteClipboard(view, false)
+    view.setState(EditorState.create({ doc: "second" }))
+    await pending
+    expect(view.state.doc.toString()).toBe("second")
+  } finally {
+    view.destroy()
+    vi.unstubAllGlobals()
+  }
+})

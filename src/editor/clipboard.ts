@@ -1,6 +1,6 @@
 import type { EditorView } from "@codemirror/view"
 import { finalizeRenderedMarkdown, workspaceRenderOptions } from "../export/markdown"
-import { formatSmartPaste } from "./smartPaste"
+import { smartPasteForSelection } from "./smartPaste"
 
 async function writeClipboard(text: string) {
   await navigator.clipboard.writeText(text)
@@ -21,6 +21,8 @@ function insertAtSelection(view: EditorView, text: string) {
   view.dispatch({
     changes: { from: selection.from, to: selection.to, insert: text },
     selection: { anchor: selection.from + text.length },
+    userEvent: "input.paste",
+    scrollIntoView: true,
   })
   view.focus()
 }
@@ -32,20 +34,24 @@ export async function copySelection(view: EditorView) {
 }
 
 export async function cutSelection(view: EditorView) {
-  const selection = view.state.selection.main
-  if (selection.empty) return
+  const { selection: ranges, doc, readOnly } = view.state
+  const selection = ranges.main
+  if (readOnly || selection.empty) return
   const text = view.state.doc.sliceString(selection.from, selection.to)
   await writeClipboard(text)
+  if (view.state.readOnly || view.state.doc !== doc) return
   view.dispatch({ changes: { from: selection.from, to: selection.to, insert: "" } })
   view.focus()
 }
 
 /** Paste with smart-paste transforms when enabled. */
 export async function pasteClipboard(view: EditorView, smartPasteOn: boolean) {
+  const { doc, selection: ranges, readOnly } = view.state
+  if (readOnly) return
   const text = await readClipboard()
-  const selection = view.state.selection.main
-  const selected = view.state.doc.sliceString(selection.from, selection.to)
-  const next = smartPasteOn ? formatSmartPaste(text, selected) ?? text : text
+  if (view.state.readOnly || view.state.doc !== doc || !ranges.eq(view.state.selection)) return
+  const raw = text.replace(/\r\n?/g, "\n")
+  const next = smartPasteOn ? smartPasteForSelection(view.state, raw) ?? raw : raw
   insertAtSelection(view, next)
 }
 
@@ -62,7 +68,7 @@ export async function copyAsPlain(view: EditorView) {
 }
 
 export async function pasteAsPlain(view: EditorView) {
-  insertAtSelection(view, await readClipboard())
+  await pasteClipboard(view, false)
 }
 
 /** Open a system file picker and hand the image to the workspace insert path. */

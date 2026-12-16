@@ -88,12 +88,35 @@ export function toggleTypewriterMode() {
   persistPreference()
 }
 
+/** Remember the visible line before React resizes the editor and CodeMirror reflows it. */
+function preserveReadingPosition() {
+  const view = editorBridge.current?.view
+  if (!view || !view.scrollDOM.scrollTop) return
+  const doc = view.state.doc
+  const top = view.scrollDOM.scrollTop - view.documentPadding.top
+  const block = view.lineBlockAtHeight(Math.max(0, top))
+  const fraction = (top - block.top) / Math.max(1, block.height)
+  const selection = view.state.selection
+  const restore = () => {
+    if (editorBridge.current?.view !== view || view.state.doc !== doc || !view.state.selection.eq(selection)) return
+    const line = view.lineBlockAt(block.from)
+    const target = view.documentPadding.top + line.top + line.height * fraction
+    if (Math.abs(view.scrollDOM.scrollTop - target) > 1) view.scrollDOM.scrollTop = target
+  }
+  requestAnimationFrame(() => {
+    restore()
+    requestAnimationFrame(restore)
+  })
+}
+
 export function toggleSource() {
   const state = useWorkspace.getState()
   const tab = state.tabs.find((item) => item.id === state.activeId)
   if (!tab) return
-  // Leaving split should not flip the saved source/live preference.
+  preserveReadingPosition()
+  // The source command explicitly selects source when leaving split.
   if (state.splitPreview) {
+    state.setTabs(state.tabs.map((item) => item.id === tab.id ? { ...item, sourceMode: true } : item))
     state.setSplitPreview(false)
     persistPreference()
     return
@@ -102,6 +125,7 @@ export function toggleSource() {
 }
 
 export function toggleSplitPreview() {
+  preserveReadingPosition()
   // Split forces the left pane into source via App (`sourceMode || splitPreview`).
   // Do not write that into the tab — exiting split must restore the prior mode.
   useWorkspace.getState().setSplitPreview(!useWorkspace.getState().splitPreview)
@@ -109,9 +133,9 @@ export function toggleSplitPreview() {
 }
 
 export function toggleReadOnlyMode() {
+  preserveReadingPosition()
   const next = !useWorkspace.getState().readOnlyMode
   useWorkspace.getState().setReadOnlyMode(next)
-  editorBridge.current?.setReadOnly(next)
   persistPreference()
 }
 

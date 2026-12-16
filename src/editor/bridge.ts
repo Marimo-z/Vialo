@@ -15,6 +15,7 @@ export type ContextMenuInfo = {
 
 export type EditorHandle = {
   view: EditorView | null
+  getDocument(): { id: string; generation: number } | null
   open(spec: {
     id: string
     text: string
@@ -63,7 +64,6 @@ export type EditorHandle = {
   alert(kind: AlertKind): void
   rule(): void
   setTypewriter(on: boolean): void
-  setReadOnly(on: boolean): void
   setSpellcheck(on: boolean): void
   setPreviewOptions(options: { inlineMath: boolean; blockMath: boolean; mermaidDiagrams: boolean }): void
   setBehavior(autoPair: boolean, smartPaste: boolean): void
@@ -73,14 +73,36 @@ export type EditorHandle = {
 
 export const editorBridge: {
   current: EditorHandle | null
+  subscribe: (listener: () => void) => () => void
+  notify: () => void
   onDoc: (id: string, text: string, line: number, docChanged: boolean) => void
   onImage: (file: File) => void
   onLink: (url: string) => void
   onContextMenu: (info: ContextMenuInfo) => void
 } = {
   current: null,
+  subscribe(listener) {
+    listeners.add(listener)
+    return () => { listeners.delete(listener) }
+  },
+  notify() {
+    for (const listener of listeners) listener()
+  },
   onDoc: () => undefined,
   onImage: () => undefined,
   onLink: () => undefined,
   onContextMenu: () => undefined,
+}
+
+const listeners = new Set<() => void>()
+
+const editingCommands = new Set([
+  "undo", "redo", "cut", "paste", "pastePlain", "lineUp", "lineDown",
+  "h1", "h2", "h3", "h4", "h5", "h6", "paragraph", "quote", "bullet", "ordered", "task",
+  "alertNote", "alertTip", "alertImportant", "alertWarning", "alertCaution", "rule",
+  "bold", "italic", "strike", "code", "link", "clearMarks", "image", "table", "codeBlock", "mathBlock",
+])
+
+export function requiresEditing(id: string) {
+  return editingCommands.has(id)
 }

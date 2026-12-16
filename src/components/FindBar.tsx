@@ -38,6 +38,7 @@ export function FindBar() {
     const view = editorBridge.current?.view
     const match = matches?.[index]
     if (!view || !match) return
+    view.scrollDOM.dispatchEvent(new Event("vialo-navigate"))
     view.dispatch({ selection: { anchor: match.from, head: match.to }, scrollIntoView: true })
     // Re-run when the query or the requested match changes, not on every keystroke.
   }, [caseSensitive, index, query, regexp, version])
