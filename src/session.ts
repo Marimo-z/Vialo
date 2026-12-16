@@ -8,7 +8,8 @@ type PatchBuilder = () => SessionPatch
 let buildPatch: PatchBuilder | null = null
 let timer = 0
 let chain: Promise<void> = Promise.resolve()
-let dirty = false
+let revision = 0
+let generation = 0
 
 /** Wire how the current UI state becomes a SessionPatch. Call once at startup. */
 export function configureSessionPersist(builder: PatchBuilder) {
@@ -67,50 +68,49 @@ export function buildSessionPatch(
   }
 }
 
-async function writeSession() {
-  if (!buildPatch) return
-  await api.saveSession(buildPatch())
-  dirty = false
-}
-
+// A previous write must never acknowledge a newer preference change.
 function runWrite() {
-  chain = chain.catch(() => undefined).then(() => writeSession()).catch(() => undefined)
+  const owner = generation
+  chain = chain.catch(() => undefined).then(async () => {
+    if (!buildPatch || owner !== generation) return
+    const writing = revision
+    try {
+      await api.saveSession(buildPatch())
+    } catch (error) {
+      if (owner === generation && writing === revision) schedule(4000)
+      throw error
+    }
+  })
   return chain
 }
 
-/** Debounced persist; coalesces rapid preference toggles. */
-export function queuePersistSession() {
-  dirty = true
+function schedule(delay: number) {
   window.clearTimeout(timer)
   timer = window.setTimeout(() => {
-    void runWrite()
-  }, DEBOUNCE_MS)
-}
-
-/** Flush immediately (app quit / critical paths). */
-export async function flushPersistSession() {
-  window.clearTimeout(timer)
-  timer = 0
-  await runWrite()
-}
-
-export function isSessionPersistDirty() {
-  return dirty
-}
-
-export function clearSessionPersistTimer() {
-  window.clearTimeout(timer)
-  timer = 0
+    timer = 0
+    // Retry in the background. Explicit flushes report errors to the caller.
+    void runWrite().catch(() => undefined)
+  }, delay)
 }
 
 export function persistPreference() {
-  queuePersistSession()
+  revision++
+  schedule(DEBOUNCE_MS)
 }
 
-export async function flushPreferences() {
-  try {
-    await flushPersistSession()
-  } catch {
-    /* Local prefs still apply if disk write fails. */
-  }
+export async function flushPersistSession() {
+  let writing: number
+  do {
+    window.clearTimeout(timer)
+    timer = 0
+    writing = revision
+    await runWrite()
+  } while (writing !== revision)
+}
+
+export function stopSessionPersist() {
+  generation++
+  window.clearTimeout(timer)
+  timer = 0
+  buildPatch = null
 }

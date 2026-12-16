@@ -284,4 +284,4 @@ export function openGlobalSearch() {
 }
 
 // Re-export for callers that only need the persist knobs.
-export { flushPreferences, persistPreference } from "./session"
+export { persistPreference } from "./session"

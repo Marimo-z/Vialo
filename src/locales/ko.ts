@@ -109,7 +109,6 @@ export const ko = {
   saveFailed: "노트를 저장할 수 없습니다",
   recoveryFailed: "로컬 복원 사본을 읽거나 쓸 수 없습니다",
   recoveredDraft: "초안을 복원했습니다",
-  quitBody: "저장하지 않은 새 노트가 있습니다. 종료하면 이 내용이 사라집니다.",
   stillQuit: "그래도 종료",
   closeDirty: "저장하지 않은 노트 닫기",
   closeDirtyBody: "이 새 노트는 아직 저장되지 않았습니다.",

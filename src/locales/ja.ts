@@ -109,7 +109,6 @@ export const ja = {
   saveFailed: "ノートを保存できませんでした",
   recoveryFailed: "ローカルの復元コピーを読み書きできません",
   recoveredDraft: "下書きを復元しました",
-  quitBody: "未保存の新規ノートがあります。終了すると内容は失われます。",
   stillQuit: "それでも終了",
   closeDirty: "未保存のノートを閉じる",
   closeDirtyBody: "この新規ノートはまだ保存されていません。",

@@ -203,8 +203,15 @@ export const api = {
     invoke<string>("write_image", { notePath, bytesB64, ext }),
   exposeImage: (path: string) => invoke<string>("expose_image", { path }),
   readBytes: (path: string) => invoke<FileBytes>("read_bytes", { path }),
-  saveNoteAs: (title: string, text: string, lineEnding: LineEnding, suggestedName: string, currentRoot: string | null, notePath: string | null, images: ImageEdit[]) =>
-    invoke<SavedNote | null>("save_note_as", { title, text, lineEnding, suggestedName, currentRoot, notePath, images }),
+  saveNoteAs: (request: {
+    title: string
+    text: string
+    lineEnding: LineEnding
+    suggestedName: string
+    currentRoot: string | null
+    notePath: string | null
+    images: ImageEdit[]
+  }) => invoke<SavedNote | null>("save_note_as", { request }),
   exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[]) =>
     invoke<string | null>("export_html", { title, html, suggestedName, notePath, images }),
   searchNotes: (root: string, query: string) => invoke<SearchHit[]>("search_notes", { root, query }),

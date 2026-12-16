@@ -127,7 +127,7 @@ describe("closing and reopening documents", () => {
     await choose("save")
     await choose("as")
     expect(await quit).toBe(true)
-    expect(vi.mocked(api.saveNoteAs).mock.calls[0][1]).toBe("另存此版本")
+    expect(vi.mocked(api.saveNoteAs).mock.calls[0][0].text).toBe("另存此版本")
     expect(documents.isDirty(id)).toBe(false)
     expect(useWorkspace.getState().tabs[0].path).toBe("D:\\backup\\copy.md")
   })

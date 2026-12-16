@@ -7,7 +7,7 @@ import { api } from "../api"
 import { useAiSession } from "../ai/session"
 import { documents } from "../docs"
 import { t } from "../i18n"
-import { useWorkspace } from "../store"
+import { askDialog, useWorkspace } from "../store"
 import { deleteEntry, newUntitled, openTabFromNote, prepareToQuit, startWorkspace } from "../workspace"
 import { CommandPalette } from "./CommandPalette"
 import { Prompt } from "./Prompt"
@@ -207,4 +207,17 @@ it("gives nested model settings focus and dismisses only the innermost dialog", 
   } finally {
     useAiSession.setState({ loaded })
   }
+})
+
+it("queues concurrent prompts and resolves each exactly once", async () => {
+  const show = (title: string) => askDialog({ title, actions: [{ id: "cancel", label: "Cancel" }] })
+  const first = flushSync(() => show("First"))
+  const second = flushSync(() => show("Second"))
+  expect(document.querySelector(".dialog h2")?.textContent).toBe("First")
+  key("Escape")
+  expect((await first).action).toBe("cancel")
+  expect(document.querySelector(".dialog h2")?.textContent).toBe("Second")
+  key("Escape")
+  expect((await second).action).toBe("cancel")
+  expect(useWorkspace.getState().dialog).toBeNull()
 })

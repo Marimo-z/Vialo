@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
 import { BackToTop } from "./components/BackToTop"
-import { AiPanel } from "./components/AiPanel"
 import { CommandPalette } from "./components/CommandPalette"
 import { EditorContextMenu } from "./components/EditorContextMenu"
 import { EditorPane } from "./components/EditorPane"
@@ -9,9 +8,7 @@ import { FormatToolbar } from "./components/FormatToolbar"
 import { FrontmatterBar } from "./components/FrontmatterBar"
 import { SelectionAiBar } from "./components/SelectionAiBar"
 import { MenuBar } from "./components/MenuBar"
-import { PreviewPane } from "./components/PreviewPane"
 import { Prompt, Toast } from "./components/Prompt"
-import { SettingsPanel } from "./components/SettingsPanel"
 import { AboutDialog } from "./components/AboutDialog"
 import { ShortcutsHelp } from "./components/ShortcutsHelp"
 import { Sidebar } from "./components/Sidebar"
@@ -27,7 +24,14 @@ import { parentDir } from "./lib/paths"
 import { useWorkspace } from "./store"
 import { applyDocumentLang, applyTheme, applyTypography, startWorkspace, syncWindowTitle } from "./workspace"
 
+const SettingsPanel = lazy(() => import("./components/SettingsPanel").then(module => ({ default: module.SettingsPanel })))
+
+const AiPanel = lazy(() => import("./components/AiPanel").then(module => ({ default: module.AiPanel })))
+
+const PreviewPane = lazy(() => import("./components/PreviewPane").then(module => ({ default: module.PreviewPane })))
+
 export function App() {
+  const settingsOpen = useWorkspace(state => state.settingsOpen)
   const ready = useWorkspace((state) => state.ready)
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
@@ -113,18 +117,18 @@ export function App() {
                 noteDir={noteDir}
                 sourceMode={active.sourceMode || splitPreview}
               />
-              {splitPreview ? (
-                <PreviewPane id={active.id} noteDir={noteDir} outlineJump={outlineJump} />
-              ) : null}
-              {showBackToTop && <BackToTop id={active.id} split={splitPreview} />}
+              <Suspense fallback={null}>
+                {splitPreview && <PreviewPane id={active.id} noteDir={noteDir} outlineJump={outlineJump} />}
+                {showBackToTop && <BackToTop id={active.id} split={splitPreview} />}
+              </Suspense>
             </div>
           ) : <Welcome />}
           <StatusBar />
         </div>
-        {aiPanelOpen ? <AiPanel width={panels.right} maxWidth={panels.rightMax} /> : null}
+        {aiPanelOpen && <Suspense fallback={null}><AiPanel width={panels.right} maxWidth={panels.rightMax} /></Suspense>}
       </div>
       <Prompt />
-      <SettingsPanel />
+      {settingsOpen && <Suspense fallback={null}><SettingsPanel /></Suspense>}
       <ShortcutsHelp />
       <AboutDialog />
       <CommandPalette />

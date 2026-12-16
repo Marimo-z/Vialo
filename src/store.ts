@@ -286,12 +286,18 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setFind: (findOpen, replace) => set((state) => ({ findOpen, replaceOpen: !state.readOnlyMode && (replace ?? state.replaceOpen) })),
   setStatus: (status) => set({ status }),
   setToast: (toast) => set({ toast }),
-  setDialog: (dialog) => set({ dialog }),
+  setDialog: (dialog) => set({ dialog: dialog ?? pendingDialogs.shift() ?? null }),
 }))
+
+// Background prompts must not orphan the promise of the visible dialog.
+const pendingDialogs: DialogRequest[] = []
 
 export function askDialog(request: Omit<DialogRequest, "resolve">): Promise<{ action: string; value: string }> {
   return new Promise((resolve) => {
-    useWorkspace.getState().setDialog({ ...request, resolve })
+    const state = useWorkspace.getState()
+    const dialog = { ...request, resolve }
+    if (state.dialog) pendingDialogs.push(dialog)
+    else state.setDialog(dialog)
   })
 }
 

@@ -1,3 +1,7 @@
+import { handleWorkspaceKey } from "./workspaceKeys"
+import { restoreOpenTabs } from "./restoreOpenTabs"
+import { captureQuitPlan } from "./quitPlan"
+import { checkForUpdates } from "./update"
 import { useAiSession } from "./ai/session"
 import { api, errorMessage, isLocaleChoice, type LineEnding, type NoteFile } from "./api"
 import {
@@ -10,13 +14,10 @@ import {
   normalizeEditorFont,
   normalizeLineHeight,
   normalizeMonoFont,
-  stepFontSize,
 } from "./appearance"
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { decodeFragment, parseOutline } from "./editor/outline"
-import { buildExportDocument } from "./export/html"
-import { workspaceRenderOptions } from "./export/markdown"
 import { bindLocaleReader, explainError, t } from "./i18n"
 import {
   baseName,
@@ -34,7 +35,6 @@ import { localImageTarget, noteImageEdits, relocateImages } from "./lib/noteReso
 import { DocumentWrites, DraftCheckpoints } from "./recovery"
 import {
   clearRecentRoots,
-  flushPreferences,
   openGlobalSearch,
   openPalette,
   openThemesFolder,
@@ -76,11 +76,9 @@ import {
 } from "./prefs"
 import {
   buildSessionPatch,
-  clearSessionPersistTimer,
+  stopSessionPersist,
   configureSessionPersist,
   flushPersistSession,
-  isSessionPersistDirty,
-  queuePersistSession,
 } from "./session"
 import { askDialog, useWorkspace, type TreeNode } from "./store"
 
@@ -90,7 +88,6 @@ export {
   applyTheme,
   applyTypography,
   clearRecentRoots,
-  flushPreferences,
   openGlobalSearch,
   openPalette,
   openThemesFolder,
@@ -574,7 +571,15 @@ async function saveAs(id: string) {
     const { text, lineEnding } = doc
     const sourcePath = tab.path ?? tab.recoveredFrom ?? null
     const images = sourcePath ? noteImageEdits(text) : []
-    const saved = await api.saveNoteAs(t("saveAs"), text, lineEnding, sourcePath ? baseName(sourcePath) : t("untitled"), useWorkspace.getState().root, sourcePath, images)
+    const saved = await api.saveNoteAs({
+      title: t("saveAs"),
+      text,
+      lineEnding,
+      suggestedName: sourcePath ? baseName(sourcePath) : t("untitled"),
+      currentRoot: useWorkspace.getState().root,
+      notePath: sourcePath,
+      images,
+    })
     if (!saved) return false
     selfWrites.remember(saved.path)
     const current = documents.get(id)
@@ -848,8 +853,10 @@ export async function exportActive() {
   if (!tab || !doc) return
   const title = noteTitle(tab.path ?? tab.recoveredFrom ?? null, t("untitled"))
   try {
+    const markdown = doc.text
+    const [{ buildExportDocument }, { workspaceRenderOptions }] = await Promise.all([import("./export/html"), import("./export/markdown")])
     const built = await buildExportDocument({
-      markdown: doc.text,
+      markdown,
       title,
       bare: useWorkspace.getState().exportBareHtml,
       ...workspaceRenderOptions(),
@@ -1058,219 +1065,6 @@ export function syncWindowTitle() {
   void api.setTitle(title)
 }
 
-function onKey(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return
-  const state = useWorkspace.getState()
-  // This is a window capture listener, so modal controls cannot stop it
-  // themselves. Let the active modal own both Escape and its input shortcuts.
-  if (state.dialog || state.shortcutsOpen || state.settingsOpen || state.paletteOpen) return
-  if (event.key === "Escape") {
-    useWorkspace.getState().setFind(false)
-    return
-  }
-  const mod = event.ctrlKey || event.metaKey
-  if (!mod) return
-  const key = event.key.toLowerCase()
-  const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
-  if (key === "," || event.key === ",") {
-    event.preventDefault()
-    useWorkspace.getState().setSettingsOpen(true)
-    return
-  }
-  if (key === "p" && event.shiftKey) {
-    event.preventDefault()
-    useWorkspace.getState().setPaletteOpen(true, "commands")
-    return
-  }
-  if (key === "p") {
-    event.preventDefault()
-    useWorkspace.getState().setPaletteOpen(true, "files")
-    return
-  }
-  if (key === "s" && event.shiftKey) {
-    event.preventDefault()
-    void saveActiveAs()
-    return
-  }
-  if (key === "s") {
-    event.preventDefault()
-    void saveActive()
-    return
-  }
-  if (key === "n" && !event.shiftKey) {
-    event.preventDefault()
-    newUntitled()
-    return
-  }
-  if (key === "o" && event.shiftKey) {
-    event.preventDefault()
-    void openFolder()
-    return
-  }
-  if (key === "o") {
-    event.preventDefault()
-    void openFile()
-    return
-  }
-  if (key === "f" && event.shiftKey) {
-    event.preventDefault()
-    openGlobalSearch()
-    return
-  }
-  if (key === "f") {
-    event.preventDefault()
-    useWorkspace.getState().setFind(true, false)
-    return
-  }
-  if (key === "h") {
-    event.preventDefault()
-    useWorkspace.getState().setFind(true, true)
-    return
-  }
-  // On US/Chinese Windows layouts Shift+Backslash reports "|" as the key.
-  if (event.shiftKey && (event.key === "\\" || event.key === "|" || event.code === "Backslash")) {
-    event.preventDefault()
-    toggleSplitPreview()
-    return
-  }
-  if (event.key === "\\") {
-    event.preventDefault()
-    toggleSource()
-    return
-  }
-  if (key === "b" && event.shiftKey) {
-    event.preventDefault()
-    toggleSidebar()
-    return
-  }
-  if (key === "a" && event.shiftKey) {
-    event.preventDefault()
-    toggleAiPanel()
-    return
-  }
-  if (event.shiftKey && /^Digit[123]$/.test(event.code)) {
-    event.preventDefault()
-    const modes = ["files", "outline", "search"] as const
-    setSidebarMode(modes[Number(event.code.slice(-1)) - 1])
-    return
-  }
-  if (key === "t" && event.shiftKey) {
-    event.preventDefault()
-    toggleToolbar()
-    return
-  }
-  if (key === "j" && event.shiftKey) {
-    event.preventDefault()
-    toggleFocusMode()
-    return
-  }
-  if (key === "y" && event.shiftKey) {
-    event.preventDefault()
-    toggleTypewriterMode()
-    return
-  }
-  if (key === "r" && event.shiftKey) {
-    event.preventDefault()
-    toggleReadOnlyMode()
-    return
-  }
-  if (event.key === "=" || event.key === "+" || event.key === "-") {
-    event.preventDefault()
-    const current = useWorkspace.getState().fontSize
-    const next = stepFontSize(current, event.key === "-" ? -1 : 1)
-    void setFontSize(next)
-    return
-  }
-  if (event.code === "Digit0" && event.shiftKey) {
-    event.preventDefault()
-    void setFontSize(19)
-    return
-  }
-  if (key === "w") {
-    event.preventDefault()
-    const id = useWorkspace.getState().activeId
-    if (id) void closeTab(id)
-    return
-  }
-  if (key === "tab") {
-    event.preventDefault()
-    cycleTab(event.shiftKey ? -1 : 1)
-    return
-  }
-  if (key === "e" && event.shiftKey) {
-    event.preventDefault()
-    void exportActive()
-    return
-  }
-  if (typing) return
-  if (key === "c" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.copyAsMarkdown()
-    return
-  }
-  if (useWorkspace.getState().readOnlyMode) return
-  if (key === "v" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.pasteAsPlain()
-    return
-  }
-  if (key === "i" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.pickImage()
-    return
-  }
-  if (key === "t" && !event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.insertTable()
-    return
-  }
-  if (key === "k" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.insertCodeBlock()
-    return
-  }
-  if (key === "m" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.insertMathBlock()
-    return
-  }
-  if (event.shiftKey && /^Digit[789]$/.test(event.code)) {
-    event.preventDefault()
-    const action = event.code === "Digit7" ? "ordered" : event.code === "Digit8" ? "bullet" : "task"
-    editorBridge.current?.[action]()
-    return
-  }
-  if (key === "x" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.strike()
-    return
-  }
-  if (key === "b") {
-    event.preventDefault()
-    editorBridge.current?.bold()
-    return
-  }
-  if (key === "i") {
-    event.preventDefault()
-    editorBridge.current?.italic()
-    return
-  }
-  if (key === "k") {
-    event.preventDefault()
-    editorBridge.current?.link()
-    return
-  }
-  if (key >= "1" && key <= "6" && !event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.heading(Number(key))
-    return
-  }
-  if (key === "0" && !event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.clearHeading()
-  }
-}
-
 function resumeAutoSave(id: string) {
   const state = useWorkspace.getState()
   if (state.autoSave && state.tabs.some(tab => tab.id === id && tab.path) && documents.isDirty(id)) scheduleSave(id)
@@ -1307,37 +1101,15 @@ export async function prepareToQuit(): Promise<boolean> {
       const tabs = useWorkspace.getState().tabs
       for (const { id } of tabs) clearSaveTimer(id)
       await Promise.all(tabs.map(({ id }) => documentWrites.settle(id)))
-      const dirtyTabs = () => useWorkspace.getState().tabs.filter(tab => documents.isDirty(tab.id))
-      const dirty = dirtyTabs()
-      const snapshots = new Map(dirty.map(tab => {
-        const { text, lineEnding } = documents.get(tab.id)!
-        return [tab.id, { text, lineEnding, path: tab.path }] as const
-      }))
-      const unchanged = () => dirtyTabs().every(tab => {
-        const snapshot = snapshots.get(tab.id)
-        const doc = documents.get(tab.id)
-        return snapshot && doc && snapshot.path === tab.path && snapshot.text === doc.text && snapshot.lineEnding === doc.lineEnding
-      })
+      const plan = captureQuitPlan()
       let discard = false
-      if (dirty.length) {
-        const drafts = dirty.every(tab => !tab.path)
-        const names = dirty.map(tab => tab.path ?? ((tab.recoveredFrom ?? t("untitled")) + " · " +
-          snapshots.get(tab.id)!.text.trim().split("\n", 1)[0].slice(0, 48)))
-        const choice = await askDialog({
-          title: t("quitTitle"),
-          body: (drafts ? t("quitDraftBody") : t("unsavedConfirmBody")) + "\n\n" + names.join("\n"),
-          actions: [
-            { id: "cancel", label: t("cancel"), tone: "ghost" },
-            { id: "discard", label: dirty.length > 1 ? t("discardAll") : t("discard"), tone: "danger" },
-            ...(drafts ? [{ id: "keep", label: t("keepDraftAndQuit"), tone: "secondary" as const }] : []),
-            { id: "save", label: dirty.length > 1 ? t("saveAll") : t("save"), tone: "primary" },
-          ],
-        })
+      if (plan.ids.length) {
+        const choice = await plan.confirm()
         if (choice.action === "cancel") return false
-        if (!unchanged()) continue
+        if (!plan.unchanged()) continue
         if (choice.action === "save") {
-          for (const { id } of dirty) {
-            if (!unchanged()) break
+          for (const id of plan.ids) {
+            if (!plan.matches(id)) break
             if (!(await saveBeforeExit(id))) return false
           }
           continue
@@ -1346,15 +1118,15 @@ export async function prepareToQuit(): Promise<boolean> {
         if (!discard && choice.action !== "keep") return false
       }
       await flushPersistSession()
-      if (!unchanged()) continue
+      if (!plan.unchanged()) continue
       try {
-        for (const id of snapshots.keys()) checkpoints.changed(id)
-        await checkpoints.flushPending(discard ? new Set(snapshots.keys()) : undefined)
+        for (const id of plan.ids) checkpoints.changed(id)
+        await checkpoints.flushPending(discard ? new Set(plan.ids) : undefined)
       } catch (error) {
         toast(t("recoveryFailed") + ": " + explain(error))
         return false
       }
-      if (unchanged()) {
+      if (plan.unchanged()) {
         ready = true
         return true
       }
@@ -1413,6 +1185,8 @@ export function startWorkspace() {
   editorBridge.onDoc = onDoc
   editorBridge.onImage = (file) => { void insertImage(file) }
   editorBridge.onLink = (url) => { void openLink(url) }
+  const commands = { saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab, exportActive }
+  const onKey = (event: KeyboardEvent) => handleWorkspaceKey(event, commands)
   window.addEventListener("keydown", onKey, true)
   cleanups.push(() => window.removeEventListener("keydown", onKey, true))
   const media = window.matchMedia("(prefers-color-scheme: dark)")
@@ -1429,13 +1203,7 @@ export function startWorkspace() {
   }
   window.addEventListener("languagechange", onLanguage)
   cleanups.push(() => window.removeEventListener("languagechange", onLanguage))
-  const timer = window.setInterval(() => {
-    if (isSessionPersistDirty()) queuePersistSession()
-  }, 4000)
-  cleanups.push(() => {
-    window.clearInterval(timer)
-    clearSessionPersistTimer()
-  })
+  cleanups.push(stopSessionPersist)
 
   void api.onFilesChanged((paths) => { void onFilesChanged(paths) }).then((unlisten) => {
     if (cancelled) unlisten()
@@ -1528,14 +1296,8 @@ export function startWorkspace() {
           const root = await api.openKnownRoot(settings.lastRoot)
           if (cancelled) return
           await showRoot(root)
-          for (const path of settings.openTabs) {
-            try {
-              const note = await api.readNote(path)
-              if (!cancelled) openTabFromNote(path, note, false)
-            } catch {
-              /* Skip files that disappeared since the last session. */
-            }
-          }
+          await restoreOpenTabs(settings.openTabs, () => cancelled, (path, note) => openTabFromNote(path, note, false))
+          if (cancelled) return
           const match = useWorkspace.getState().tabs.find((tab) => tab.path && settings.activeTab && samePath(tab.path, settings.activeTab))
           useWorkspace.getState().setActive(match?.id ?? useWorkspace.getState().tabs[0]?.id ?? null)
         } catch {
@@ -1551,7 +1313,7 @@ export function startWorkspace() {
         })
       }
       if (!cancelled && useWorkspace.getState().autoCheckUpdates) {
-        void import("./update").then(({ checkForUpdates }) => checkForUpdates({ silent: true }))
+        void checkForUpdates({ silent: true })
       }
     }
   })()

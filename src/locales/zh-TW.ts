@@ -109,7 +109,6 @@ export const zhTW = {
   saveFailed: "無法儲存筆記",
   recoveryFailed: "無法讀寫本機的還原副本",
   recoveredDraft: "已還原草稿",
-  quitBody: "有未儲存的新建筆記。結束後這些內容會遺失。",
   stillQuit: "仍要結束",
   closeDirty: "關閉未儲存的筆記",
   closeDirtyBody: "這篇新建筆記還沒有儲存。",

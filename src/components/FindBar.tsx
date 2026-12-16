@@ -18,7 +18,7 @@ export function FindBar() {
   const [version, setVersion] = useState(0)
   const text = useSyncExternalStore(
     (listener) => documents.subscribe(listener),
-    () => documents.get(activeId)?.text ?? "",
+    () => open ? documents.get(activeId)?.text ?? "" : "",
     () => "",
   )
 
@@ -41,7 +41,7 @@ export function FindBar() {
     view.scrollDOM.dispatchEvent(new Event("vialo-navigate"))
     view.dispatch({ selection: { anchor: match.from, head: match.to }, scrollIntoView: true })
     // Re-run when the query or the requested match changes, not on every keystroke.
-  }, [caseSensitive, index, query, regexp, version])
+  }, [activeId, open, caseSensitive, index, query, regexp, version])
 
   useEffect(() => {
     const view = editorBridge.current?.view
@@ -112,7 +112,10 @@ export function FindBar() {
           </button>
         </>
       ) : null}
-      <button onClick={() => useWorkspace.getState().setFind(false)} type="button">{t("close")}</button>
+      <button onClick={() => {
+        useWorkspace.getState().setFind(false)
+        editorBridge.current?.view?.focus()
+      }} type="button">{t("close")}</button>
     </form>
   )
 }

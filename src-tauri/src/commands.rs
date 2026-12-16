@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
@@ -412,10 +412,9 @@ pub fn read_bytes(state: State<AppState>, path: String) -> Result<BytesDto, Stri
     files::read_bytes_at(&file)
 }
 
-#[tauri::command]
-pub async fn save_note_as(
-    app: AppHandle,
-    state: State<'_, AppState>,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveNoteRequest {
     title: String,
     text: String,
     line_ending: String,
@@ -423,7 +422,23 @@ pub async fn save_note_as(
     current_root: Option<String>,
     note_path: Option<String>,
     images: Vec<ImageEdit>,
+}
+
+#[tauri::command]
+pub async fn save_note_as(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: SaveNoteRequest,
 ) -> Result<Option<SavedNote>, String> {
+    let SaveNoteRequest {
+        title,
+        text,
+        line_ending,
+        suggested_name,
+        current_root,
+        note_path,
+        images,
+    } = request;
     let file_name = if suggested_name.is_empty() {
         "untitled.md".into()
     } else {
@@ -601,4 +616,26 @@ pub fn open_themes_folder(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn read_custom_theme(app: AppHandle) -> Result<String, String> {
     settings::read_custom_theme(&app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SaveNoteRequest;
+
+    #[test]
+    fn save_as_accepts_editor_request_with_image_offsets() {
+        let request: SaveNoteRequest = serde_json::from_value(serde_json::json!({
+            "title": "Save As",
+            "text": "![a](plot.png)",
+            "lineEnding": "crlf",
+            "suggestedName": "n.md",
+            "currentRoot": null,
+            "notePath": "C:/old/n.md",
+            "images": [{"from": 5, "to": 13, "source": "plot.png"}]
+        }))
+        .unwrap();
+        assert_eq!(request.note_path.as_deref(), Some("C:/old/n.md"));
+        assert_eq!(request.line_ending, "crlf");
+        assert_eq!(request.images.len(), 1);
+    }
 }
