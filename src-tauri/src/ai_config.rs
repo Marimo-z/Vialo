@@ -27,7 +27,7 @@ pub struct AiProvider {
     pub temperature: Option<f32>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiConfig {
     #[serde(default)]
@@ -37,16 +37,6 @@ pub struct AiConfig {
     /// Optional overrides for chat/write/polish system prompts.
     #[serde(default)]
     pub prompts: HashMap<String, String>,
-}
-
-impl Default for AiConfig {
-    fn default() -> Self {
-        Self {
-            providers: Vec::new(),
-            active_provider_id: None,
-            prompts: HashMap::new(),
-        }
-    }
 }
 
 const KEYRING_SERVICE: &str = "app.vialo.desktop";
