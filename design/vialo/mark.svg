@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" role="img" aria-label="Vialo">
+
+<path d="M53 24 66 8M86 24 73 40M62 5l28 22M53 24A35 35 0 1 0 73 40" fill="none" stroke="#E26B22" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<path fill="#F0A137" d="M18 51Q30 50 42 62Q54 50 66 51A24.5 24.5 0 1 1 18 51Z"/>
+<circle cx="43" cy="41" r="5" fill="#F0A137"/>
+
+</svg>

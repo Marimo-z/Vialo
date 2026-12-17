@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import brandMark from "../assets/brand/vialo-mark.svg"
+import brandMark from "../assets/brand/vialo-mark.svg?raw"
 import { t, welcomeTaglines } from "../i18n"
 import { useWorkspace } from "../store"
 import { newUntitled, openFile, openFolder } from "../workspace"
@@ -105,7 +105,10 @@ export function Welcome() {
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-sheet">
         <p className="welcome-kicker">{t("writingSpace")}</p>
-        <h1 id="welcome-title"><img src={brandMark} alt="" />Vialo</h1>
+        <h1 id="welcome-title">
+          <span className="welcome-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brandMark }} />
+          Vialo
+        </h1>
         <WelcomeTagline />
         <div className="welcome-actions">
           {actions.map(({ label, keys, run, icon }) => (

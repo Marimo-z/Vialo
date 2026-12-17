@@ -101,9 +101,9 @@ with pymupdf.open(output) as pdf:
     assert len(re.findall(r"V-\d{3}", joined)) == 40
     fonts = {font[3] for page in pdf for font in page.get_fonts()}
     assert any("KaTeX" in font for font in fonts) and "∑" in joined and "∫" in joined, fonts
-    # The sample's local SVG logo has a large path filled with #e0620d.
-    assert any(d["rect"].width > 100 and d.get("fill") and
-               all(abs(a - b / 255) < .01 for a, b in zip(d["fill"], (224, 98, 13)))
+    # The book inside the flask should remain a vector path.
+    assert any(d["rect"].width > 40 and d.get("fill") and
+               all(abs(a - b / 255) < .01 for a, b in zip(d["fill"], (240, 161, 55)))
                for page in pdf for d in page.get_drawings()), "Missing vector logo"
     print(f"{Path(output).resolve()}: {len(pdf)} pages; 40 rows on pages {table_pages}; "
           "repeated headers, searchable Chinese, vector logo and KaTeX fonts verified.")
