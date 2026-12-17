@@ -14,7 +14,7 @@
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
   <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-informational" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-informational" />
 </p>
 
 <p align="center">
@@ -82,10 +82,10 @@ Vialo 已提供 Windows 和 macOS 版本。请前往[官网](https://vialo.marim
 
 ### Windows
 
-1. Download [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe) and run it.
+1. Download [`Vialo_1.1.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.1.0/Vialo_1.1.0_x64-setup.exe) and run it.
 2. The setup wizard starts with a language selector (简体中文 / 繁體中文 / English / 日本語 / 한국어).
 
-下载 [`Vialo_1.0.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.0.0/Vialo_1.0.0_x64-setup.exe) 并运行；安装向导会先让你选择界面语言。
+下载 [`Vialo_1.1.0_x64-setup.exe`](https://github.com/Marimo-z/Vialo/releases/download/v1.1.0/Vialo_1.1.0_x64-setup.exe) 并运行；安装向导会先让你选择界面语言。
 
 ### macOS
 
