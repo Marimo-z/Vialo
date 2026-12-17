@@ -12,7 +12,7 @@ import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
 import { PanelResizer } from "./PanelResizer"
 import { askDialog, activeReadOnly, useWorkspace } from "../store"
-import { IconAiConfig, IconTrash } from "./icons"
+import { IconSettings, IconTrash } from "./icons"
 import { TipButton } from "./Tip"
 
 function sourceHint(source: AiSource | undefined) {
@@ -240,24 +240,38 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               ))}
             </select>
             <TipButton
+              aria-expanded={!!moreAnchor}
+              aria-haspopup="menu"
               className="ai-panel-settings"
-              onClick={() => useWorkspace.getState().setSettingsOpen(true, "ai")}
+              onClick={(event) => setMoreAnchor(event.currentTarget.getBoundingClientRect())}
               placement="bottom"
-              tip={t("settingsAi")}
+              tip={t("aiMore")}
+              tipEnabled={!moreAnchor}
             >
-              <IconAiConfig />
+              <IconSettings />
             </TipButton>
-            {!empty && mode === "chat" && <TipButton tip={t("aiMore")} placement="bottom" aria-expanded={!!moreAnchor}
-              onClick={event => setMoreAnchor(event.currentTarget.getBoundingClientRect())}>
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                {[3, 8, 13].map(x => <circle key={x} cx={x} cy="8" r="1.4" />)}
-              </svg>
-            </TipButton>}
-            {moreAnchor && createPortal(<FloatingMenu anchor={moreAnchor} onClose={() => setMoreAnchor(null)}>
-              <button className="danger" disabled={busy || !conversation.length} onClick={() => void confirmClear()}>
-                {t("aiClearChat")}
-              </button>
-            </FloatingMenu>, document.body)}
+            {moreAnchor && createPortal(
+              <FloatingMenu anchor={moreAnchor} onClose={() => setMoreAnchor(null)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreAnchor(null)
+                    useWorkspace.getState().setSettingsOpen(true, "ai")
+                  }}
+                >
+                  {t("settingsAi")}
+                </button>
+                <button
+                  className="danger"
+                  disabled={busy || !conversation.length}
+                  type="button"
+                  onClick={() => void confirmClear()}
+                >
+                  {t("aiClearChat")}
+                </button>
+              </FloatingMenu>,
+              document.body,
+            )}
           </div>
         </header>
 
