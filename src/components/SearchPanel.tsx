@@ -2,8 +2,19 @@ import { useEffect, useRef, useState } from "react"
 import { api } from "../api"
 import { t } from "../i18n"
 import { baseName } from "../lib/paths"
+import { searchRanges } from "../lib/search"
 import { useWorkspace } from "../store"
 import { openPathAtLine } from "../workspace"
+
+function snippet(text: string, query: string) {
+  const parts = []
+  let start = 0
+  for (const { from, to } of searchRanges(text, query)) {
+    parts.push(text.slice(start, from), <mark key={from}>{text.slice(from, to)}</mark>)
+    start = to
+  }
+  return [...parts, text.slice(start)]
+}
 
 export function SearchPanel() {
   const root = useWorkspace((state) => state.root)
@@ -85,7 +96,7 @@ export function SearchPanel() {
           <button
             className="search-hit"
             key={`${hit.path}:${hit.line}:${hit.text}`}
-            onClick={() => void openPathAtLine(hit.path, hit.line)}
+            onClick={() => void openPathAtLine(hit.path, hit.line, query.trim())}
             type="button"
           >
             <strong>
@@ -94,7 +105,7 @@ export function SearchPanel() {
                 {t("lineLabel")} {hit.line}
               </span>
             </strong>
-            <span className="search-snippet">{hit.text}</span>
+            <span className="search-snippet">{snippet(hit.text, query.trim())}</span>
           </button>
         ))}
       </div>

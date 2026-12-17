@@ -1,4 +1,5 @@
 import { GUIDE_ID, guideContent } from "./guide"
+import { searchRanges } from "./lib/search"
 import { handleWorkspaceKey } from "./workspaceKeys"
 import { restoreOpenTabs } from "./restoreOpenTabs"
 import { captureQuitPlan } from "./quitPlan"
@@ -485,7 +486,7 @@ export async function openPath(path: string) {
   }
 }
 
-export async function openPathAtLine(path: string, line: number) {
+export async function openPathAtLine(path: string, line: number, query = "") {
   try {
     const note = await api.readNote(path)
     const id = openTabFromNote(path, note, true)
@@ -494,6 +495,7 @@ export async function openPathAtLine(path: string, line: number) {
     const lines = text.split("\n")
     const target = Math.max(1, Math.min(line, lines.length))
     for (let index = 1; index < target; index += 1) pos += lines[index - 1].length + 1
+    pos += searchRanges(lines[target - 1], query)[0]?.from ?? 0
     documents.setCursor(id, target)
     window.requestAnimationFrame(() => {
       window.setTimeout(() => {

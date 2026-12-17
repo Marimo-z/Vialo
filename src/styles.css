@@ -504,6 +504,7 @@ body.is-resizing {
   font-weight: 500;
 }
 .search-snippet {
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
@@ -1839,6 +1840,11 @@ body.is-resizing {
 }
 .findbar button:not(:disabled):hover,
 .findbar button[aria-pressed="true"] { background: var(--accent-soft); }
+.search-snippet mark {
+  color: var(--ink);
+  font-weight: 600;
+}
+.search-snippet mark,
 .cm-editor .find-match {
   background-color: color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: 3px;

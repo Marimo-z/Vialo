@@ -3,6 +3,7 @@ import type { EditorState, StateEffect } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { useLayoutEffect, useRef } from "react"
 import { GUIDE_ID } from "../guide"
+import { setWorkspaceQuery } from "../editor/find"
 import { guideExamples, guidePosition } from "../editor/guideExamples"
 import { documents } from "../docs"
 import { editorBridge, type EditorHandle, type EditorViewState } from "../editor/bridge"
@@ -318,6 +319,9 @@ export function EditorPane({
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
   const autoPair = useWorkspace((state) => state.autoPair)
   const smartPaste = useWorkspace((state) => state.smartPaste)
+  const workspaceQuery = useWorkspace(state =>
+    state.sidebarMode === "search" && !state.sidebarCollapsed && !state.findOpen ? state.searchQuery.trim() : "",
+  )
   const restoredKey = useRef<string | null>(null)
 
   useLayoutEffect(() => {
@@ -365,6 +369,10 @@ export function EditorPane({
     autoPair,
     smartPaste,
   ])
+
+  useLayoutEffect(() => {
+    handle.current?.view?.dispatch({ effects: setWorkspaceQuery.of(workspaceQuery) })
+  }, [id, generation, workspaceQuery])
 
   return <div className={readOnly ? "editor-host is-readonly" : "editor-host"} ref={host} />
 }

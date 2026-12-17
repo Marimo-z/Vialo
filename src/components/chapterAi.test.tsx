@@ -371,15 +371,28 @@ it("navigates the tree by keyboard and requires confirmation before deleting", a
 })
 
 it("restores recent hits immediately and clears them on a different query", async () => {
-  const hit = { path: "C:/notes/first.md", line: 1, text: "Same" }
+  const hit = { path: "C:/notes/first.md", line: 1, text: "Same and SAME" }
   vi.spyOn(api, "searchNotes").mockResolvedValue([hit])
   flushSync(() => useWorkspace.setState({ root: "C:/notes", sidebarMode: "search", searchQuery: "Same" }))
   await vi.waitFor(() => expect(host.querySelector(".search-hit")).toBeTruthy())
+  expect([...host.querySelectorAll(".search-snippet mark")].map(mark => mark.textContent)).toEqual(["Same", "SAME"])
+  const marks = () => host.querySelectorAll(".cm-editor .find-match")
+  expect(marks()).toHaveLength(2)
+  flushSync(() => useWorkspace.getState().setActive(otherId))
+  expect(marks()).toHaveLength(0)
+  flushSync(() => useWorkspace.getState().setActive(firstId))
+  expect(marks()).toHaveLength(2)
+  flushSync(() => useWorkspace.getState().setFind(true))
+  expect(marks()).toHaveLength(0)
+  flushSync(() => useWorkspace.getState().setFind(false))
+  expect(marks()).toHaveLength(2)
   flushSync(() => useWorkspace.getState().setSidebarMode("outline"))
+  expect(marks()).toHaveLength(0)
   flushSync(() => useWorkspace.getState().setSidebarMode("search"))
   expect(host.querySelector(".search-hit")).toBeTruthy()
   flushSync(() => useWorkspace.setState({ searchQuery: "other" }))
   expect(host.querySelector(".search-hit")).toBeNull()
+  expect(marks()).toHaveLength(0)
 })
 
 it("navigates the tab context menu and returns focus without closing the find bar", () => {

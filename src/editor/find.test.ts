@@ -2,7 +2,7 @@
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
-import { collectMatches, replaceMatches, setFindHighlightsEffect } from "./find"
+import { collectMatches, findHighlight, replaceMatches, setFindHighlightsEffect, setWorkspaceQuery } from "./find"
 import { editorExtensions } from "./setup"
 
 let view: EditorView | null = null
@@ -14,6 +14,17 @@ afterEach(() => {
 })
 
 describe("find highlights", () => {
+  it("highlights literal workspace matches and clears stale marks", () => {
+    view = new EditorView({ doc: "中文 A+b 中文 a+B", extensions: findHighlight() })
+    view.dispatch({ effects: setWorkspaceQuery.of("中文 a+b") })
+    expect(view.dom.querySelectorAll(".find-match")).toHaveLength(2)
+    expect(view.dom.querySelector(".find-match-active")?.textContent).toBe("中文 A+b")
+    view.dispatch({ changes: { from: 0, to: 1, insert: "英" } })
+    expect(view.dom.querySelectorAll(".find-match")).toHaveLength(1)
+    view.dispatch({ effects: setWorkspaceQuery.of("") })
+    expect(view.dom.querySelector(".find-match")).toBeNull()
+  })
+
   it("finds and selects in read-only mode without dispatching either kind of replacement", () => {
     view = new EditorView({
       state: EditorState.create({ doc: "alpha beta Alpha", extensions: EditorState.readOnly.of(true) }),

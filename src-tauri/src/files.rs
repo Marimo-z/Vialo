@@ -525,11 +525,25 @@ pub fn search_notes(
                 } else {
                     line
                 };
-                if haystack.contains(&needle_lower) {
+                if let Some(offset) = haystack.find(&needle_lower) {
+                    // Keep the first match visible even on long, unwrapped lines.
+                    let start = line[..offset]
+                        .char_indices()
+                        .rev()
+                        .nth(11)
+                        .map_or(0, |(i, _)| i);
+                    let ellipsis = if start > 0 { "…" } else { "" };
+                    let end = offset + needle.len();
+                    let before = line[start..offset].trim_start();
+                    let after: String = line[end..].chars().take(120).collect();
                     hits.push(SearchHit {
                         path: path_string(&path),
                         line: (index + 1) as u32,
-                        text: line.trim().chars().take(160).collect(),
+                        text: format!(
+                            "{ellipsis}{before}{}{}",
+                            &line[offset..end],
+                            after.trim_end()
+                        ),
                     });
                     if hits.len() >= limit {
                         return Ok(hits);
@@ -607,6 +621,15 @@ mod tests {
         let cancelled = search_notes(&root, "FIND ME", 50, || false).unwrap();
         assert!(cancelled.is_empty());
         assert!(hits[0].text.contains("find me"));
+        fs::write(
+            root.join("long.md"),
+            format!("{}中文 A+B", "段落".repeat(200)),
+        )
+        .unwrap();
+        let hits = search_notes(&root, "中文 a+b", 1, || true).unwrap();
+        assert!(hits[0].text.ends_with("中文 A+B"));
+        assert!(hits[0].text.starts_with('…'));
+        fs::remove_file(root.join("long.md")).unwrap();
         fs::write(root.join("c.md"), "正文\n中文 Markdown").unwrap();
         assert!(search_notes(&root, "中文", 0, || true).unwrap().is_empty());
         for query in ["中文", "中文 MARKdown"] {

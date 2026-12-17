@@ -1,6 +1,7 @@
 import { RegExpCursor, SearchCursor } from "@codemirror/search"
 import { StateEffect, StateField } from "@codemirror/state"
-import { Decoration, EditorView, type DecorationSet } from "@codemirror/view"
+import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view"
+import { searchRanges } from "../lib/search"
 
 export type FindQuery = {
   query: string
@@ -73,8 +74,42 @@ const findHighlightField = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 })
 
+export const setWorkspaceQuery = StateEffect.define<string>()
+
+const workspaceHighlights = ViewPlugin.fromClass(class {
+  query = ""
+  decorations = Decoration.none
+
+  update(update: ViewUpdate) {
+    const previous = this.query
+    for (const transaction of update.transactions) {
+      for (const effect of transaction.effects) {
+        if (effect.is(setWorkspaceQuery)) this.query = effect.value
+      }
+    }
+    if (!this.query) {
+      this.decorations = Decoration.none
+      return
+    }
+    if (previous === this.query && !update.docChanged && !update.viewportChanged && !update.selectionSet) return
+    const { doc, selection } = update.state
+    const cursor = selection.main.head
+    const marks = []
+    for (const { from, to } of update.view.visibleRanges) {
+      const text = doc.sliceString(from, to)
+      for (const match of searchRanges(text, this.query)) {
+        const start = from + match.from
+        const end = from + match.to
+        const mark = cursor >= start && cursor < end ? findMatchActiveMark : findMatchMark
+        marks.push(mark.range(start, end))
+      }
+    }
+    this.decorations = Decoration.set(marks)
+  }
+}, { decorations: plugin => plugin.decorations })
+
 export function findHighlight() {
-  return findHighlightField
+  return [findHighlightField, workspaceHighlights]
 }
 
 export function replaceMatches(view: EditorView, matches: { from: number; to: number }[], replacement: string, only?: { from: number; to: number }) {
