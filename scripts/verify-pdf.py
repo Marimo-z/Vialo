@@ -14,9 +14,29 @@ from playwright.sync_api import sync_playwright
 
 
 root = Path(__file__).resolve().parents[1]
-sample = root / "samples" / "format-showcase.md"
+sample = root / "pdf-check.md"
+markdown = r"""# 格式展示
+
+![Vialo](./src/assets/brand/vialo-mark.svg)
+
+$$
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+$$
+
+$$
+\int_0^1 x^2 \, dx = \frac{1}{3}
+$$
+
+| 校验编号 | 排版检查项 | 样本文字 |
+| --- | --- | --- |
+"""
+markdown += "".join(
+    f"| V-{i:03} | 检测{i:03} | 验证跨页表格中的中文内容完整显示，表头重复且行内文字不拆分。 |\n"
+    for i in range(1, 41)
+)
+markdown += "\n跨页校验结束\n"
 url, output = sys.argv[1:]
-note = dict(text=sample.read_text(encoding="utf-8"), lineEnding="lf",
+note = dict(text=markdown, lineEnding="lf",
             path=str(sample), root=str(root), rootChanged=True)
 
 with sync_playwright() as pw:
@@ -46,7 +66,7 @@ with sync_playwright() as pw:
     file_menu = page.get_by_role("button", name="文件(F)", exact=True)
     file_menu.click()
     page.get_by_role("button", name="打开文件 Ctrl+O", exact=True).click()
-    page.get_by_text("format-showcase", exact=True).first.wait_for()
+    page.get_by_text(sample.stem, exact=True).first.wait_for()
     file_menu.click()
     page.get_by_role("button", name="导出 PDF（打印）…").click()
     page.wait_for_function("window.printCalls || document.querySelector('.dialog-actions')", timeout=60000)

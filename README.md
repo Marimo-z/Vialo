@@ -177,7 +177,6 @@ Vialo/
 │   └── src/                  # File I/O, settings, and file watchers
 ├── docs/screenshots/         # Product screenshots for README
 ├── website/                  # Official static website (GitHub Pages)
-├── samples/                  # Sample Markdown documents
 └── package.json
 ```
 
