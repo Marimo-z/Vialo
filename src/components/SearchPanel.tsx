@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { api, type SearchHit } from "../api"
+import { api } from "../api"
 import { t } from "../i18n"
 import { baseName } from "../lib/paths"
 import { useWorkspace } from "../store"
@@ -7,10 +7,13 @@ import { openPathAtLine } from "../workspace"
 
 export function SearchPanel() {
   const root = useWorkspace((state) => state.root)
-  const [query, setQuery] = useState("")
-  const [hits, setHits] = useState<SearchHit[]>([])
+  const query = useWorkspace(state => state.searchQuery)
+  const panel = useRef<HTMLDivElement>(null)
+  const [failed, setFailed] = useState(false)
+  const cache = useWorkspace(state => state.searchCache)
+  const hits = cache?.query === query ? cache.hits : []
   const [busy, setBusy] = useState(false)
-  const [searched, setSearched] = useState(false)
+  const searched = cache?.query === query
   const input = useRef<HTMLInputElement>(null)
   const request = useRef(0)
 
@@ -21,16 +24,9 @@ export function SearchPanel() {
   useEffect(() => {
     // Invalidate in-flight searches whenever the query/root changes (including clear).
     const token = ++request.current
-    if (!root) {
-      setHits([])
-      setSearched(false)
-      setBusy(false)
-      return
-    }
+    setFailed(false)
     const trimmed = query.trim()
-    if (!trimmed) {
-      setHits([])
-      setSearched(false)
+    if (!root || !trimmed) {
       setBusy(false)
       return
     }
@@ -40,19 +36,25 @@ export function SearchPanel() {
         .searchNotes(root, trimmed)
         .then((result) => {
           if (token !== request.current) return
-          setHits(result)
-          setSearched(true)
+          useWorkspace.setState({ searchCache: { query, hits: result } })
           setBusy(false)
         })
         .catch(() => {
           if (token !== request.current) return
-          setHits([])
-          setSearched(true)
+          setFailed(true)
+          useWorkspace.setState({ searchCache: null })
           setBusy(false)
         })
     }, 220)
-    return () => window.clearTimeout(timer)
+    return () => {
+      ++request.current
+      window.clearTimeout(timer)
+    }
   }, [query, root])
+
+  useEffect(() => {
+    if (panel.current && hits.length) panel.current.scrollTop = useWorkspace.getState().searchScroll
+  }, [hits])
 
   if (!root) {
     return (
@@ -63,16 +65,19 @@ export function SearchPanel() {
   }
 
   return (
-    <div className="search-panel">
+    <div className="search-panel" ref={panel} onScroll={event => {
+      if (hits.length) useWorkspace.setState({ searchScroll: event.currentTarget.scrollTop })
+    }}>
       <input
         className="search-input"
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => useWorkspace.setState({ searchQuery: event.target.value, searchScroll: 0, searchCache: null })}
         placeholder={t("globalSearchPlaceholder")}
         ref={input}
         value={query}
       />
+      {failed && <p role="alert" className="muted">{t("searchFailed")}</p>}
       {busy || searched ? (
-        <div className="search-meta muted">{busy ? t("searchSearching") : `${hits.length} ${t("searchHits")}`}</div>
+        <div className="search-meta muted">{busy && !searched ? t("searchSearching") : `${hits.length} ${t("searchHits")}`}</div>
       ) : null}
       <div className="search-hits">
         {!busy && searched && hits.length === 0 ? <p className="muted">{t("searchNoHits")}</p> : null}

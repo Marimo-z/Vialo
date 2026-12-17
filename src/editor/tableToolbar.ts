@@ -1,6 +1,6 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { t } from "../i18n"
-import { findTableAt, tableAction, type MdTable } from "./tableOps"
+import { canTableAction, findTableAt, tableAction, type MdTable } from "./tableOps"
 
 type Box = { top: number; left: number; width: number; height: number }
 
@@ -112,6 +112,9 @@ class TableToolbarHost {
         this.root.style.width = `${measure.box.width}px`
         this.root.style.height = `${measure.box.height}px`
         this.syncAlignState(measure.table)
+        for (const button of this.bar.querySelectorAll<HTMLButtonElement>("[data-table-action]")) {
+          button.disabled = !canTableAction(measure.table, button.dataset.tableAction!)
+        }
       },
     })
   }

@@ -1,3 +1,4 @@
+import { moveMenuFocus } from "../lib/menuKeys"
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { placeMenu, type MenuAnchor } from "../lib/placeMenu"
 
@@ -30,19 +31,42 @@ export function FloatingMenu({
   }, [anchor, minWidth, prefer])
 
   useLayoutEffect(() => {
+    const opener = document.activeElement
+    const node = menu.current
+    node?.focus({ preventScroll: true })
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected && node?.contains(document.activeElement)) {
+        opener.focus({ preventScroll: true })
+      }
+    }
+  }, [])
+
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
+      if (event.isComposing || event.defaultPrevented || !menu.current) return
+      if (event.key === "Tab") { onClose(); return }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        onClose()
+        return
+      }
+      moveMenuFocus(event, menu.current)
     }
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    window.addEventListener("blur", onClose)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("blur", onClose)
+    }
   }, [onClose])
 
   return (
     <>
-      <button aria-label="Close menu" className="menu-backdrop" onClick={onClose} type="button" />
+      <button aria-label="Close menu" className="menu-backdrop" onMouseDown={event => event.preventDefault()} onClick={onClose} type="button" />
       <div
         className={`menu is-open origin-${box.origin}${className ? ` ${className}` : ""}`}
         ref={menu}
+        tabIndex={-1}
         style={{ left: box.left, top: box.top, minWidth }}
       >
         {children}

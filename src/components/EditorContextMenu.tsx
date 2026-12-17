@@ -5,7 +5,7 @@ import { useAiSession } from "../ai/session"
 import { ALERT_KINDS, insertAlert, type AlertKind } from "../editor/alerts"
 import { editorBridge, type ContextMenuInfo } from "../editor/bridge"
 import { setAiPanelOpen } from "../prefs"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 import { filterCodeLanguages } from "../editor/codeLanguages"
 import {
   clearHeading,
@@ -83,7 +83,7 @@ export function EditorContextMenu() {
     origin: "top",
   })
   const langInput = useRef<HTMLInputElement>(null)
-  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
+  const readOnlyMode = useWorkspace(activeReadOnly)
 
   useEffect(() => {
     editorBridge.onContextMenu = (info) => {
@@ -124,14 +124,29 @@ export function EditorContextMenu() {
   useEffect(() => {
     if (!menu) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(null)
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return
+      event.preventDefault()
+      if (sub) {
+        subRef.current?.closest(".ctx-row")?.querySelector<HTMLButtonElement>("button")?.focus()
+        setSub(null)
+      } else {
+        setMenu(null)
+        editorBridge.current?.view?.focus()
+      }
     }
+    const onBlur = () => setMenu(null)
+    window.addEventListener("blur", onBlur)
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [menu])
+    return () => {
+      window.removeEventListener("blur", onBlur)
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [menu, sub])
 
   useEffect(() => {
-    if (menu && sub === "language") window.setTimeout(() => langInput.current?.focus(), 0)
+    if (!menu || sub !== "language") return
+    const timer = window.setTimeout(() => langInput.current?.focus(), 0)
+    return () => window.clearTimeout(timer)
   }, [menu, sub])
 
   if (!menu) return null
@@ -169,7 +184,7 @@ export function EditorContextMenu() {
 
   return (
     <>
-      <button aria-label={t("close")} className="menu-backdrop" onClick={close} type="button" />
+      <button aria-label={t("close")} className="menu-backdrop" onClick={() => { close(); view?.focus() }} type="button" />
       <div
         className={`ctx-menu origin-${box.origin}${locked ? " is-readonly" : ""}`}
         ref={root}

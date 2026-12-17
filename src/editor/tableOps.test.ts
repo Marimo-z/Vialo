@@ -3,6 +3,8 @@ import { EditorState, Text } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { describe, expect, it } from "vitest"
 import {
+  canTableAction,
+  deleteRow,
   findTableAt,
   parseTableSource,
   positionForTableCell,
@@ -73,4 +75,21 @@ describe("table ops", () => {
     expect(table?.col).toBe(1)
     expect(table?.aligns[1]).toBe("right")
   })
+})
+
+it("protects the header and disables moves outside the table", () => {
+  const doc = Text.of(["| A | B |", "| --- | --- |", "| 1 | 2 |", "| 3 | 4 |"])
+  const header = findTableAt(doc, 2)!
+  expect(deleteRow({} as EditorView, header)).toBe(false)
+  for (const action of ["delRow", "rowUp", "rowDown", "colLeftMove"]) {
+    expect(canTableAction(header, action)).toBe(false)
+  }
+  expect(canTableAction({ ...header, header: ["A"] }, "delCol")).toBe(false)
+  const first = { ...header, row: 1 }
+  expect(canTableAction(first, "rowUp")).toBe(false)
+  expect(canTableAction(first, "rowDown")).toBe(true)
+  expect(canTableAction(first, "delRow")).toBe(true)
+  const last = { ...header, row: 2, col: 1 }
+  expect(canTableAction(last, "rowDown")).toBe(false)
+  expect(canTableAction(last, "colRightMove")).toBe(false)
 })

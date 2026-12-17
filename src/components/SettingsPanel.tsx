@@ -1,5 +1,5 @@
 import { AiPane } from "./AiSettings"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { LOCALE_CHOICES, type ContentWidth, type LineEndingChoice, type LocaleChoice, type ThemeChoice } from "../api"
 import { EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../appearance"
 import { editorBridge } from "../editor/bridge"
@@ -433,6 +433,8 @@ export function SettingsPanel() {
   }
   const dialog = useDialogFocus<HTMLDivElement>(open, close)
 
+  const pane = useRef<HTMLDivElement>(null)
+  const matched = useRef<HTMLElement | null>(null)
   const visibleSections = useMemo(() => SECTIONS.filter((item) => sectionMatches(item, query)), [query, localeEpoch])
 
   useEffect(() => {
@@ -440,6 +442,25 @@ export function SettingsPanel() {
     if (visibleSections.some((item) => item.id === section)) return
     if (visibleSections[0]) useWorkspace.getState().setSettingsSection(visibleSections[0].id)
   }, [open, section, visibleSections])
+
+  useLayoutEffect(() => {
+    const node = pane.current
+    matched.current = null
+    if (!node || !open) return
+    node.scrollTop = 0
+    const term = query.trim().toLowerCase()
+    if (!term) return
+    const targets = [...node.querySelectorAll<HTMLElement>(
+      ".settings-label, .settings-ai-block-head button, .settings-row button, .settings-row label, .settings-row option",
+    )]
+    const text = (el: HTMLElement) => (el.textContent || el.getAttribute("aria-label") || "").trim().toLowerCase()
+    const hit = targets.find(el => text(el) === term) ?? targets.find(el => text(el).includes(term))
+    if (!hit) return
+    const row = hit.closest<HTMLElement>(".settings-row, .settings-ai-block") ?? hit
+    matched.current = row
+    const anchor = hit.closest("select") ?? hit
+    anchor.scrollIntoView({ block: "center" })
+  }, [open, query, section, localeEpoch])
 
   useEffect(() => {
     if (!open) setQuery("")
@@ -468,6 +489,14 @@ export function SettingsPanel() {
             aria-label={t("settingsSearchPlaceholder")}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("settingsSearchPlaceholder")}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key !== "Enter") return
+              event.preventDefault()
+              const row = matched.current
+              const control = row?.querySelector<HTMLElement>("button.is-on:not(:disabled), input:checked:not(:disabled)")
+                ?? row?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(.settings-help):not(:disabled)")
+              control?.focus()
+            }}
             type="search"
             value={query}
           />
@@ -485,7 +514,7 @@ export function SettingsPanel() {
               </button>
             ))}
           </nav>
-          <div className="settings-pane">
+          <div className="settings-pane" ref={pane}>
             {visibleSections.length === 0 ? <p className="settings-empty">{t("settingsNoMatches")}</p> : <SectionBody section={section as Section} />}
           </div>
         </div>

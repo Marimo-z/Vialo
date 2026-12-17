@@ -1,9 +1,10 @@
+import { GUIDE_ID } from "../guide"
 import { useMemo, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
 import { countText } from "../editor/words"
 import { currentLang, t } from "../i18n"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 import {
   cycleLineEnding,
   toggleAutoSave,
@@ -77,7 +78,7 @@ export function StatusBar() {
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
-  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
+  const readOnlyMode = useWorkspace(activeReadOnly)
   const autoSave = useWorkspace((state) => state.autoSave)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const splitPreview = useWorkspace((state) => state.splitPreview)
@@ -128,10 +129,10 @@ export function StatusBar() {
         <IconTipButton aria-pressed={typewriterMode} className={typewriterMode ? "is-on" : undefined} onClick={toggleTypewriterMode} tip={t("typewriterMode")}>
           <IconTypewriter />
         </IconTipButton>
-        <IconTipButton aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
+        <IconTipButton disabled={activeId === GUIDE_ID} aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
           <IconReadOnly />
         </IconTipButton>
-        {status ? <span className="status-note">{status}</span> : null}
+        {status && activeId !== GUIDE_ID ? <span className="status-note">{status}</span> : null}
       </div>
       <div className="status-right">
         <div className="status-group">

@@ -19,7 +19,10 @@ export function Prompt() {
 
   const form = useDialogFocus<HTMLFormElement>(dialog, () => { if (cancel) finish(cancel.id) })
   useLayoutEffect(() => {
-    if (input.current && dialog?.value !== undefined) input.current.value = dialog.value
+    if (input.current && dialog?.value !== undefined) {
+      input.current.value = dialog.value
+      input.current.select()
+    }
   }, [dialog])
   if (!dialog) return null
 

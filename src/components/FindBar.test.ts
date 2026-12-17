@@ -7,7 +7,7 @@ import { t } from "../i18n"
 import { useWorkspace } from "../store"
 import { FindBar } from "./FindBar"
 
-it("disables only the replacement controls when read-only mode changes", () => {
+it("keeps navigation and replacement disabled without matches in either mode", () => {
   const { readOnlyMode, findOpen, replaceOpen } = useWorkspace.getState()
   const host = document.createElement("div")
   const root = createRoot(host)
@@ -22,7 +22,10 @@ it("disables only the replacement controls when read-only mode changes", () => {
       flushSync(() => useWorkspace.getState().setReadOnlyMode(readOnly))
       expect(query.disabled).toBe(false)
       expect(replacement.disabled).toBe(readOnly)
-      for (const button of buttons) expect(button.disabled).toBe(readOnly && replaceButtons.includes(button))
+      for (const button of buttons) {
+        const navigation = [t("findNext"), t("findPrev")].includes(button.textContent!)
+        expect(button.disabled).toBe(navigation || replaceButtons.includes(button))
+      }
     }
   } finally {
     root.unmount()

@@ -319,14 +319,7 @@ export function moveColumn(view: EditorView, table: MdTable, direction: -1 | 1):
 }
 
 export function deleteRow(view: EditorView, table: MdTable): boolean {
-  if (table.rows.length === 0) return false
-  if (table.row <= 0) {
-    // delete first body row if on header
-    if (!table.rows.length) return false
-    const rows = table.rows.slice(1)
-    applyTable(view, table, table.header, table.aligns, rows, { row: 0, col: table.col })
-    return true
-  }
+  if (table.row <= 0 || table.row > table.rows.length) return false
   const index = table.row - 1
   const rows = table.rows.filter((_, i) => i !== index)
   applyTable(view, table, table.header, table.aligns, rows, {
@@ -396,6 +389,18 @@ export function copyTable(view: EditorView, table: MdTable): boolean {
   return true
 }
 
+export function canTableAction(table: MdTable, action: string) {
+  switch (action) {
+    case "delRow": return table.row > 0 && table.row <= table.rows.length
+    case "delCol": return table.header.length > 1
+    case "rowUp": return table.row > 1
+    case "rowDown": return table.row > 0 && table.row < table.rows.length
+    case "colLeftMove": return table.col > 0
+    case "colRightMove": return table.col + 1 < table.header.length
+    default: return true
+  }
+}
+
 export function tableAction(
   view: EditorView,
   action:
@@ -419,7 +424,7 @@ export function tableAction(
   // Copy is fine while reading; every mutating table op must respect read-only.
   if (view.state.readOnly && action !== "copy") return false
   const table = findTableAt(view.state.doc, view.state.selection.main.head)
-  if (!table) return false
+  if (!table || !canTableAction(table, action)) return false
   switch (action) {
     case "rowAbove":
       return insertRow(view, table, "above")

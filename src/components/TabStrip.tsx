@@ -1,3 +1,4 @@
+import { GUIDE_ID } from "../guide"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { t } from "../i18n"
 import { noteTitle } from "../lib/paths"
@@ -12,6 +13,7 @@ import {
   closeSavedTabs,
   closeTab,
   closeTabsToRight,
+  copyPath,
   newUntitled,
 } from "../workspace"
 import { FloatingMenu } from "./FloatingMenu"
@@ -29,6 +31,28 @@ export function TabStrip() {
   const [menu, setMenu] = useState<TabMenu | null>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   const rail = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: string; pointer: number; x: number; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
+
+  function moveTab(id: string, x: number) {
+    const node = rail.current
+    if (!node) return
+    const { tabs, setTabs } = useWorkspace.getState()
+    const from = tabs.findIndex(tab => tab.id === id)
+    if (from < 0) return
+    const bounds = node.getBoundingClientRect()
+    if (x < bounds.left + 16) node.scrollLeft -= 16
+    if (x > bounds.right - 16) node.scrollLeft += 16
+    const others = [...node.querySelectorAll<HTMLElement>("[data-tab-id]")].filter(el => el.dataset.tabId !== id)
+    const to = others.filter(el => {
+      const rect = el.getBoundingClientRect()
+      return x > rect.left + rect.width / 2
+    }).length
+    if (from === to) return
+    const next = tabs.slice()
+    next.splice(to, 0, ...next.splice(from, 1))
+    setTabs(next)
+  }
 
   function syncEdges() {
     const node = rail.current
@@ -81,6 +105,7 @@ export function TabStrip() {
   if (!tabs.length) return null
 
   const menuIndex = menu ? tabs.findIndex((tab) => tab.id === menu.id) : -1
+  const menuPath = tabs[menuIndex]?.path
   const hasOthers = tabs.length > 1
   const hasRight = menuIndex >= 0 && menuIndex < tabs.length - 1
   const hasSaved = tabs.some((tab) => !dirty[tab.id])
@@ -98,10 +123,36 @@ export function TabStrip() {
             <IconChevronLeft />
           </button>
         ) : null}
-        <div className="tabs" onScroll={syncEdges} ref={rail}>
+        <div className="tabs" onScroll={syncEdges} ref={rail}
+          onDoubleClick={event => {
+            if (event.target === event.currentTarget && event.button === 0) newUntitled()
+          }}
+          onPointerDown={event => {
+            drag.current = null
+            suppressClick.current = false
+            if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return
+            const id = event.target.closest(".tab-name")?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId
+            if (id) drag.current = { id, pointer: event.pointerId, x: event.clientX, moved: false }
+          }}
+          onPointerMove={event => {
+            const start = drag.current
+            if (!start || start.pointer !== event.pointerId || !(event.buttons & 1)) return
+            if (!start.moved && Math.abs(start.x - event.clientX) < 5) return
+            if (!start.moved) event.currentTarget.setPointerCapture(event.pointerId)
+            start.moved = true
+            suppressClick.current = true
+            moveTab(start.id, event.clientX)
+          }}
+          onPointerUp={() => { drag.current = null }}
+          onPointerCancel={() => { drag.current = null }}
+          onLostPointerCapture={() => { drag.current = null }}
+          onClickCapture={event => {
+            if (suppressClick.current && event.detail > 0) event.stopPropagation()
+          }}
+        >
           {tabs.map((tab) => {
             const source = tab.path ?? tab.recoveredFrom ?? null
-            const title = noteTitle(source, t("untitled"))
+            const title = tab.id === GUIDE_ID ? t("markdownGuide") : noteTitle(source, t("untitled"))
             const label =
               !tab.path && tab.recoveredFrom !== undefined ? `${t("recoveredDraft")} · ${title}` : title
             const tip = source && source !== title ? `${label}\n${source}` : label
@@ -109,6 +160,14 @@ export function TabStrip() {
               <div
                 className={tab.id === activeId ? "tab is-active" : "tab"}
                 data-tab-id={tab.id}
+                onMouseDown={event => {
+                  if (event.button === 1) event.preventDefault()
+                }}
+                onAuxClick={event => {
+                  if (event.button !== 1) return
+                  event.preventDefault()
+                  void closeTab(tab.id)
+                }}
                 key={tab.id}
                 onContextMenu={(event) => {
                   event.preventDefault()
@@ -153,6 +212,7 @@ export function TabStrip() {
         <div className="tabstrip-right">
           <TipButton
             className={aiPanelOpen ? "is-on" : undefined}
+            onMouseDown={event => { if (event.button === 0) event.preventDefault() }}
             onClick={() => toggleAiPanel()}
             placement="bottom"
             tip={`${t("aiPanel")} (Ctrl+Shift+A)`}
@@ -174,6 +234,12 @@ export function TabStrip() {
           >
             {t("close")}
           </button>
+          {menuPath && (
+            <button onClick={() => {
+              setMenu(null)
+              void copyPath(menuPath)
+            }} type="button">{t("copyPath")}</button>
+          )}
           <button
             disabled={!hasOthers}
             onClick={() => {

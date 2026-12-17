@@ -1,6 +1,6 @@
 /** Lightweight fixed tip for non-React hosts (CodeMirror widgets, etc.). */
 
-import { tipIsInstant, tipMarkHidden, tipMarkShown, tipShowDelayMs } from "./tipTiming"
+import { tipIsInstant, tipMarkHidden, placeBubble, tipShowDelayMs } from "./tipTiming"
 
 let bubble: HTMLSpanElement | null = null
 let active: Element | null = null
@@ -25,7 +25,7 @@ function clearDelay() {
 
 function hide() {
   clearDelay()
-  tipMarkHidden()
+  if (active) tipMarkHidden()
   if (!bubble) return
   bubble.style.display = "none"
   active = null
@@ -34,14 +34,17 @@ function hide() {
 function paint(host: Element, text: string) {
   const rect = host.getBoundingClientRect()
   const instant = tipIsInstant()
-  tipMarkShown(instant)
   const node = ensureBubble()
   node.textContent = text
   node.className = ["tip-bubble", "tip-fixed", "tip-top", instant ? "is-instant" : null].filter(Boolean).join(" ")
   node.style.display = "block"
-  node.style.left = `${rect.left + rect.width / 2}px`
-  node.style.top = `${rect.top - 8}px`
-  node.style.transform = "translate(-50%, -100%)"
+  const pos = placeBubble(rect, "top", node.offsetWidth, node.offsetHeight)
+  node.classList.toggle("tip-top", !pos.bottom)
+  node.classList.toggle("tip-bottom", pos.bottom)
+  node.style.left = pos.left + "px"
+  node.style.top = pos.top + "px"
+  node.style.setProperty("--tip-shift", pos.shiftX + "px")
+  node.style.transform = pos.bottom ? "" : "translateY(-100%)"
   active = host
 }
 
@@ -59,6 +62,7 @@ function show(host: Element, text: string) {
 }
 
 function onMove(event: Event) {
+  if (event instanceof MouseEvent && event.buttons) return
   const target = event.target
   if (!(target instanceof Element)) {
     hide()
@@ -94,4 +98,7 @@ export function bindDomTips() {
   document.addEventListener("pointerout", onLeave)
   window.addEventListener("scroll", hide, true)
   window.addEventListener("blur", hide)
+  window.addEventListener("resize", hide)
+  window.addEventListener("keydown", hide)
+  window.addEventListener("pointerdown", hide, true)
 }

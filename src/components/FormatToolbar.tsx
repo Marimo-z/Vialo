@@ -1,3 +1,4 @@
+import { moveMenuFocus } from "../lib/menuKeys"
 import {
   useEffect,
   useId,
@@ -137,11 +138,19 @@ function ToolbarMenu({
       if (!root.current?.contains(event.target as Node)) setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false)
+      if (event.isComposing || event.defaultPrevented) return
+      if (event.key === "Escape" || event.key === "Tab") {
+        if (event.key === "Escape") event.preventDefault()
+        root.current?.querySelector<HTMLButtonElement>(".toolbar-menu-trigger")?.focus()
+        setOpen(false)
+      } else moveMenuFocus(event, root.current?.querySelector(".toolbar-dropdown"))
     }
+    const onBlur = () => setOpen(false)
+    window.addEventListener("blur", onBlur)
     window.addEventListener("pointerdown", onPointer)
     window.addEventListener("keydown", onKey)
     return () => {
+      window.removeEventListener("blur", onBlur)
       window.removeEventListener("pointerdown", onPointer)
       window.removeEventListener("keydown", onKey)
     }
@@ -399,6 +408,7 @@ export function FormatToolbar() {
       <div className="format-toolbar-right">
         <TipButton
           className={aiPanelOpen ? "is-on" : undefined}
+          onMouseDown={event => { if (event.button === 0) event.preventDefault() }}
           onClick={() => toggleAiPanel()}
           placement="bottom"
           tip={`${t("aiPanel")} (Ctrl+Shift+A)`}

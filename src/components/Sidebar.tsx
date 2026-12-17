@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
+import { GUIDE_ID } from "../guide"
+import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
 import { documents } from "../docs"
 import { editorSnapshot } from "../ai/apply"
 import { useAiSession } from "../ai/session"
@@ -8,7 +9,7 @@ import { setAiPanelOpen } from "../prefs"
 import { t } from "../i18n"
 import { baseName, noteTitle, parentDir, samePath } from "../lib/paths"
 import { anchorFromPoint, type MenuAnchor } from "../lib/placeMenu"
-import { useWorkspace, type FileSort, type TreeNode } from "../store"
+import { activeReadOnly, useWorkspace, type FileSort, type TreeNode } from "../store"
 import {
   collectMarkdownFiles,
   copyPath,
@@ -21,6 +22,7 @@ import {
   openPath,
   openRecent,
   refreshTree,
+  revealInTree,
   renameEntry,
   reveal,
   setSidebarMode,
@@ -176,6 +178,9 @@ function sortNotes(notes: { name: string; path: string }[], sort: FileSort) {
   })
 }
 
+// The cache lives only as long as the open document.
+const outlines = new WeakMap<NonNullable<ReturnType<typeof documents.get>>, { folded: Set<string>; scroll: number; current?: string }>()
+
 function OutlinePanel({
   docId,
   documentName,
@@ -188,18 +193,36 @@ function OutlinePanel({
   const { text, line } = useDoc(docId)
   const { headings, sections } = useMemo(() => parseOutline(text), [text])
   const busy = useAiSession((state) => state.busy)
-  const readOnly = useWorkspace((state) => state.readOnlyMode)
-  const current = [...headings].reverse().find((heading) => heading.line <= line)?.pos
-  const [outlineCollapsed, setOutlineCollapsed] = useState<Record<number, boolean>>({})
-  const collapsedSet = useMemo(
-    () =>
-      new Set(
-        Object.entries(outlineCollapsed)
-          .filter(([, on]) => on)
-          .map(([pos]) => Number(pos)),
-      ),
-    [outlineCollapsed],
-  )
+  const readOnly = useWorkspace(activeReadOnly)
+  const currentHeading = [...headings].reverse().find((heading) => heading.line <= line)
+  const current = currentHeading?.pos
+  const outline = useRef<HTMLDivElement>(null)
+  const doc = documents.get(docId)
+  const saved = useMemo(() => {
+    const state = doc && outlines.get(doc)
+    return state ?? { folded: new Set<string>(), scroll: 0, current: undefined }
+  }, [doc])
+  const [folds, setFolds] = useState(saved.folded)
+  const [browsing, setBrowsing] = useState(false)
+  useLayoutEffect(() => {
+    if (!doc) return
+    outlines.set(doc, saved)
+    if (outline.current) outline.current.scrollTop = saved.scroll
+  }, [doc, saved])
+  useLayoutEffect(() => {
+    const slug = currentHeading?.slug
+    const node = outline.current
+    if (!node || browsing || slug === saved.current) return
+    saved.current = slug
+    const row = node.querySelector<HTMLElement>(".outline-row.is-current")
+    if (!row) return
+    const rect = row.getBoundingClientRect()
+    const viewport = node.getBoundingClientRect()
+    if (rect.top < viewport.top || rect.bottom > viewport.bottom) row.scrollIntoView({ block: "nearest" })
+  }, [currentHeading?.slug, saved, browsing])
+  const collapsedSet = useMemo(() => new Set(
+    headings.filter(heading => folds.has(heading.slug)).map(heading => heading.pos),
+  ), [headings, folds])
 
   if (headings.length === 0) {
     return (
@@ -210,11 +233,18 @@ function OutlinePanel({
   }
 
   return (
-    <div className="outline">
+    <div className="outline" ref={outline}
+      onMouseEnter={() => setBrowsing(true)}
+      onMouseLeave={event => setBrowsing(event.currentTarget.contains(document.activeElement))}
+      onFocus={() => setBrowsing(true)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setBrowsing(event.currentTarget.matches(":hover"))
+      }}
+      onScroll={event => { saved.scroll = event.currentTarget.scrollTop }}>
       {headings.map((heading, index) => {
         if (!outlineIsVisible(headings, index, collapsedSet)) return null
         const foldable = outlineHasChildren(headings, index)
-        const folded = !!outlineCollapsed[heading.pos]
+        const folded = folds.has(heading.slug)
         const bounds = sections.get(heading.slug)
         const range = bounds ? sectionBody(text, bounds) : null
         const reason = readOnly ? t("aiReadOnlyTarget")
@@ -226,16 +256,25 @@ function OutlinePanel({
         return (
           <div
             className={heading.pos === current ? "outline-row is-current" : "outline-row"}
+            data-level={heading.level}
             key={`${heading.pos}-${heading.text}`}
             style={{ paddingLeft: 4 + (heading.level - 1) * 12 }}
           >
+            {Array.from({ length: heading.level - 1 }, (_, index) => (
+              <span className="outline-guide" aria-hidden="true" key={index} style={{ left: 9 + index * 12 }} />
+            ))}
             {foldable ? (
               <button
                 aria-label={folded ? t("outlineExpand") : t("outlineCollapse")}
                 className={folded ? "outline-twist is-folded" : "outline-twist"}
-                onClick={() =>
-                  setOutlineCollapsed((state) => ({ ...state, [heading.pos]: !state[heading.pos] }))
-                }
+                aria-expanded={!folded}
+                onClick={() => {
+                  const next = new Set(folds)
+                  if (folded) next.delete(heading.slug)
+                  else next.add(heading.slug)
+                  saved.folded = next
+                  setFolds(next)
+                }}
                 type="button"
               >
                 ▸
@@ -276,6 +315,46 @@ function OutlinePanel({
   )
 }
 
+function navigateFiles(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+  const current = event.target
+  if (!(current instanceof HTMLButtonElement) || !current.matches(".tree-main")) return
+  const path = current.dataset.path
+  if (!path) return
+  const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(".tree-main")]
+  const index = rows.indexOf(current)
+  const expanded = current.getAttribute("aria-expanded")
+  const node = current.closest(".tree-node")
+  let target: HTMLButtonElement | undefined
+  switch (event.key) {
+    case "ArrowUp": target = rows[index - 1]; break
+    case "ArrowDown": target = rows[index + 1]; break
+    case "Home": target = rows[0]; break
+    case "End": target = rows.at(-1); break
+    case "ArrowRight":
+      if (expanded === "false") current.click()
+      else if (expanded === "true" && node?.contains(rows[index + 1] ?? null)) target = rows[index + 1]
+      break
+    case "ArrowLeft":
+      if (expanded === "true") current.click()
+      else target = node?.parentElement?.closest(".tree-node")?.querySelector<HTMLButtonElement>(".tree-main") ?? undefined
+      break
+    case "F2": if (!event.repeat) void renameEntry(path, current.dataset.directory === "true"); break
+    case "Delete": if (!event.repeat) void deleteEntry(path); break
+    default: return
+  }
+  event.preventDefault()
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: "nearest" })
+}
+
+function showFullPath(event: ReactMouseEvent<HTMLButtonElement>) {
+  const button = event.currentTarget
+  const name = button.querySelector<HTMLElement>(".tree-name")
+  if (name && name.scrollWidth > name.clientWidth) button.title = button.dataset.path ?? ""
+  else button.removeAttribute("title")
+}
+
 export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
   const tree = useWorkspace((state) => state.tree)
@@ -294,6 +373,36 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
   const [footerOpen, setFooterOpen] = useState(false)
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
   const [listBusy, setListBusy] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const lastView = useRef<{ path: string | null; root: string | null; kind: string; scroll: number } | null>(null)
+  const path = active?.path ?? null
+  const treeReady = !!tree && (filesView === "tree" || flatNotes.length > 0)
+
+  useLayoutEffect(() => {
+    const container = wrap.current
+    if (!container || !root || !treeReady || listBusy) return
+    const saved = lastView.current
+    let cancelled = false
+    let frame = 0
+    let positioned = false
+    if (saved && saved.path === path && saved.root === root && saved.kind === filesView) {
+      container.scrollTop = saved.scroll
+      positioned = true
+    } else if (path) {
+      void revealInTree(path, () => cancelled).then(() => {
+        if (cancelled) return
+        frame = requestAnimationFrame(() => {
+          positioned = true
+          container.querySelector(".tree-item.is-active")?.scrollIntoView({ block: "nearest" })
+        })
+      })
+    }
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      lastView.current = positioned || !path ? { path, root, kind: filesView, scroll: container.scrollTop } : null
+    }
+  }, [root, path, filesView, mode, treeReady, listBusy])
 
   useEffect(() => {
     if (!footerOpen) return
@@ -378,9 +487,9 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
       {mode === "search" ? (
         <SearchPanel />
       ) : mode === "outline" ? (
-        <OutlinePanel key={active?.id} docId={active?.id ?? null} documentName={noteTitle(active?.path ?? active?.recoveredFrom ?? null, t("untitled"))} onJump={onJump} />
+        <OutlinePanel key={active?.id} docId={active?.id ?? null} documentName={active?.id === GUIDE_ID ? t("markdownGuide") : noteTitle(active?.path ?? active?.recoveredFrom ?? null, t("untitled"))} onJump={onJump} />
       ) : (
-        <div className="tree-wrap">
+        <div className="tree-wrap" ref={wrap} onKeyDown={navigateFiles}>
           {root && tree ? (
             filesView === "list" ? (
               listBusy ? (
@@ -397,7 +506,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                       style={{ paddingLeft: 10 }}
                     >
                       <div className={activeNote ? "tree-item is-active" : "tree-item"}>
-                        <button className="tree-main" onClick={() => void openPath(note.path)} type="button">
+                        <button className="tree-main" data-path={note.path} onMouseEnter={showFullPath} onClick={() => void openPath(note.path)} type="button">
                           <FileIcon />
                           <span className="tree-name">{noteTitle(note.path, note.name)}</span>
                           {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
@@ -569,7 +678,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
           <button
             onClick={() => {
               setMenu(null)
-              void renameEntry(menu.path)
+              void renameEntry(menu.path, menu.isDir)
             }}
             type="button"
           >
@@ -806,7 +915,7 @@ function TreeRow({
         </span>
         <div className={active ? "tree-item is-active" : "tree-item"}>
           {canExpand ? (
-            <button className="twist" onClick={() => void toggleDirectory(node)} type="button">
+            <button className="twist" aria-label={node.name} aria-expanded={!!expanded} tabIndex={-1} onClick={() => void toggleDirectory(node)} type="button">
               <TwistIcon open={!!expanded} />
             </button>
           ) : (
@@ -814,6 +923,10 @@ function TreeRow({
           )}
           <button
             className="tree-main"
+            data-path={node.path}
+            data-directory={node.isDir}
+            aria-expanded={canExpand ? !!expanded : undefined}
+            onMouseEnter={showFullPath}
             onClick={() => (node.isDir ? (canExpand ? void toggleDirectory(node) : undefined) : void openPath(node.path))}
             type="button"
           >

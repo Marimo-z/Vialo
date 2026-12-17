@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -9,7 +10,7 @@ import {
   type ReactNode,
 } from "react"
 import { createPortal } from "react-dom"
-import { tipIsInstant, tipMarkHidden, tipMarkShown, tipShowDelayMs } from "../lib/tipTiming"
+import { tipIsInstant, tipMarkHidden, placeBubble, tipShowDelayMs } from "../lib/tipTiming"
 
 export type TipPlacement = "top" | "bottom"
 
@@ -21,21 +22,7 @@ type TipButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode
 }
 
-type BubblePos = { left: number; top: number; shiftX: number }
-
-/** Place by left edge (not centered `left`) so fixed layout width isn’t clipped at the viewport edge. */
-function placeBubble(rect: DOMRect, placement: TipPlacement, bubbleWidth = 0): BubblePos {
-  const gap = 8
-  const pad = 8
-  const center = rect.left + rect.width / 2
-  const top = placement === "bottom" ? rect.bottom + gap : rect.top - gap
-  // Optimistic width on first paint — real width is applied after mount remasure.
-  const width = bubbleWidth > 0 ? bubbleWidth : 160
-  let left = center - width / 2
-  left = Math.min(window.innerWidth - pad - width, Math.max(pad, left))
-  const shiftX = center - (left + width / 2)
-  return { left, top, shiftX }
-}
+type BubblePos = ReturnType<typeof placeBubble>
 
 /** Accessible button with a styled hover tip (replaces native title tooltips). */
 export function TipButton({
@@ -73,62 +60,58 @@ export function TipButton({
     const node = hostRef.current
     if (!node) return
     const width = bubbleRef.current?.offsetWidth ?? 0
-    setPos(placeBubble(node.getBoundingClientRect(), placement, width))
+    setPos(placeBubble(node.getBoundingClientRect(), placement, width, bubbleRef.current?.offsetHeight))
   }, [placement])
 
+  const visible = useRef(false)
   const reveal = useCallback(() => {
     if (!tipEnabled) return
     const nextInstant = tipIsInstant()
-    tipMarkShown(nextInstant)
+    visible.current = true
     setInstant(nextInstant)
     const node = hostRef.current
     if (node) setPos(placeBubble(node.getBoundingClientRect(), placement, 0))
     setOpen(true)
   }, [placement, tipEnabled])
 
-  const show = useCallback(() => {
-    if (!tipEnabled) return
-    clearDelay()
-    const delay = tipShowDelayMs()
-    if (delay <= 0) {
-      reveal()
-      return
-    }
-    delayRef.current = window.setTimeout(() => {
-      delayRef.current = null
-      reveal()
-    }, delay)
-  }, [clearDelay, reveal, tipEnabled])
-
+  const cancel = useRef<AbortController | null>(null)
   const hide = useCallback(() => {
+    cancel.current?.abort()
+    cancel.current = null
     clearDelay()
-    tipMarkHidden()
+    if (visible.current) tipMarkHidden()
+    visible.current = false
     setOpen(false)
   }, [clearDelay])
 
-  useEffect(() => () => clearDelay(), [clearDelay])
+  const show = useCallback(() => {
+    if (!tipEnabled || cancel.current) return
+    const controller = new AbortController()
+    cancel.current = controller
+    const { signal } = controller
+    for (const type of ["scroll", "resize", "blur", "pointerdown", "dragstart", "keydown"]) {
+      window.addEventListener(type, hide, { capture: type === "scroll", signal })
+    }
+    const delay = tipShowDelayMs()
+    if (!delay) reveal()
+    else delayRef.current = window.setTimeout(reveal, delay)
+  }, [hide, reveal, tipEnabled])
+
+  useEffect(() => () => {
+    clearDelay()
+    cancel.current?.abort()
+  }, [clearDelay])
 
   // Dismiss tip when the host opens a menu / disables tips (avoids overlapping dropdowns).
   useEffect(() => {
     if (!tipEnabled) hide()
   }, [tipEnabled, hide])
 
-  // Remeasure after mount so edge clamping uses the real bubble width.
-  useEffect(() => {
+  // Measure before paint so the tooltip never flashes on the wrong side.
+  useLayoutEffect(() => {
     if (!open) return
     updatePos()
   }, [open, tip, updatePos])
-
-  useEffect(() => {
-    if (!open) return
-    const onScroll = () => updatePos()
-    window.addEventListener("scroll", onScroll, true)
-    window.addEventListener("resize", onScroll)
-    return () => {
-      window.removeEventListener("scroll", onScroll, true)
-      window.removeEventListener("resize", onScroll)
-    }
-  }, [open, updatePos])
 
   const style: CSSProperties | undefined = pos
     ? {
@@ -136,7 +119,7 @@ export function TipButton({
         top: pos.top,
         // Arrow tracks the trigger when the bubble is shifted to stay on-screen.
         ["--tip-shift" as string]: `${pos.shiftX}px`,
-        transform: placement === "bottom" ? undefined : "translateY(-100%)",
+        transform: pos.bottom ? undefined : "translateY(-100%)",
       }
     : undefined
 
@@ -155,11 +138,11 @@ export function TipButton({
         onClick?.(event)
       }}
       onFocus={(event) => {
-        show()
+        if (event.currentTarget.matches(":focus-visible")) show()
         onFocus?.(event)
       }}
       onMouseEnter={(event) => {
-        show()
+        if (!event.buttons) show()
         onMouseEnter?.(event)
       }}
       onMouseLeave={(event) => {
@@ -179,7 +162,7 @@ export function TipButton({
         ? createPortal(
             <span
               aria-hidden="true"
-              className={["tip-bubble", "tip-fixed", `tip-${placement}`, instant ? "is-instant" : null]
+              className={["tip-bubble", "tip-fixed", pos.bottom ? "tip-bottom" : "tip-top", instant ? "is-instant" : null]
                 .filter(Boolean)
                 .join(" ")}
               id={tipId}
