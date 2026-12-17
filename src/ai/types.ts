@@ -27,7 +27,7 @@ export type AiMessage = {
 
 export type AiMode = "chat" | "write" | "polish"
 
-export type AiContextMode = "selection" | "document" | "none"
+export type AiContextMode = "selection" | "document" | "none" | "paragraph" | "section"
 
 export type AiPolishKind = "polish" | "concise" | "formal" | "expand" | "fix"
 

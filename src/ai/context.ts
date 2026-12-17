@@ -1,3 +1,4 @@
+import { parseOutline, sectionBody } from "../editor/outline"
 import { CONTEXT_CHAR_LIMIT, type AiContextMode } from "./types"
 
 export type ResolvedContext = {
@@ -17,15 +18,8 @@ export function aroundCaret(document: string, cursor: number, limit = CONTEXT_CH
   const doc = document ?? ""
   if (doc.length <= limit) return { text: doc, truncated: false }
   const pos = Math.max(0, Math.min(cursor || 0, doc.length))
-  const before = Math.floor(limit * 0.55)
-  const after = limit - before
-  let from = Math.max(0, pos - before)
-  let to = Math.min(doc.length, pos + after)
-  // Snap to nearby newlines so we don't cut mid-line when possible.
-  const leftBreak = doc.lastIndexOf("\n", from)
-  if (leftBreak > from - 80 && leftBreak >= 0) from = leftBreak + 1
-  const rightBreak = doc.indexOf("\n", to)
-  if (rightBreak >= 0 && rightBreak < to + 80) to = rightBreak
+  const from = Math.max(0, Math.min(doc.length - limit, pos - Math.floor(limit * 0.55)))
+  const to = from + limit
   return { text: doc.slice(from, to), truncated: true }
 }
 
@@ -61,6 +55,39 @@ export function resolveContext(options: {
       truncated: true,
       missingSelection: false,
     }
+  }
+
+  if (options.contextMode === "paragraph" || options.contextMode === "section") {
+    const { document: doc, cursor } = options
+    let from = 0
+    let to = doc.length
+    if (options.contextMode === "paragraph") {
+      from = cursor === 0 ? 0 : doc.lastIndexOf("\n", cursor - 1) + 1
+      const end = doc.indexOf("\n", cursor)
+      to = end < 0 ? doc.length : end
+      const boundary = /^(?:\s*$| {0,3}(?:#{1,6}(?:\s|$)|[-*+] |\d+[.)] |>|~~~|\x60\x60\x60))/
+      if (!boundary.test(doc.slice(from, to))) {
+        while (from > 0) {
+          const previous = from === 1 ? 0 : doc.lastIndexOf("\n", from - 2) + 1
+          if (boundary.test(doc.slice(previous, from - 1))) break
+          from = previous
+        }
+        while (to < doc.length) {
+          const next = doc.indexOf("\n", to + 1)
+          const stop = next < 0 ? doc.length : next
+          if (boundary.test(doc.slice(to + 1, stop))) break
+          to = stop
+        }
+      }
+    } else {
+      const { headings, sections } = parseOutline(doc)
+      const heading = headings.filter(item => item.pos <= cursor && sections.has(item.slug)).pop()
+      const body = heading && sectionBody(doc, sections.get(heading.slug)!)
+      from = body?.from ?? 0
+      to = body?.to ?? 0
+    }
+    const clipped = aroundCaret(doc.slice(from, to), cursor - from, limit)
+    return { ...clipped, mode: options.contextMode, chars: clipped.text.length, missingSelection: !clipped.text.trim() }
   }
 
   const clipped = aroundCaret(options.document, options.cursor, limit)

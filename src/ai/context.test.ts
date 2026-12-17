@@ -44,3 +44,19 @@ describe("resolveContext", () => {
     expect(resolved.text.includes("HERE")).toBe(true)
   })
 })
+
+it("keeps a paragraph separate from headings and whitespace-only boundaries", () => {
+  const document = "# Heading\n第一行\n第二行\n  \n其他"
+  expect(resolveContext({ contextMode: "paragraph", document, selection: "", cursor: 15 }).text).toBe("第一行\n第二行")
+})
+
+it("limits section references to the direct body of the current duplicate", () => {
+  const document = "# A\n\nold\n\n# A\n\n正文\n\n### B\n\nchild"
+  const options = { contextMode: "section" as const, document, selection: "", cursor: document.indexOf("正文") }
+  expect(resolveContext(options).text).toBe("正文")
+})
+
+it("uses the full budget at document edges without growing past a newline", () => {
+  expect(aroundCaret("0123456789\nend", 0, 8).text).toBe("01234567")
+  expect(aroundCaret("0123456789\nend", 14, 8).text).toBe("6789\nend")
+})

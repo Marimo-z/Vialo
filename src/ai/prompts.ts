@@ -48,16 +48,14 @@ export function buildUserContent(options: {
   truncated: boolean
 }): string {
   const parts: string[] = []
-  if (options.contextMode === "selection" && options.selection.trim()) {
-    const fenceLength = (options.selection.match(/`{3,}/g) ?? [])
-      .reduce((length, run) => Math.max(length, run.length + 1), 3)
-    const fence = "`".repeat(fenceLength)
-    parts.push("Selected text:\n" + fence + "md\n" + options.selection + "\n" + fence)
-  } else if (options.contextMode === "document" && options.document.trim()) {
-    const note = options.truncated
-      ? "Document excerpt near the cursor (truncated):\n```md\n"
-      : "Current document:\n```md\n"
-    parts.push(note + options.document.trim() + "\n```")
+  const selected = options.contextMode === "selection"
+  const text = selected ? options.selection : options.document
+  if (options.contextMode !== "none" && text.trim()) {
+    const length = (text.match(/`{3,}/g) ?? []).reduce((max, run) => Math.max(max, run.length + 1), 3)
+    const fence = "`".repeat(length)
+    const label = selected ? "Selected text" : options.truncated ? "Document excerpt near the cursor (truncated)"
+      : options.contextMode === "document" ? "Current document" : "Current " + options.contextMode
+    parts.push(label + ":\n" + fence + "md\n" + text + "\n" + fence)
   }
   if (options.prompt.trim()) parts.push(options.prompt.trim())
   return parts.join("\n\n") || options.prompt

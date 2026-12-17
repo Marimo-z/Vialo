@@ -6,14 +6,14 @@ import { activeMarks } from "../editor/format"
 import { editorBridge } from "../editor/bridge"
 import { t } from "../i18n"
 import { setAiPanelOpen } from "../prefs"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 
 type Box = { left: number; top: number }
 
 export function SelectionAiBar() {
   const activeId = useWorkspace((state) => state.activeId)
   const busy = useAiSession((state) => state.busy)
-  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
+  const readOnlyMode = useWorkspace(activeReadOnly)
   const selection = useSyncExternalStore(editorBridge.subscribe, () => {
     const range = editorBridge.current?.view?.state.selection.main
     return range && !range.empty ? range : null

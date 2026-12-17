@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { createPortal } from "react-dom"
+import { FloatingMenu } from "./FloatingMenu"
+import { DraftReview } from "./AiReview"
+import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import { applyAiText, editorSnapshot, sourceStatus, type AiSource } from "../ai/apply"
 import { resolveContext } from "../ai/context"
-import { useAiSession } from "../ai/session"
+import { savedConversation, useAiSession } from "../ai/session"
 import { CONTEXT_CHAR_LIMIT, providerLabel, type AiContextMode, type AiMode, type AiPolishKind } from "../ai/types"
 import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
 import { PanelResizer } from "./PanelResizer"
-import { useWorkspace } from "../store"
-import { IconAiConfig } from "./icons"
+import { askDialog, activeReadOnly, useWorkspace } from "../store"
+import { IconAiConfig, IconTrash } from "./icons"
 import { TipButton } from "./Tip"
 
 function sourceHint(source: AiSource | undefined) {
@@ -31,32 +34,17 @@ function writeResult(content: string, action: "replace" | "insert", source?: AiS
   return true
 }
 
-function DraftReview({ draft, original, busy }: { draft: string; original?: string; busy: boolean }) {
-  return (
-    <div className="ai-msg is-draft ai-review">
-      {original !== undefined ? <section aria-label={t("aiOriginal")}>
-        <h3>{t("aiOriginal")}</h3>
-        <pre tabIndex={0}>{original}</pre>
-      </section> : null}
-      <section aria-label={t("aiSuggestion")}>
-        <h3>{busy ? t("aiStreaming") : t("aiSuggestion")}</h3>
-        <pre tabIndex={0}>{draft}</pre>
-      </section>
-    </div>
-  )
-}
-
 async function copyText(text: string) {
   if (!text) return
   try {
     await navigator.clipboard.writeText(text)
     useWorkspace.getState().setToast(t("aiCopied"))
   } catch {
-    /* Clipboard may be unavailable in some hosts. */
+    useWorkspace.getState().setToast(t("aiCopyFailed"))
   }
 }
 
-function MarkdownBody({ source }: { source: string }) {
+const MarkdownBody = memo(function MarkdownBody({ source }: { source: string }) {
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
@@ -69,6 +57,14 @@ function MarkdownBody({ source }: { source: string }) {
     if (ref.current) enhanceMermaid(ref.current)
   }, [html])
   return <div className="ai-md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
+})
+
+const tools = ["aiSummary", "aiTitles", "aiCheck", "aiOutline"] as const
+const toolIcons = {
+  aiSummary: "M2 3h12M2 8h12M2 13h7",
+  aiTitles: "M3 5V3h10v2M8 3v10M5 13h6",
+  aiCheck: "M2 4l1.5 1.5L6 2.5M8 4h6M2 11l1.5 1.5L6 9.5M8 11h6",
+  aiOutline: "M2 3h12M3 6v7h3M3 8h3M9 8h5M9 13h5",
 }
 
 export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }) {
@@ -76,7 +72,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const focusMode = useWorkspace((state) => state.focusMode)
   const activeId = useWorkspace((state) => state.activeId)
   const generation = useWorkspace((state) => state.docGen[activeId ?? ""] ?? 0)
-  const readOnly = useWorkspace((state) => state.readOnlyMode)
+  const readOnly = useWorkspace(activeReadOnly)
   const editorState = useSyncExternalStore(editorBridge.subscribe,
     () => editorBridge.current?.view?.state ?? null, () => null)
   const snapshot = useMemo(() => editorSnapshot(), [activeId, generation, editorState])
@@ -85,6 +81,12 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const contextMode = useAiSession((state) => state.contextMode)
   const polishKind = useAiSession((state) => state.polishKind)
   const messages = useAiSession((state) => state.messages)
+  const conversationId = useAiSession(state => state.conversationId)
+  const [moreAnchor, setMoreAnchor] = useState<DOMRect | null>(null)
+  const [away, setAway] = useState(false)
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [toolMenu, setToolMenu] = useState<"all" | "filter" | null>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const draft = useAiSession((state) => state.draft)
   const input = useAiSession((state) => state.input)
   const busy = useAiSession((state) => state.busy)
@@ -95,16 +97,20 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const chapter = useAiSession((state) => state.chapter)
   const complete = useAiSession((state) => state.draftComplete)
   const stopping = useAiSession((state) => state.stopping)
-  const chatResult = useAiSession((state) => state.chatResult)
+  const chatResult = useAiSession((state) => state.chatResult?.source?.id === activeId ? state.chatResult : undefined)
   const chapterAction = useRef<HTMLButtonElement>(null)
   const settingsAction = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
-  const threadEnd = useRef<HTMLDivElement>(null)
+  const thread = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
   const provider =
     config.providers.find((item) => item.id === config.activeProviderId) ?? config.providers[0] ?? null
 
-  useEffect(() => {
-    if (open && mode === "chat") threadEnd.current?.scrollIntoView?.({ block: "end" })
+  useLayoutEffect(() => { follow.current = true; setAway(false) }, [open, mode, request])
+
+  useLayoutEffect(() => {
+    const node = thread.current
+    if (node && mode === "chat" && follow.current) node.scrollTop = node.scrollHeight
   }, [open, mode, messages, draft, busy, error])
 
   useEffect(() => {
@@ -114,7 +120,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     target?.focus()
   }, [open, chapter])
 
-  if (!open) return null
+
 
   const modes: { id: AiMode; label: string }[] = [
     { id: "chat", label: t("aiChat") },
@@ -123,6 +129,8 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   ]
   const contexts: { id: AiContextMode; label: string }[] = [
     { id: "selection", label: t("aiContextSelection") },
+    { id: "paragraph", label: t("aiParagraph") },
+    { id: "section", label: t("aiCurrentSection") },
     { id: "document", label: t("aiContextDocument") },
     { id: "none", label: t("aiContextNone") },
   ]
@@ -135,10 +143,13 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   ]
 
   const empty = !config.providers.length
-  const visibleRequest = request?.mode === mode ? request : null
+  const visibleRequest = request?.mode === mode && (mode !== "chat" || request.source?.id === activeId) ? request : null
   const contextSnapshot = chapter ?? snapshot
-  const liveContext = resolveContext({ ...contextSnapshot, contextMode: mode === "polish" ? "selection" : contextMode })
-  const showDraft = Boolean(draft) && Boolean(visibleRequest)
+  const liveContext = useMemo(() => resolveContext({ ...contextSnapshot, contextMode: mode === "polish" ? "selection" : contextMode }),
+    [contextSnapshot, mode, contextMode])
+  const attached = busy && visibleRequest ? visibleRequest.contextText : mode === "polish" ? contextSnapshot.selection : liveContext.text
+  if (!open) return null
+  const showDraft = Boolean(draft || complete) && Boolean(visibleRequest)
   const resultSource = mode === "chat" ? chatResult?.source : visibleRequest?.source
   const resultHint = sourceHint(resultSource)
   const retryStatus = sourceStatus(visibleRequest?.source)
@@ -159,14 +170,46 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     const selectedContext = busy && visibleRequest ? visibleRequest.contextMode : liveContext.mode
     if (selectedContext === "none") return t("aiContextHintNone")
     if (mode === "polish" && readOnly) return t("aiReadOnlyTarget")
-    if (!busy && liveContext.missingSelection) return t("aiContextHintNeedSelection")
+    if (!busy && liveContext.missingSelection) return t(selectedContext === "selection" ? "aiContextHintNeedSelection" : "aiSectionEmpty")
     if (mode === "polish" && contextSnapshot.selection.length > CONTEXT_CHAR_LIMIT) return t("aiSectionTooLong")
     const count = (busy && visibleRequest ? contextChars : liveContext.chars).toLocaleString()
     const cut = busy && visibleRequest ? truncated : liveContext.truncated
+    if (selectedContext === "section" || selectedContext === "paragraph") {
+      return contexts.find(item => item.id === selectedContext)?.label + " · " + count + (cut ? " …" : "")
+    }
     return t(selectedContext === "selection"
       ? (cut ? "aiContextHintSelectionCut" : "aiContextHintSelection")
       : (cut ? "aiContextHintDocumentCut" : "aiContextHintDocument")).replace("{n}", count)
   })()
+
+  const blocked = polishBlocked || liveContext.missingSelection || busy || (mode !== "polish" && !input.trim())
+  const query = toolMenu === "filter" ? input.slice(1).trim().toLowerCase() : ""
+  const actions = toolMenu && !busy && mode === "chat"
+    ? tools.filter(key => t(key).toLowerCase().includes(query)) : []
+  const selected = actions[slashIndex] ?? actions[0]
+  function chooseTool(key: typeof tools[number]) {
+    setToolMenu(null)
+    const session = useAiSession.getState()
+    session.setMode("chat")
+    session.setContextMode(snapshot.selection.trim() ? "selection" : "document")
+    session.setInput(t(key))
+    composer.current?.focus()
+  }
+
+  const conversation = conversationId === activeId ? messages : savedConversation(activeId ?? undefined)
+  async function confirmClear() {
+    setMoreAnchor(null)
+    const choice = await askDialog({
+      title: t("aiClearChat"), body: t("aiClearConfirm"),
+      actions: [
+        { id: "cancel", label: t("cancel"), tone: "ghost" },
+        { id: "clear", label: t("aiClearChat"), tone: "danger" },
+      ],
+    })
+    if (choice.action === "clear" && useWorkspace.getState().activeId === activeId) {
+      useAiSession.getState().clearChat(activeId ?? undefined)
+    }
+  }
 
   function applyDraft(action: "replace" | "insert") {
     const latest = useAiSession.getState()
@@ -204,6 +247,17 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
             >
               <IconAiConfig />
             </TipButton>
+            {!empty && mode === "chat" && <TipButton tip={t("aiMore")} placement="bottom" aria-expanded={!!moreAnchor}
+              onClick={event => setMoreAnchor(event.currentTarget.getBoundingClientRect())}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                {[3, 8, 13].map(x => <circle key={x} cx={x} cy="8" r="1.4" />)}
+              </svg>
+            </TipButton>}
+            {moreAnchor && createPortal(<FloatingMenu anchor={moreAnchor} onClose={() => setMoreAnchor(null)}>
+              <button className="danger" disabled={busy || !conversation.length} onClick={() => void confirmClear()}>
+                {t("aiClearChat")}
+              </button>
+            </FloatingMenu>, document.body)}
           </div>
         </header>
 
@@ -283,6 +337,11 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
+            {attached && <details className="ai-attached">
+              <summary>{t("aiShowContext")}</summary>
+              <pre>{attached}</pre>
+            </details>}
+
             {mode === "write" ? (
               <div className="ai-chip-row">
                 <button
@@ -295,9 +354,13 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
-            <div className="ai-thread">
+            <div className="ai-thread" ref={thread} onScroll={event => {
+              const node = event.currentTarget
+              follow.current = node.scrollHeight - node.clientHeight - node.scrollTop <= 12
+              setAway(!follow.current)
+            }}>
               {mode === "chat"
-                ? messages.map((message, index) => (
+                ? conversation.map((message, index) => (
                     <div className={message.role === "user" ? "ai-msg is-user" : "ai-msg"} key={`${message.role}-${index}`}>
                       {message.role === "assistant" ? <MarkdownBody source={message.content} /> : <pre>{message.content}</pre>}
                     </div>
@@ -318,8 +381,14 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   <span>{displayedError === "no-provider" ? t("aiNoProvider") : displayedError}</span>
                 </div>
               ) : null}
-              <div ref={threadEnd} />
+              <div aria-hidden="true" />
             </div>
+
+            {away && mode === "chat" && <button className="ghost" onClick={() => {
+              if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
+              follow.current = true
+              setAway(false)
+            }}>{t("aiLatest")}</button>}
 
             {!busy && (showDraft || chatResult && mode === "chat" || canRetry || displayedError && visibleRequest) ? (
               <div className="ai-result-actions">
@@ -328,12 +397,12 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 ) : null}
                 <div className="ai-apply-row">
                   {showDraft && mode !== "chat" && complete && visibleRequest?.source?.range && mode === "polish" ? (
-                    <button className="ai-write-action" disabled={Boolean(resultHint)} onClick={() => applyDraft("replace")} type="button">
+                    <button className="ai-write-action" disabled={Boolean(resultHint) || !draft.trim()} onClick={() => applyDraft("replace")} type="button">
                       {t(resultSource?.chapter ? "aiReplaceSection" : "aiReplaceSelection")}
                     </button>
                   ) : null}
                   {showDraft && mode !== "chat" && complete && !resultSource?.chapter ? (
-                    <button className="ai-write-action" disabled={Boolean(resultHint)} onClick={() => applyDraft("insert")} type="button">{t("aiInsertCaptured")}</button>
+                    <button className="ai-write-action" disabled={Boolean(resultHint) || !draft.trim()} onClick={() => applyDraft("insert")} type="button">{t("aiInsertCaptured")}</button>
                   ) : null}
                   {mode === "chat" && chatResult ? (
                     <button className="ai-write-action" disabled={Boolean(resultHint)} onClick={() => {
@@ -354,14 +423,50 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
             ) : null}
 
             <div className="ai-composer">
-              <textarea
+              {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")}>
+                {actions.map((key, index) => <button id={key} key={key} type="button" role="option"
+                  tabIndex={-1} aria-selected={key === selected}
+                  onMouseDown={event => event.preventDefault()} onMouseMove={() => setSlashIndex(index)}
+                  onClick={() => chooseTool(key)}>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+                    strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d={toolIcons[key]} /></svg>
+                  <strong>{t(key)}</strong><small>{t(`${key}Hint` as const)}</small>
+                </button>)}
+              </div>}
+              <textarea ref={composer}
                 aria-label={t("aiInstruction")}
-                disabled={busy}
-                onChange={(event) => useAiSession.getState().setInput(event.target.value)}
+                aria-controls={selected ? "ai-commands" : undefined}
+                aria-activedescendant={selected}
+                aria-autocomplete="list"
+                onBlur={() => setToolMenu(null)}
+                onChange={(event) => {
+                  setSlashIndex(0)
+                  setToolMenu(event.target.value.startsWith("/") && !event.target.value.includes("\n") ? "filter" : null)
+                  useAiSession.getState().setInput(event.target.value)
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (selected && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                    if (event.key === "Escape") {
+                      event.preventDefault()
+                      setToolMenu(null)
+                      return
+                    }
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      event.preventDefault()
+                      const next = (actions.indexOf(selected) + (event.key === "ArrowDown" ? 1 : -1) + actions.length) % actions.length
+                      setSlashIndex(next)
+                      document.getElementById(actions[next])?.scrollIntoView?.({ block: "nearest" })
+                      return
+                    }
+                    if (event.key === "Enter") {
+                      event.preventDefault()
+                      return chooseTool(selected)
+                    }
+                  }
+                  if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault()
-                    if (!polishBlocked) void useAiSession.getState().send(editorSnapshot())
+                    if (!blocked) void useAiSession.getState().send(editorSnapshot())
                   }
                 }}
                 placeholder={
@@ -371,23 +476,40 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 value={input}
               />
               <div className="ai-composer-actions">
-                <button className="ghost" disabled={busy} onClick={() => useAiSession.getState().clearChat()} type="button">
-                  {t("aiClear")}
-                </button>
-                {busy ? (
-                  <button className="ghost" disabled={stopping} onClick={() => void useAiSession.getState().stop()} type="button">
-                    {t("aiStop")}
+                {!chapter && mode === "chat" && <div className="ai-tools">
+                  <button type="button" className="ai-tool-trigger" disabled={busy} aria-expanded={!!selected}
+                    aria-controls={selected ? "ai-commands" : undefined}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => {
+                      setSlashIndex(0)
+                      setToolMenu(selected ? null : "all")
+                      composer.current?.focus()
+                    }}>
+                    <kbd aria-hidden="true">/</kbd><span>{t("aiTools")}</span>
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="m4 10 4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                    </svg>
                   </button>
-                ) : (
-                  <button
-                    className="primary"
-                    disabled={polishBlocked}
-                    onClick={() => void useAiSession.getState().send(editorSnapshot())}
-                    type="button"
-                  >
-                    {t("aiSend")}
-                  </button>
-                )}
+                </div>}
+                <TipButton className="ai-clear-input" tip={t("aiClearInput")} disabled={!input}
+                  onClick={() => {
+                    useAiSession.getState().setInput("")
+                    composer.current?.focus()
+                  }}>
+                  <IconTrash width={14} height={14} /><span>{t("aiClear")}</span>
+                </TipButton>
+                <TipButton className={busy ? "ghost" : "primary"} tip={t(busy ? "aiStop" : "aiSend")}
+                  disabled={busy ? stopping : blocked}
+                  onClick={() => {
+                    if (busy) void useAiSession.getState().stop()
+                    else void useAiSession.getState().send(editorSnapshot())
+                  }}>
+                  <span>{t(busy ? "aiStop" : "aiSend")}</span>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16">
+                    {busy ? <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" /> :
+                      <path d="M8 14V2m-5 5 5-5 5 5" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
+                  </svg>
+                </TipButton>
               </div>
             </div>
           </>

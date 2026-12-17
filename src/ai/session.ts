@@ -1,3 +1,4 @@
+import { documents, type Doc } from "../docs"
 import { create } from "zustand"
 import { api, errorMessage } from "../api"
 import { cancelAiChat, startAiChat } from "./client"
@@ -17,9 +18,19 @@ import {
 } from "./types"
 import { t } from "../i18n"
 
+// Only completed turns survive a tab switch. Closing a document releases its cache.
+const conversations = new WeakMap<Doc, AiMessage[]>()
+
+export function savedConversation(id?: string) {
+  const doc = documents.get(id ?? null)
+  return doc ? conversations.get(doc) ?? [] : []
+}
+
 type SendPayload = AiSnapshot & { prompt?: string }
 
 type AiRequest = {
+  contextText: string
+  typedInput?: string
   mode: AiMode
   contextMode: AiContextMode
   provider: AiProvider
@@ -37,6 +48,7 @@ type AiSessionState = {
   mode: AiMode
   contextMode: AiContextMode
   polishKind: AiPolishKind
+  conversationId?: string
   messages: AiMessage[]
   draft: string
   input: string
@@ -58,7 +70,7 @@ type AiSessionState = {
   setMode: (mode: AiMode) => void
   setContextMode: (mode: AiContextMode) => void
   setInput: (input: string) => void
-  clearChat: () => void
+  clearChat: (id?: string) => void
   clearDraft: () => void
   stageChapter: (chapter: AiSnapshot) => void
   clearChapter: () => void
@@ -175,10 +187,15 @@ export const useAiSession = create<AiSessionState>((set, get) => ({
   setInput(input) {
     set({ input })
   },
-  clearChat() {
+  clearChat(id = get().conversationId) {
     if (get().busy) return
-    set({ messages: [], chatResult: undefined, draft: "", draftComplete: false,
-      error: null, request: null, truncated: false, contextChars: 0 })
+    const doc = documents.get(id ?? null)
+    if (doc) conversations.delete(doc)
+    if (get().conversationId !== id) return
+    set({ messages: [], chatResult: undefined })
+    if (get().request?.mode === "chat") {
+      set({ draft: "", draftComplete: false, error: null, request: null, truncated: false, contextChars: 0 })
+    }
   },
   clearDraft() {
     if (!get().busy) set({ draft: "", draftComplete: false, request: null, error: null })
@@ -216,6 +233,7 @@ export const useAiSession = create<AiSessionState>((set, get) => ({
     activeStream = null
     const request = get().request
     set({ stopping: true, draftComplete: false, error: t("aiIncomplete"),
+      ...(request?.typedInput && !get().input ? { input: request.typedInput } : {}),
       ...(request?.mode === "chat" ? { messages: request.history } : {}) })
     try {
       const stream = await pending
@@ -269,14 +287,11 @@ async function sendRequest(options: SendPayload) {
   }
 
   const contextMode = state.mode === "polish" ? "selection" : state.contextMode
-  const resolved = resolveContext({ ...snapshot, contextMode })
-  if (resolved.missingSelection && state.mode !== "write") {
-    set({ error: t("aiNoSelectionContext") })
+  const effective = resolveContext({ ...snapshot, contextMode })
+  if (effective.missingSelection) {
+    set({ error: t(contextMode === "selection" ? "aiNoSelection" : "aiSectionEmpty") })
     return
   }
-  const effective = resolved.missingSelection
-    ? resolveContext({ ...snapshot, contextMode: "document" })
-    : resolved
   const user: AiMessage = {
     role: "user",
     content: buildUserContent({
@@ -287,9 +302,18 @@ async function sendRequest(options: SendPayload) {
       truncated: effective.truncated,
     }),
   }
-  const history = state.mode === "chat" ? state.messages : []
-  if (options.prompt == null) set({ input: "" })
+  const history = state.mode === "chat" ? savedConversation(snapshot.source?.id) : []
+  // Keep complete turns, newest first in the budget, chronological on the wire.
+  let start = history.length
+  let budget = CONTEXT_CHAR_LIMIT
+  while (start >= 2) {
+    budget -= history[start - 1].content.length + history[start - 2].content.length
+    if (budget < 0) break
+    start -= 2
+  }
   await runRequest({
+    contextText: state.mode === "polish" ? snapshot.selection : effective.text,
+    typedInput: options.prompt == null ? state.input : undefined,
     mode: state.mode,
     contextMode: effective.mode,
     provider,
@@ -299,9 +323,9 @@ async function sendRequest(options: SendPayload) {
         content: systemPromptFor(state.mode, state.polishKind, state.config.prompts) +
           (snapshot.source?.chapter ? "\nRevise only the supplied section body. Do not add the section heading." : ""),
       },
-      ...history, user,
+      ...history.slice(start), user,
     ],
-    history, user, source: snapshot.source,
+    history, user: { role: "user", content: prompt }, source: snapshot.source,
     truncated: effective.truncated,
     contextChars: state.mode === "polish" ? snapshot.selection.length : effective.chars,
   })
@@ -309,38 +333,56 @@ async function sendRequest(options: SendPayload) {
 
 async function runRequest(request: AiRequest) {
   const set = useAiSession.setState
+  const typed = request.typedInput
+  const clearInput = typed !== undefined && useAiSession.getState().input === typed
   set({
+    ...(clearInput ? { input: "" } : {}),
     request, busy: true, error: null, draft: "", draftComplete: false,
     truncated: request.truncated, contextChars: request.contextChars,
-    ...(request.mode === "chat" ? { messages: [...request.history, request.user], chatResult: undefined } : {}),
+    ...(request.mode === "chat" ? { conversationId: request.source?.id, messages: [...request.history, request.user], chatResult: undefined } : {}),
   })
+  function fail(error: string) {
+    set({
+      busy: false, error,
+      ...(typed && !useAiSession.getState().input ? { input: typed } : {}),
+      ...(request.mode === "chat" ? { messages: request.history } : {}),
+    })
+  }
   let assistant = ""
+  let frame = 0
   const pending = startAiChat(request.messages, request.provider, {
     onChunk(text) {
       if (activeStream !== pending) return
       assistant += text
-      set({ draft: assistant })
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0
+        if (activeStream === pending) set({ draft: assistant })
+      })
     },
     onDone() {
       if (activeStream !== pending) return
       activeStream = null
+      cancelAnimationFrame(frame)
       if (!assistant.trim()) {
-        set({ busy: false, error: t("aiEmptyResult"),
-          ...(request.mode === "chat" ? { messages: request.history } : {}) })
+        fail(t("aiEmptyResult"))
       } else if (request.mode === "chat") {
+        const messages: AiMessage[] = [...request.history, request.user, { role: "assistant", content: assistant }]
+        const doc = documents.get(request.source?.id ?? null)
+        if (doc) conversations.set(doc, messages)
         set({
           busy: false, draft: "", chatResult: { content: assistant, source: request.source },
-          messages: [...request.history, request.user, { role: "assistant", content: assistant }],
+          messages,
         })
       } else {
-        set({ busy: false, draftComplete: true })
+        set({ busy: false, draft: assistant, draftComplete: true })
       }
     },
     onError(message) {
       if (activeStream !== pending) return
       activeStream = null
-      set({ busy: false, error: friendlyError(message),
-        ...(request.mode === "chat" ? { messages: request.history } : {}) })
+      cancelAnimationFrame(frame)
+      set({ draft: assistant })
+      fail(friendlyError(message))
     },
   })
   activeStream = pending
@@ -349,8 +391,7 @@ async function runRequest(request: AiRequest) {
   } catch (error) {
     if (activeStream !== pending) return
     activeStream = null
-    set({ busy: false, error: friendlyError(errorMessage(error)),
-      ...(request.mode === "chat" ? { messages: request.history } : {}) })
+    fail(friendlyError(errorMessage(error)))
   }
 }
 

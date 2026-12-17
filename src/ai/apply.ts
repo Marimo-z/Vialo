@@ -2,7 +2,7 @@ import { isolateHistory } from "@codemirror/commands"
 import { Transaction } from "@codemirror/state"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 
 export type AiTextRange = { from: number; to: number }
 
@@ -49,7 +49,7 @@ export function sourceStatus(source: AiSource | undefined) {
   if ((state.docGen[source.id] ?? 0) !== source.generation ||
       documents.get(source.id)?.text !== source.text) return "stale"
   if (state.activeId !== source.id) return "other"
-  if (state.readOnlyMode) return "readonly"
+  if (activeReadOnly(state)) return "readonly"
   return "ready"
 }
 

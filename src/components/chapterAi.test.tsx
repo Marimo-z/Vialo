@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { toggleSource, toggleSplitPreview, toggleReadOnlyMode } from "../prefs"
 import { cycleLineEnding } from "../workspace"
+import { api } from "../api"
 import { App } from "../App"
 import { editorSnapshot } from "../ai/apply"
 import { useAiSession } from "../ai/session"
@@ -38,6 +39,7 @@ let handlers: Parameters<typeof stream.start>[2][]
 let dispose: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+  vi.spyOn(api, "isAlwaysOnTop").mockResolvedValue(false)
   scrolled = []
   handlers = []
   dispose = vi.fn()
@@ -280,4 +282,291 @@ it("restores single-pane mode, respects explicit source and keeps read-only navi
   flushSync(toggleReadOnlyMode)
   expect(view.state.readOnly).toBe(false)
   expect(view.state.selection.main.head).toBe(8)
+})
+
+it("finds selected text, refocuses, navigates backwards and clamps after replacing", () => {
+  const view = editorBridge.current!.view!
+  const from = source.indexOf("Same")
+  flushSync(() => view.dispatch({ selection: { anchor: from, head: from + 4 } }))
+  flushSync(() => useWorkspace.getState().setFind(true, true))
+  const input = host.querySelector<HTMLInputElement>("#vialo-find")!
+  expect(input.value).toBe("Same")
+  input.blur()
+  flushSync(() => useWorkspace.getState().setFind(true, true))
+  expect(document.activeElement).toBe(input)
+  expect(input.selectionEnd).toBe(4)
+  flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", shiftKey: true })))
+  const count = host.querySelector(".find-count")!
+  expect(count.textContent).toBe("2/2")
+  const replace = [...host.querySelectorAll<HTMLButtonElement>(".findbar button")]
+    .find(item => item.textContent === t("replaceOne"))!
+  flushSync(() => useWorkspace.getState().setReadOnlyMode(true))
+  expect(replace.disabled).toBe(true)
+  flushSync(() => useWorkspace.getState().setReadOnlyMode(false))
+  expect(replace.disabled).toBe(false)
+  flushSync(() => replace.click())
+  expect(count.textContent).toBe("1/1")
+  flushSync(() => replace.click())
+  expect(replace.disabled).toBe(true)
+})
+
+it("retains the global query and distinguishes search errors from no hits", async () => {
+  vi.spyOn(api, "searchNotes").mockRejectedValueOnce(new Error("offline")).mockResolvedValue([])
+  flushSync(() => useWorkspace.setState({ root: "C:/notes", sidebarMode: "search", searchQuery: "Same" }))
+  await vi.waitFor(() => expect(host.querySelector(".search-panel [role=alert]")?.textContent).toBe(t("searchFailed")))
+  expect(host.querySelector(".search-hits")?.textContent).toBe("")
+  flushSync(() => useWorkspace.getState().setSidebarMode("outline"))
+  flushSync(() => useWorkspace.getState().setSidebarMode("search"))
+  expect(host.querySelector<HTMLInputElement>(".search-input")?.value).toBe("Same")
+  await vi.waitFor(() => expect(host.querySelector(".search-hits")?.textContent).toBe(t("searchNoHits")))
+  flushSync(() => useWorkspace.getState().setRoot("C:/other"))
+  expect(useWorkspace.getState().searchQuery).toBe("")
+})
+
+it("keeps the window pin accessible with no open files and reflects native failures", async () => {
+  const toggle = vi.spyOn(api, "setAlwaysOnTop").mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error())
+  const pin = host.querySelector<HTMLButtonElement>(".menubar .icon-button")!
+  await vi.waitFor(() => expect(pin.disabled).toBe(false))
+  expect(pin.style.background).toBe("transparent")
+  pin.click()
+  await vi.waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("true"))
+  flushSync(() => useWorkspace.setState({ activeId: null, tabs: [] }))
+  expect(pin.isConnected).toBe(true)
+  expect(pin.style.background).toBe("transparent")
+  expect(pin.style.color).toBe("var(--accent)")
+  pin.click()
+  await vi.waitFor(() => expect(useWorkspace.getState().toast).toBe(t("commandFailed")))
+  expect(pin.getAttribute("aria-pressed")).toBe("true")
+  expect(toggle.mock.calls).toEqual([[true], [false]])
+})
+
+it("navigates the tree by keyboard and requires confirmation before deleting", async () => {
+  const dir = { name: "notes", path: "C:/notes", isDir: true, children: null }
+  const file = { name: "first.md", path: "C:/notes/first.md", isDir: false }
+  const list = vi.spyOn(api, "listDir").mockResolvedValue([file])
+  const remove = vi.spyOn(api, "deletePath")
+  flushSync(() => useWorkspace.setState({
+    root: "C:/", tree: { name: "C:", path: "C:/", isDir: true, children: [dir] }, sidebarMode: "files",
+  }))
+  await vi.waitFor(() => expect(host.querySelectorAll(".tree-main")).toHaveLength(2))
+  expect(list).toHaveBeenCalledWith(dir.path)
+  const [folder, note] = host.querySelectorAll<HTMLButtonElement>(".tree-main")
+  const press = (key: string) => flushSync(() => document.activeElement!.dispatchEvent(
+    new KeyboardEvent("keydown", { bubbles: true, key }),
+  ))
+  folder.focus()
+  press("ArrowRight")
+  expect(document.activeElement).toBe(note)
+  press("ArrowLeft")
+  expect(document.activeElement).toBe(folder)
+  press("ArrowLeft")
+  expect(folder.getAttribute("aria-expanded")).toBe("false")
+  press("ArrowRight")
+  press("End")
+  press("Delete")
+  expect(useWorkspace.getState().dialog?.body).toContain(file.path)
+  expect(remove).not.toHaveBeenCalled()
+  press("Escape")
+  expect(document.activeElement).toBe(host.querySelectorAll(".tree-main")[1])
+})
+
+it("restores recent hits immediately and clears them on a different query", async () => {
+  const hit = { path: "C:/notes/first.md", line: 1, text: "Same" }
+  vi.spyOn(api, "searchNotes").mockResolvedValue([hit])
+  flushSync(() => useWorkspace.setState({ root: "C:/notes", sidebarMode: "search", searchQuery: "Same" }))
+  await vi.waitFor(() => expect(host.querySelector(".search-hit")).toBeTruthy())
+  flushSync(() => useWorkspace.getState().setSidebarMode("outline"))
+  flushSync(() => useWorkspace.getState().setSidebarMode("search"))
+  expect(host.querySelector(".search-hit")).toBeTruthy()
+  flushSync(() => useWorkspace.setState({ searchQuery: "other" }))
+  expect(host.querySelector(".search-hit")).toBeNull()
+})
+
+it("navigates the tab context menu and returns focus without closing the find bar", () => {
+  flushSync(() => useWorkspace.getState().setFind(true))
+  const opener = host.querySelector<HTMLButtonElement>(".tab-name")!
+  opener.focus()
+  flushSync(() => opener.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })))
+  const menu = host.querySelector(".menu.is-open")!
+  expect(document.activeElement).toBe(menu)
+  const press = (key: string) => flushSync(() => document.activeElement!.dispatchEvent(
+    new KeyboardEvent("keydown", { bubbles: true, key }),
+  ))
+  press("ArrowDown")
+  expect(document.activeElement?.textContent).toBe(t("close"))
+  press("ArrowDown")
+  expect(document.activeElement?.textContent).toBe(t("copyPath"))
+  press("Escape")
+  expect(document.activeElement).toBe(opener)
+  expect(useWorkspace.getState().findOpen).toBe(true)
+})
+
+it("remembers outline folds per open document", () => {
+  const fold = host.querySelector<HTMLButtonElement>(".outline-twist")!
+  flushSync(() => fold.click())
+  expect(host.querySelectorAll(".outline-item")).toHaveLength(2)
+  flushSync(() => useWorkspace.getState().setActive(otherId))
+  expect(host.querySelectorAll(".outline-item")).toHaveLength(1)
+  flushSync(() => useWorkspace.getState().setActive(firstId))
+  expect(host.querySelector(".outline-twist")?.getAttribute("aria-expanded")).toBe("false")
+  expect(host.querySelectorAll(".outline-item")).toHaveLength(2)
+})
+
+it("restores only typed instructions on failure and preserves edits on retry", async () => {
+  useAiSession.setState({ input: "  draft question  ", mode: "chat", contextMode: "none" })
+  await useAiSession.getState().send(editorSnapshot())
+  expect(useAiSession.getState().input).toBe("")
+  handlers[0].onError("offline")
+  expect(useAiSession.getState().input).toBe("  draft question  ")
+  useAiSession.getState().setInput("next question")
+  await useAiSession.getState().retry()
+  handlers[1].onError("offline")
+  expect(useAiSession.getState().input).toBe("next question")
+  expect(useAiSession.getState().messages).toEqual([])
+})
+
+it("pauses streaming scroll while reading and resumes at the end", async () => {
+  useAiSession.setState({ input: "hello", mode: "chat", contextMode: "none" })
+  flushSync(() => useWorkspace.getState().setAiPanelOpen(true))
+  await vi.waitFor(() => expect(host.querySelector(".ai-thread")).toBeTruthy())
+  const thread = host.querySelector<HTMLElement>(".ai-thread")!
+  Object.defineProperties(thread, { scrollHeight: { value: 600 }, clientHeight: { value: 200 } })
+  flushSync(() => void useAiSession.getState().send(editorSnapshot()))
+  thread.scrollTop = 50
+  thread.dispatchEvent(new Event("scroll"))
+  flushSync(() => handlers[0].onChunk("one"))
+  expect(thread.scrollTop).toBe(50)
+  thread.scrollTop = 400
+  thread.dispatchEvent(new Event("scroll"))
+  flushSync(() => handlers[0].onChunk("two"))
+  await vi.waitFor(() => expect(thread.scrollTop).toBe(600))
+  flushSync(() => handlers[0].onDone())
+})
+
+it("moves between top menus and returns focus on Escape", () => {
+  const [file, edit] = host.querySelectorAll<HTMLButtonElement>(".menubar-item > button")
+  flushSync(() => file.click())
+  const key = (key: string) => flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key })))
+  key("ArrowDown")
+  expect(document.activeElement).toBe(host.querySelector(".menubar-dropdown button"))
+  key("ArrowRight")
+  expect(edit.getAttribute("aria-expanded")).toBe("true")
+  key("Escape")
+  expect(document.activeElement).toBe(edit)
+  expect(host.querySelector(".menubar-dropdown")).toBeNull()
+})
+
+it("locates settings without moving focus until Enter", async () => {
+  flushSync(() => useWorkspace.getState().setSettingsOpen(true, "file"))
+  await vi.waitFor(() => expect(host.querySelector(".settings-search input")).toBeTruthy())
+  const input = host.querySelector<HTMLInputElement>(".settings-search input")!
+  input.focus()
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+  setter.call(input, t("lineHeight"))
+  flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })))
+  await vi.waitFor(() => expect(useWorkspace.getState().settingsSection).toBe("appearance"))
+  expect(document.activeElement).toBe(input)
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  expect(document.activeElement?.closest(".settings-row")?.textContent).toContain(t("lineHeight"))
+})
+
+it("restores individual changes without touching the editor before confirmation", () => {
+  stageSecondSection()
+  generate("Second version  ")
+  flushSync(() => button("aiChanges").click())
+  expect(host.querySelector(".ai-review ins")?.textContent).toContain("version")
+  flushSync(() => button("aiRestore").click())
+  expect(useAiSession.getState().draft).toBe("Second  ")
+  expect(documents.get(firstId)?.text).toBe(source)
+})
+
+it("does not forward previous chat turns to another article", async () => {
+  useAiSession.setState({ mode: "chat", contextMode: "none", input: "secret" })
+  await useAiSession.getState().send(editorSnapshot())
+  handlers[0].onChunk("private response")
+  handlers[0].onDone()
+  flushSync(() => useWorkspace.setState({ activeId: otherId }))
+  await useAiSession.getState().send({ ...editorSnapshot(), prompt: "next" })
+  expect(stream.start.mock.calls[1][0].map(item => item.content).join(" ")).not.toMatch(/secret|private response/)
+  handlers[1].onChunk("ok")
+  handlers[1].onDone()
+  flushSync(() => useWorkspace.setState({ activeId: firstId }))
+  await useAiSession.getState().send({ ...editorSnapshot(), prompt: "follow up" })
+  const turns = stream.start.mock.calls[2][0].slice(1).map(item => item.content)
+  expect(turns).toEqual(["secret", "private response", "follow up"])
+  handlers[2].onChunk("answer")
+  handlers[2].onDone()
+})
+
+it("never silently sends a document for an empty selection", async () => {
+  useAiSession.setState({ mode: "write", contextMode: "selection", input: "write" })
+  await useAiSession.getState().send(editorSnapshot())
+  expect(stream.start).not.toHaveBeenCalled()
+})
+
+it("reviews an inline edit and accepts it only on explicit Tab", () => {
+  const view = editorBridge.current!.view!
+  const from = source.indexOf("Second")
+  flushSync(() => view.dispatch({ selection: { anchor: from, head: from + 6 } }))
+  vi.spyOn(view, "coordsAtPos").mockReturnValue(new DOMRect(30, 30, 12, 12))
+  flushSync(() => window.dispatchEvent(new Event("vialo-inline-ai")))
+  const input = host.querySelector<HTMLTextAreaElement>(".ai-inline textarea")!
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!
+  setter.call(input, "revise")
+  flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })))
+  const key = (key: string, isComposing = false) => flushSync(() =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true })))
+  key("Enter", true)
+  expect(stream.start).not.toHaveBeenCalled()
+  key("Enter")
+  flushSync(() => {
+    handlers[0].onChunk("Updated")
+    handlers[0].onDone()
+  })
+  expect(documents.get(firstId)?.text).toBe(source)
+  key("Tab")
+  expect(documents.get(firstId)?.text).toBe(source.replace("Second", "Updated"))
+  flushSync(() => editorBridge.current!.undo())
+  expect(documents.get(firstId)?.text).toBe(source)
+})
+
+it("navigates slash commands without sending or stealing IME keys", async () => {
+  useAiSession.setState({ mode: "chat", contextMode: "none" })
+  flushSync(() => useWorkspace.getState().setAiPanelOpen(true))
+  await vi.waitFor(() => expect(host.querySelector(".ai-composer textarea")).toBeTruthy())
+  const box = host.querySelector<HTMLTextAreaElement>(".ai-composer textarea")!
+  box.focus()
+  const type = (value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, value)
+    flushSync(() => box.dispatchEvent(new Event("input", { bubbles: true })))
+  }
+  const press = (key: string, isComposing = false) => flushSync(() =>
+    box.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true })))
+  const trigger = host.querySelector<HTMLButtonElement>(".ai-tool-trigger")!
+  type("draft")
+  flushSync(() => trigger.click())
+  expect(host.querySelectorAll(".ai-slash-actions button")).toHaveLength(4)
+  expect(box.value).toBe("draft")
+  press("ArrowDown")
+  expect(box.getAttribute("aria-activedescendant")).toBe("aiTitles")
+  flushSync(() => trigger.click())
+  expect(host.querySelector(".ai-slash-actions")).toBeNull()
+  expect(box.value).toBe("draft")
+  type("/")
+  expect(box.getAttribute("aria-activedescendant")).toBe("aiSummary")
+  press("ArrowUp")
+  expect(box.getAttribute("aria-activedescendant")).toBe("aiOutline")
+  press("ArrowDown", true)
+  press("Enter", true)
+  expect(box.getAttribute("aria-activedescendant")).toBe("aiOutline")
+  press("ArrowDown")
+  press("ArrowDown")
+  press("Enter")
+  expect(box.value).toBe(t("aiTitles"))
+  expect(document.activeElement).toBe(box)
+  type("/" + t("aiCheck"))
+  expect(host.querySelectorAll(".ai-slash-actions button")).toHaveLength(1)
+  press("Escape")
+  expect(host.querySelector(".ai-slash-actions")).toBeNull()
+  expect(stream.start).not.toHaveBeenCalled()
 })
