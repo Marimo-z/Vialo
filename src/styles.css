@@ -2007,7 +2007,6 @@ body.is-resizing {
 .preview-article tbody tr:last-child > :last-child { border-bottom-right-radius: 10px; }
 .preview-article tr > :first-child {
   min-width: 8.5em;
-  max-width: 12em;
 }
 .preview-article th {
   background: color-mix(in srgb, var(--code) 80%, var(--accent-soft));
@@ -2043,7 +2042,6 @@ body.is-resizing {
 }
 .preview-pane tr > :first-child {
   min-width: 8.5em;
-  max-width: 12em;
 }
 .preview-pane :is(.vp-toc, blockquote) > :first-child { margin-block-start: 0; }
 .preview-pane :is(.vp-toc, blockquote) > :last-child { margin-block-end: 0; }
@@ -2159,10 +2157,32 @@ body.is-resizing {
 .preview-pane h4 { font-size: 1.07em; font-weight: 650; }
 .preview-pane h5 { font-size: 1em; font-weight: 650; }
 .preview-pane h6 { font-size: .94em; font-weight: 650; color: var(--muted); }
-.cm-line.vp-before-heading {
-  /* Extra air before headings without padding the heading line itself. */
-  line-height: 1.05;
+/* Scale both views from the body line box, independent of heading font size. */
+.preview-pane .preview-article, .is-live .cm-content {
+  --heading-unit: calc(var(--editor-font-size) * var(--editor-line-height) / 30.4);
 }
+.preview-pane .preview-article > h1, .vp-before-h1 { --heading-before: calc(40 * var(--heading-unit)); }
+.preview-pane .preview-article > h1, .vp-after-h1 { --heading-after: calc(24 * var(--heading-unit)); }
+.preview-pane .preview-article > h2, .vp-before-h2 { --heading-before: calc(32 * var(--heading-unit)); }
+.preview-pane .preview-article > h2, .vp-after-h2 { --heading-after: calc(16 * var(--heading-unit)); }
+.preview-pane .preview-article > h3, .vp-before-h3 { --heading-before: calc(26 * var(--heading-unit)); }
+.preview-pane .preview-article > h3, .vp-after-h3 { --heading-after: calc(12 * var(--heading-unit)); }
+.preview-pane .preview-article > h4, .vp-before-h4 { --heading-before: calc(22 * var(--heading-unit)); }
+.preview-pane .preview-article > h4, .vp-after-h4 { --heading-after: calc(10 * var(--heading-unit)); }
+.preview-pane .preview-article > h5, .vp-before-h5 { --heading-before: calc(18 * var(--heading-unit)); }
+.preview-pane .preview-article > h5, .vp-after-h5 { --heading-after: calc(8 * var(--heading-unit)); }
+.preview-pane .preview-article > h6, .vp-before-h6 { --heading-before: calc(18 * var(--heading-unit)); }
+.preview-pane .preview-article > h6, .vp-after-h6 { --heading-after: calc(8 * var(--heading-unit)); }
+.preview-pane .preview-article > :is(h1,h2,h3,h4,h5,h6) {
+  margin-block: var(--heading-before) var(--heading-after);
+}
+.preview-pane .preview-article > :is(h1,h2,h3,h4,h5,h6):first-child { margin-top: 0; }
+.preview-pane .preview-article > :is(h1,h2,h3,h4,h5,h6) + :not(:is(h1,h2,h3,h4,h5,h6)) { margin-top: 0; }
+.cm-content > .cm-line:is(.vp-before-heading, .vp-after-heading),
+.cm-content > .vp-heading-gap {
+  line-height: max(var(--heading-before, 0px), var(--heading-after, 0px));
+}
+.vp-heading-gap { height: 1lh; pointer-events: none; }
 .cm-line.vp-h1 {
   text-align: center;
   font-weight: 700;
@@ -2688,10 +2708,9 @@ a.vp-link:hover,
 .vp-table-wrap tbody tr:nth-child(even) td.is-editing {
   background: var(--accent-soft);
 }
-/* Prefer one line for short labels; wrap at spaces if the column hits max-width. */
+/* Leave room for short labels and let prose columns grow with their content. */
 .vp-table-wrap tr > :first-child {
   min-width: 8.5em;
-  max-width: 12em;
 }
 .vp-table-wrap :is(strong, b) { font-weight: 700; }
 .vp-table-wrap :is(em, i) { font-style: italic; }
@@ -3053,10 +3072,14 @@ a.vp-link:hover,
   align-items: center;
   gap: 12px;
   margin: 0;
-  font: 500 48px/1 Georgia, "Times New Roman", serif;
-  letter-spacing: -.055em;
+  font: 700 48px/1 Constantia, "Palatino Linotype", Palatino, Georgia, serif;
+  letter-spacing: -.03em;
 }
-.welcome h1 img { width: 42px; height: 42px; }
+.welcome-mark svg { display: block; width: 42px; height: 42px; }
+.welcome-mark [stroke] { stroke: var(--accent); }
+.welcome-mark [fill]:not([fill="none"]) {
+  fill: color-mix(in srgb, var(--accent) 78%, var(--paper));
+}
 .welcome-tagline {
   position: relative;
   margin: 14px 0 16px;

@@ -85,6 +85,19 @@ describe("live preview", () => {
     expect(editor.dom.querySelector(".cm-line.vp-h2 .vp-heading-face")?.textContent).toContain("Section")
   })
 
+  it("shares heading gaps without adding source lines or spacing above the first heading", () => {
+    const doc = "# Title\n## Next\n\n### Child\nBody\n\n\nLast\n----\n\nEnd"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length } })
+    const content = editor.contentDOM
+    expect(content.firstElementChild?.classList.contains("vp-h1")).toBe(true)
+    expect(content.querySelectorAll(".vp-heading-gap")).toHaveLength(2)
+    expect(content.querySelector(".vp-heading-gap.vp-after-h1.vp-before-h2")).toBeTruthy()
+    expect(content.querySelector(".cm-line.vp-after-h2.vp-before-h3")).toBeTruthy()
+    expect(content.querySelector(".vp-h2 + .cm-line.vp-after-h2 + .cm-line:last-child")?.textContent).toBe("End")
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
   it("keeps alert titles rendered in read-only even when the caret sits on the marker", () => {
     const editor = mount("> [!NOTE]\n> body\n")
     editor.dispatch({
@@ -459,6 +472,25 @@ describe("live preview", () => {
     expect(editor.dom.querySelector(".vp-table-wrap strong")?.textContent).toBe("加粗")
     expect(editor.dom.querySelector(".vp-table-wrap code")?.textContent).toBe("code")
     expect(editor.dom.textContent).not.toContain("**加粗**")
+  })
+
+  it("keeps formatted cells rendered on selection and restores them after switching or cancelling", () => {
+    const doc = "| A | B |\n| --- | --- |\n| **中文** | **English** |\n\n"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length } })
+    const [left, right] = editor.dom.querySelectorAll<HTMLTableCellElement>(".vp-table-wrap td")
+    const click = (cell: HTMLElement) => cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    click(left)
+    expect(left.querySelector("strong")?.textContent).toBe("中文")
+    click(left)
+    expect(left.textContent).toBe("**中文**")
+    click(right)
+    expect(left.querySelector("strong")?.textContent).toBe("中文")
+    click(right)
+    right.textContent = "discard"
+    right.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(right.querySelector("strong")?.textContent).toBe("English")
+    expect(editor.state.doc.toString()).toBe(doc)
   })
 
   it("keeps the visual table when the caret is inside it", () => {

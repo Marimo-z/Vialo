@@ -452,6 +452,12 @@ function dispatchTableStable(
   })
 }
 
+function renderInactiveCell(cell: HTMLTableCellElement, source: string) {
+  cell.removeAttribute("contenteditable")
+  cell.classList.remove("is-editing")
+  cell.innerHTML = renderTableCellHtml(source)
+}
+
 function syncTableEditing(
   wrap: HTMLElement,
   view: EditorView,
@@ -478,9 +484,7 @@ function syncTableEditing(
         focusCell = element
       }
     } else if (wasEditing || element.classList.contains("is-editing")) {
-      element.removeAttribute("contenteditable")
-      element.classList.remove("is-editing")
-      element.innerHTML = renderTableCellHtml(raw)
+      renderInactiveCell(element, raw)
     }
   }
   return focusCell
@@ -566,8 +570,7 @@ class TableWidget extends WidgetType {
       const { row, col } = readCell(cell)
       const text = (cell.textContent || "").replace(/\u00a0/g, " ").replace(/\r?\n/g, " ")
       const original = row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? ""
-      cell.removeAttribute("contenteditable")
-      cell.classList.remove("is-editing")
+      renderInactiveCell(cell, original)
       if (text.trim() === original.trim()) {
         if (next) selectCell(next.row, next.col, true)
         else dispatchTableStable(view, { effects: tableEditEffect.of(null) })
@@ -618,10 +621,12 @@ class TableWidget extends WidgetType {
       if (cell.getAttribute("contenteditable") === "true") return
       event.preventDefault()
       event.stopPropagation()
+      // Keep formatted content visible on selection. Click again to edit its source.
+      const edit = !cell.childElementCount || cell.classList.contains("is-cell-on") || event.detail > 1
       const current = wrap.querySelector("th[contenteditable='true'], td[contenteditable='true']")
       if (current instanceof HTMLTableCellElement) commitCell(current)
       const { row, col } = readCell(cell)
-      selectCell(row, col, true)
+      selectCell(row, col, edit)
     })
     wrap.addEventListener("keydown", (event) => {
       if (event.isComposing || event.keyCode === 229) return
@@ -641,9 +646,7 @@ class TableWidget extends WidgetType {
       }
       if (event.key === "Escape") {
         event.preventDefault()
-        target.textContent = row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? ""
-        target.removeAttribute("contenteditable")
-        target.classList.remove("is-editing")
+        renderInactiveCell(target, row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? "")
         dispatchTableStable(view, { effects: tableEditEffect.of(null) })
         view.focus()
       }
@@ -850,6 +853,17 @@ function childMarks(node: SyntaxNode): SyntaxNode[] {
   return marks
 }
 
+class HeadingGap extends WidgetType {
+  constructor(readonly classes: string) { super() }
+  eq(other: HeadingGap) { return other.classes === this.classes }
+  toDOM() {
+    const gap = document.createElement("div")
+    gap.className = this.classes
+    gap.setAttribute("aria-hidden", "true")
+    return gap
+  }
+}
+
 function addLine(lines: Map<number, Set<string>>, pos: number, className: string) {
   const set = lines.get(pos) ?? new Set<string>()
   set.add(className)
@@ -990,6 +1004,23 @@ function build(state: EditorState): DecorationSet {
   const styles: StyleSpan[] = []
   const links: { from: number; to: number; href: string }[] = []
   const lines = new Map<number, Set<string>>()
+  // Share a gap between adjacent headings. Never pad a CodeMirror text line.
+  const gaps = new Map<number, Set<string>>()
+  function headingSpacing(first: number, last: number, level: string) {
+    if (first > 1) {
+      const prev = doc.line(first - 1)
+      const target = prev.text.trim() ? gaps : lines
+      const pos = target === gaps ? doc.line(first).from : prev.from
+      addLine(target, pos, "vp-before-heading")
+      addLine(target, pos, `vp-before-h${level}`)
+    }
+    if (last < doc.lines) {
+      const next = doc.line(last + 1)
+      const target = next.text.trim() ? gaps : lines
+      addLine(target, next.from, "vp-after-heading")
+      addLine(target, next.from, `vp-after-h${level}`)
+    }
+  }
   const toc = tocIndex(doc)
   for (const number of toc.tocLines) {
     const line = doc.line(number)
@@ -1039,9 +1070,8 @@ function build(state: EditorState): DecorationSet {
         // already parses a single hash as an empty level-one heading.
         if (!readingOnly && /^#{1,6}[ \t]*$/.test(doc.sliceString(node.from, headingLine.to))) return false
         addLine(lines, headingLine.from, `vp-h${node.name.slice(-1)}`)
-        if (headingLine.number > 1) {
-          const prev = doc.line(headingLine.number - 1)
-          if (!prev.text.trim()) addLine(lines, prev.from, "vp-before-heading")
+        if (node.parent?.name === "Document") {
+          headingSpacing(headingLine.number, doc.lineAt(node.to).number, node.name.slice(-1))
         }
         const mark = node.getChild("HeaderMark")
         const textFrom = mark ? withSpace(state, mark.to) : node.from
@@ -1050,9 +1080,8 @@ function build(state: EditorState): DecorationSet {
       if (/^SetextHeading[12]$/.test(node.name) && !concealedMatter) {
         const headingLine = doc.lineAt(node.from)
         addLine(lines, headingLine.from, `vp-h${node.name.slice(-1)}`)
-        if (headingLine.number > 1) {
-          const prev = doc.line(headingLine.number - 1)
-          if (!prev.text.trim()) addLine(lines, prev.from, "vp-before-heading")
+        if (node.parent?.name === "Document") {
+          headingSpacing(headingLine.number, doc.lineAt(node.to).number, node.name.slice(-1))
         }
         const textLine = doc.lineAt(node.from)
         if (textLine.from < textLine.to) styles.push({ from: textLine.from, to: textLine.to, className: "vp-heading-face" })
@@ -1069,7 +1098,8 @@ function build(state: EditorState): DecorationSet {
           (readingOnly || !selectionCovers(state, node.parent.from, doc.lineAt(node.from).to + 1))
         ) {
           const line = doc.lineAt(node.from)
-          replaces.push(hide(line.from, Math.min(doc.length, line.to + 1)))
+          // Keep the following line independent so it retains its spacing and caret.
+          replaces.push(hide(line.from - 1, line.to))
         }
       }
       if ((node.name === "Emphasis" || node.name === "StrongEmphasis" || node.name === "Strikethrough" || node.name === "InlineCode") && !concealedMatter) {
@@ -1356,6 +1386,10 @@ function build(state: EditorState): DecorationSet {
   for (const link of links) built.push(Decoration.mark({
     tagName: "a", attributes: { href: link.href, "data-note-link": "" },
   }).range(link.from, link.to))
+  for (const [from, classes] of gaps) {
+    const widget = new HeadingGap("vp-heading-gap " + [...classes].join(" "))
+    built.push(Decoration.widget({ widget, block: true, side: -1 }).range(from))
+  }
   for (const [from, classes] of lines) built.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
   return trackWidgets(Decoration.set(built, true), accepted)
 }
