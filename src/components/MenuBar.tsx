@@ -1,4 +1,6 @@
 import { GUIDE_ID } from "../guide"
+import { selectPalette } from "../prefs"
+import { palettes, type PaletteId } from "../themes"
 import { moveMenuFocus } from "../lib/menuKeys"
 import { useEffect, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../editor/bridge"
@@ -42,6 +44,7 @@ type MenuItem = {
   shortcut?: string
   action?: () => void
   checked?: boolean
+  palette?: { id: PaletteId; mode: keyof typeof palettes }
   sep?: boolean
 }
 
@@ -54,6 +57,7 @@ export function MenuBar() {
   const [open, setOpen] = useState<MenuId | null>(null)
   const root = useRef<HTMLElement>(null)
   const theme = useWorkspace((state) => state.theme)
+  const selected = useWorkspace(state => state.palettes)
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const sidebarMode = useWorkspace((state) => state.sidebarMode)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
@@ -328,8 +332,16 @@ export function MenuBar() {
       label: menuLabel(t("menuTheme"), "T"),
       items: [
         { id: "system", label: t("themeSystem"), checked: theme === "system", action: () => void setTheme("system") },
-        { id: "light", label: t("themeLight"), checked: theme === "light", action: () => void setTheme("light") },
-        { id: "dark", label: t("themeDark"), checked: theme === "dark", action: () => void setTheme("dark") },
+        ...(["light", "dark"] as const).flatMap(mode => [
+          { id: `sep-${mode}`, sep: true },
+          ...palettes[mode].map(id => ({
+            id,
+            palette: { id, mode },
+            label: t(`palette_${id}`),
+            checked: theme === mode && selected[mode] === id,
+            action: () => selectPalette(id, true),
+          })),
+        ]),
       ],
     },
     {
@@ -420,6 +432,7 @@ export function MenuBar() {
                     <div className="menubar-sep" key={item.id} />
                   ) : (
                     <button
+                      aria-pressed={menu.id === "theme" ? item.checked : undefined}
                       disabled={(readOnlyMode && requiresEditing(item.id)) || (guide && ["save", "saveAs", "readOnly"].includes(item.id))}
                       className={item.checked ? "is-checked" : undefined}
                       key={item.id}
@@ -434,6 +447,10 @@ export function MenuBar() {
                         {item.label}
                       </span>
                       {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+                      {item.palette && (
+                        <span className="palette-sample menu-swatch" data-palette={item.palette.id}
+                          data-mode={item.palette.mode} aria-hidden="true" />
+                      )}
                     </button>
                   ),
                 )}

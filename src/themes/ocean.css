@@ -1,0 +1,20 @@
+:root[data-palette="ocean"], .palette-sample[data-palette="ocean"] {
+  --bg: #101924;
+  --paper: #18212d;
+  --ink: #dce5ef;
+  --muted: #a2b5c8;
+  --line: #344457;
+  --accent: #79aced;
+  --link: #91c4ff;
+  --sidebar: #131d29;
+  --code: #223144;
+  --code-block: #101a26;
+  --scrollbar: #455b74;
+  --menu: #202d3e;
+  --tok-comment: #93a7bb;
+  --tok-keyword: #c0a6ff;
+  --tok-string: #9edbb8;
+  --tok-number: #f6bc83;
+  --tok-function: #89cbff;
+  --on-accent: #12141a;
+}

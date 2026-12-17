@@ -1,0 +1,20 @@
+:root[data-palette="ink"], .palette-sample[data-palette="ink"] {
+  --bg: #101113;
+  --paper: #17181a;
+  --ink: #dedee2;
+  --muted: #adadb7;
+  --line: #36373e;
+  --accent: #b1a0e8;
+  --link: #c7baff;
+  --sidebar: #131416;
+  --code: #25252c;
+  --code-block: #101113;
+  --scrollbar: #474750;
+  --menu: #202125;
+  --tok-comment: #a2a2ae;
+  --tok-keyword: #c3a7f4;
+  --tok-string: #a6d7bd;
+  --tok-number: #f1bb90;
+  --tok-function: #98c8ef;
+  --on-accent: #12141a;
+}

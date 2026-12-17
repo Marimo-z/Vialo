@@ -88,12 +88,17 @@ export function normalizeLineHeight(value: number) {
 export function applyTheme(theme: ThemeChoice) {
   const dark =
     theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
-  document.documentElement.dataset.theme = dark ? "dark" : "light"
+  const mode = dark ? "dark" : "light"
+  const { palettes } = useWorkspace.getState()
+  document.documentElement.dataset.theme = mode
+  document.documentElement.dataset.palette = palettes[mode]
+  rememberBootHint("light", palettes.light)
+  rememberBootHint("dark", palettes.dark)
   rememberBootHint("theme", theme)
   applyDocumentLang()
 }
 
-function rememberBootHint(key: "theme" | "locale", value: string) {
+function rememberBootHint(key: "theme" | "locale" | "light" | "dark", value: string) {
   try { localStorage.setItem(`vialo.boot.${key}`, value) } catch { /* Native settings still apply. */ }
 }
 

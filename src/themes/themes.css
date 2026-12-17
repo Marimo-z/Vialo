@@ -1,0 +1,21 @@
+@import "./paper.css";
+@import "./dusk.css";
+@import "./pure.css";
+@import "./sage.css";
+@import "./ocean.css";
+@import "./ink.css";
+
+:is(:root, .palette-sample):is([data-palette="pure"], [data-palette="sage"], [data-palette="ocean"], [data-palette="ink"]) {
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --active-line: color-mix(in srgb, var(--accent) 9%, transparent);
+  --caret: var(--accent);
+  --tok-modifier: var(--tok-keyword);
+  --tok-constant: var(--tok-number);
+  --tok-variable: var(--ink);
+  --tok-property: var(--link);
+  --tok-tag: var(--tok-keyword);
+  --tok-attribute: var(--tok-string);
+  --tok-operator: var(--muted);
+  --tok-punctuation: var(--muted);
+  --tok-namespace: var(--ink);
+}

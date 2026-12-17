@@ -1,3 +1,4 @@
+import { defaultPalettes, type ThemePalettes } from "./themes"
 import { GUIDE_ID } from "./guide"
 import { create } from "zustand"
 import { panelSizes } from "./lib/panelLayout"
@@ -50,6 +51,7 @@ export function activeReadOnly(state: Pick<WorkspaceState, "activeId" | "readOnl
 type WorkspaceState = {
   ready: boolean
   theme: ThemeChoice
+  palettes: ThemePalettes
   locale: LocaleChoice
   localeEpoch: number
   sidebarCollapsed: boolean
@@ -176,6 +178,7 @@ function mapChildren(node: TreeNode, path: string, children: TreeNode[]): TreeNo
 export const useWorkspace = create<WorkspaceState>((set) => ({
   ready: false,
   theme: "system",
+  palettes: defaultPalettes,
   locale: "system",
   localeEpoch: 0,
   sidebarCollapsed: false,

@@ -1,4 +1,6 @@
 import { AiPane } from "./AiSettings"
+import { palettes } from "../themes"
+import { selectPalette } from "../prefs"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { LOCALE_CHOICES, type ContentWidth, type LineEndingChoice, type LocaleChoice, type ThemeChoice } from "../api"
 import { EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../appearance"
@@ -88,6 +90,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
     terms: [
       "settingsAppearance",
       "menuTheme",
+      ...[...palettes.light, ...palettes.dark].map(id => `palette_${id}` as const),
       "fontSize",
       "editorFont",
       "monoFont",
@@ -317,6 +320,7 @@ const MONO_FONT_LABEL: Record<(typeof MONO_FONT_PRESETS)[number], Key> = {
 }
 
 function AppearancePane() {
+  const selected = useWorkspace(state => state.palettes)
   const theme = useWorkspace((state) => state.theme)
   const fontSize = useWorkspace((state) => state.fontSize)
   const editorFont = useWorkspace((state) => state.editorFont)
@@ -337,6 +341,25 @@ function AppearancePane() {
         ]}
         value={theme}
       />
+      {(["light", "dark"] as const).map(mode => {
+        const label = t(mode === "light" ? "themeLight" : "themeDark")
+        return (
+          <div className="settings-row" key={mode} role="group" aria-label={label}>
+            <span className="settings-label">{label}</span>
+            <div className="palette-grid">
+              {palettes[mode].map(id => (
+                <button type="button" key={id} className="palette-card"
+                  aria-pressed={selected[mode] === id} onClick={() => selectPalette(id)}>
+                  <span className="palette-sample" data-mode={mode} data-palette={id} aria-hidden="true">
+                    Aa{selected[mode] === id && <b>✓</b>}
+                  </span>
+                  {t(`palette_${id}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
       <SliderRow label={t("fontSize")} max={32} min={14} onChange={(value) => void setFontSize(value)} value={fontSize} />
       <ChoiceRow
         label={t("editorFont")}

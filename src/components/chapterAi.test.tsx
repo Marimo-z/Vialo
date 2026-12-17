@@ -469,6 +469,22 @@ it("moves between top menus and returns focus on Escape", () => {
   expect(host.querySelector(".menubar-dropdown")).toBeNull()
 })
 
+it("activates a palette directly from the theme menu and restores system mode", () => {
+  const trigger = [...host.querySelectorAll<HTMLButtonElement>(".menubar-item > button")]
+    .find(button => button.textContent?.startsWith(t("menuTheme")))!
+  const open = () => flushSync(() => trigger.click())
+  open()
+  expect(host.querySelectorAll(".menu-swatch")).toHaveLength(6)
+  flushSync(() => host.querySelector<HTMLElement>('.menu-swatch[data-palette="ocean"]')!.click())
+  expect(document.documentElement.dataset.palette).toBe("ocean")
+  expect(host.querySelector(".menubar-dropdown")).toBeNull()
+  open()
+  expect(host.querySelector(".menubar-dropdown .is-checked")?.textContent).toContain(t("palette_ocean"))
+  flushSync(() => host.querySelector<HTMLButtonElement>(".menubar-dropdown button")!.click())
+  expect(useWorkspace.getState().theme).toBe("system")
+  expect(useWorkspace.getState().palettes.dark).toBe("ocean")
+})
+
 it("locates settings without moving focus until Enter", async () => {
   flushSync(() => useWorkspace.getState().setSettingsOpen(true, "file"))
   await vi.waitFor(() => expect(host.querySelector(".settings-search input")).toBeTruthy())

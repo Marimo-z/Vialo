@@ -25,6 +25,7 @@ export function buildSessionPatch(
   const activeTab = state.tabs.find((tab) => tab.id === state.activeId)?.path ?? null
   return {
     theme: state.theme,
+    palettes: state.palettes,
     locale: state.locale,
     sidebarCollapsed: state.sidebarCollapsed,
     sidebarWidth: state.sidebarWidth,

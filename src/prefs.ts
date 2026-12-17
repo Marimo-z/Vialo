@@ -1,3 +1,4 @@
+import { palettes as paletteIds, type PaletteId } from "./themes"
 import { GUIDE_ID } from "./guide"
 import {
   api,
@@ -140,6 +141,15 @@ export function toggleReadOnlyMode() {
   preserveReadingPosition()
   const next = !useWorkspace.getState().readOnlyMode
   useWorkspace.getState().setReadOnlyMode(next)
+  persistPreference()
+}
+
+export function selectPalette(id: PaletteId, activate = false) {
+  const mode = paletteIds.light.some(value => value === id) ? "light" : "dark"
+  const { palettes, theme } = useWorkspace.getState()
+  const next = activate || theme !== "system" ? mode : theme
+  useWorkspace.setState({ palettes: { ...palettes, [mode]: id }, theme: next })
+  applyTheme(next)
   persistPreference()
 }
 

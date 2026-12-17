@@ -1,4 +1,6 @@
 import { GUIDE_ID } from "../guide"
+import { palettes } from "../themes"
+import { selectPalette } from "../prefs"
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
@@ -152,6 +154,11 @@ export function CommandPalette() {
       { id: "theme-system", label: `${t("menuTheme")} · ${t("themeSystem")}`, run: () => void setTheme("system") },
       { id: "theme-light", label: `${t("menuTheme")} · ${t("themeLight")}`, run: () => void setTheme("light") },
       { id: "theme-dark", label: `${t("menuTheme")} · ${t("themeDark")}`, run: () => void setTheme("dark") },
+      ...[...palettes.light, ...palettes.dark].map(id => ({
+        id: `theme-${id}`,
+        label: `${t("menuTheme")} · ${t(`palette_${id}`)}`,
+        run: () => selectPalette(id, true),
+      })),
     ]
   }, [localeEpoch])
   const [query, setQuery] = useState("")

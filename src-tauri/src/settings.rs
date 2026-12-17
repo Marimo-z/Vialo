@@ -23,9 +23,27 @@ pub struct TabView {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ThemePalettes {
+    pub light: String,
+    pub dark: String,
+}
+
+impl Default for ThemePalettes {
+    fn default() -> Self {
+        Self {
+            light: "paper".into(),
+            dark: "dusk".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: String,
+    #[serde(default)]
+    pub palettes: ThemePalettes,
     #[serde(default = "default_locale")]
     pub locale: String,
     pub sidebar_collapsed: bool,
@@ -111,6 +129,8 @@ pub struct Settings {
 struct Preferences {
     #[serde(default = "default_theme")]
     theme: String,
+    #[serde(default)]
+    palettes: ThemePalettes,
     #[serde(default = "default_locale")]
     locale: String,
     #[serde(default)]
@@ -265,6 +285,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: default_theme(),
+            palettes: ThemePalettes::default(),
             locale: default_locale(),
             auto_save: false,
             auto_save_delay_ms: default_auto_save_delay_ms(),
@@ -333,6 +354,7 @@ fn sanitize_locale(value: &str) -> String {
 fn merge(prefs: Preferences, session: SessionData) -> Settings {
     Settings {
         theme: prefs.theme,
+        palettes: prefs.palettes,
         locale: sanitize_locale(&prefs.locale),
         sidebar_collapsed: session.sidebar_collapsed,
         sidebar_width: session.sidebar_width,
@@ -381,6 +403,7 @@ fn split(settings: &Settings) -> (Preferences, SessionData) {
     (
         Preferences {
             theme: settings.theme.clone(),
+            palettes: settings.palettes.clone(),
             locale: settings.locale.clone(),
             auto_save: settings.auto_save,
             auto_save_delay_ms: settings.auto_save_delay_ms,
@@ -432,6 +455,8 @@ fn split(settings: &Settings) -> (Preferences, SessionData) {
 #[serde(rename_all = "camelCase")]
 pub struct SessionPatch {
     pub theme: String,
+    #[serde(default)]
+    pub palettes: ThemePalettes,
     pub locale: String,
     pub sidebar_collapsed: bool,
     pub sidebar_width: u32,
@@ -605,6 +630,7 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
         "light" | "dark" | "system" => patch.theme,
         _ => default_theme(),
     };
+    settings.palettes = patch.palettes;
     settings.locale = sanitize_locale(&patch.locale);
     settings.sidebar_collapsed = patch.sidebar_collapsed;
     settings.sidebar_width = patch.sidebar_width.clamp(180, 480);

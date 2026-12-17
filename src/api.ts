@@ -1,3 +1,4 @@
+import type { ThemePalettes } from "./themes"
 import { convertFileSrc, invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import { getCurrentWindow } from "@tauri-apps/api/window"
@@ -37,6 +38,7 @@ export type ContentWidth = "narrow" | "normal" | "wide"
 
 export type Settings = {
   theme: ThemeChoice
+  palettes?: ThemePalettes
   locale: LocaleChoice
   sidebarCollapsed: boolean
   sidebarWidth: number
@@ -136,6 +138,7 @@ export type SearchHit = {
 
 export type SessionPatch = {
   theme: ThemeChoice
+  palettes?: ThemePalettes
   locale: LocaleChoice
   sidebarCollapsed: boolean
   sidebarWidth: number

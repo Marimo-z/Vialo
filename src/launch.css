@@ -1,3 +1,5 @@
+@import "./themes/themes.css" layer(palettes);
+
 /* Linked by index.html: available before React, including on a cold start. */
 #launch-screen {
   position: fixed;

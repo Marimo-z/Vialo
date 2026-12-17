@@ -1,0 +1,20 @@
+:root[data-palette="sage"], .palette-sample[data-palette="sage"] {
+  --bg: #e6ece2;
+  --paper: #f3f6ef;
+  --ink: #303b32;
+  --muted: #56675b;
+  --line: #cdd9cc;
+  --accent: #527a60;
+  --link: #39654a;
+  --sidebar: #eaf0e6;
+  --code: #e6eee2;
+  --code-block: #e3ebdf;
+  --scrollbar: #afbfb0;
+  --menu: #eff4eb;
+  --tok-comment: #586957;
+  --tok-keyword: #774365;
+  --tok-string: #2b633d;
+  --tok-number: #905020;
+  --tok-function: #315d78;
+  --on-accent: #fff;
+}

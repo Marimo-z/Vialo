@@ -1,3 +1,4 @@
+import { restorePalettes } from "./themes"
 import { GUIDE_ID, guideContent } from "./guide"
 import { searchRanges } from "./lib/search"
 import { handleWorkspaceKey } from "./workspaceKeys"
@@ -1320,6 +1321,7 @@ export function startWorkspace() {
     try {
       const settings = await api.loadSettings()
       if (cancelled) return
+      useWorkspace.setState({ palettes: restorePalettes(settings.palettes) })
       useWorkspace.getState().setTheme(settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system")
       useWorkspace.getState().setLocale(isLocaleChoice(settings.locale) ? settings.locale : "system")
       useWorkspace.getState().setSidebarCollapsed(settings.sidebarCollapsed)

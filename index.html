@@ -7,7 +7,7 @@
     <title>Vialo</title>
     <script>
       // Paint the window before the editor bundle or native settings arrive.
-      // These two hints are not the source of truth for preferences.
+      // These hints are not the source of truth for preferences.
       (() => {
         let theme, locale;
         try {
@@ -17,6 +17,10 @@
         const root = document.documentElement;
         root.dataset.theme = theme === "light" || theme === "dark" ? theme
           : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        try {
+          const palette = localStorage.getItem("vialo.boot." + root.dataset.theme);
+          if (palette) root.dataset.palette = palette;
+        } catch { /* Use the default palette. */ }
         root.lang = (locale === "en" || locale === "zh" ? locale : navigator.language).startsWith("zh") ? "zh-CN" : "en";
       })();
     </script>
