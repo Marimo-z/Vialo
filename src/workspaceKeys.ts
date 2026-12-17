@@ -1,17 +1,19 @@
 import { stepFontSize } from "./appearance"
 import { editorBridge } from "./editor/bridge"
-import { useWorkspace } from "./store"
+import { activeReadOnly, useWorkspace } from "./store"
 import {
   openGlobalSearch, setFontSize, setSidebarMode, toggleAiPanel, toggleFocusMode,
   toggleReadOnlyMode, toggleSidebar, toggleSource, toggleSplitPreview, toggleToolbar, toggleTypewriterMode,
 } from "./prefs"
 
 type Commands = {
+  openGuide(): void
   saveActiveAs(): Promise<boolean>
   saveActive(): Promise<void>
   newUntitled(): void
   openFolder(): Promise<void>
   openFile(): Promise<void>
+  reopenClosed(): Promise<void>
   closeTab(id: string): Promise<boolean>
   cycleTab(direction: number): void
   exportActive(): Promise<void>
@@ -24,7 +26,13 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
   // This is a window capture listener, so modal controls cannot stop it
   // themselves. Let the active modal own both Escape and its input shortcuts.
   if (state.dialog || state.aboutOpen || state.shortcutsOpen || state.settingsOpen || state.paletteOpen) return
+  if (event.key === "F1" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+    event.preventDefault()
+    if (!event.repeat) commands.openGuide()
+    return
+  }
   if (event.key === "Escape") {
+    if (document.querySelector(".menu-backdrop, .menubar-item.is-open, .toolbar-menu.is-open, .folder-panel")) return
     if (state.findOpen) {
       state.setFind(false)
       if (event.target instanceof Element && event.target.closest(".findbar")) {
@@ -38,6 +46,11 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
   if (!mod) return
   const key = event.key.toLowerCase()
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+  if (key === "j" && !event.shiftKey && !event.altKey && !typing && editorBridge.current?.view?.hasFocus) {
+    event.preventDefault()
+    if (!event.repeat && !activeReadOnly(state)) window.dispatchEvent(new Event("vialo-inline-ai"))
+    return
+  }
   if (key === "," || event.key === ",") {
     event.preventDefault()
     useWorkspace.getState().setSettingsOpen(true)
@@ -120,7 +133,12 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     setSidebarMode(modes[Number(event.code.slice(-1)) - 1])
     return
   }
-  if (key === "t" && event.shiftKey) {
+  if (key === "t" && event.shiftKey && !event.altKey) {
+    event.preventDefault()
+    if (!event.repeat) void commands.reopenClosed()
+    return
+  }
+  if (key === "t" && event.altKey && !event.shiftKey) {
     event.preventDefault()
     toggleToolbar()
     return
@@ -174,7 +192,7 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     editorBridge.current?.copyAsMarkdown()
     return
   }
-  if (useWorkspace.getState().readOnlyMode) return
+  if (activeReadOnly(useWorkspace.getState())) return
   if (key === "v" && event.shiftKey) {
     event.preventDefault()
     editorBridge.current?.pasteAsPlain()

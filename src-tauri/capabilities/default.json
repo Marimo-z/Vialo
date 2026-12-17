@@ -6,6 +6,7 @@
     "core:default",
     "core:webview:allow-print",
     "core:window:allow-set-title",
+    "core:window:allow-set-always-on-top",
     "core:window:allow-close",
     "core:window:allow-destroy",
     "dialog:default",

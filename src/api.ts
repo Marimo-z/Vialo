@@ -228,6 +228,8 @@ export const api = {
   imageSrc: (path: string) => convertFileSrc(path),
   openExternal: (url: string) => openUrl(url),
   onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),
+  isAlwaysOnTop: () => getCurrentWindow().isAlwaysOnTop(),
+  setAlwaysOnTop: (enabled: boolean) => getCurrentWindow().setAlwaysOnTop(enabled),
   setTitle: (title: string) => getCurrentWindow().setTitle(title),
   onCloseRequested: (handler: (event: { preventDefault: () => void }) => void | Promise<void>) =>
     getCurrentWindow().onCloseRequested(handler),

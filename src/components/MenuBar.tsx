@@ -1,15 +1,20 @@
+import { GUIDE_ID } from "../guide"
+import { moveMenuFocus } from "../lib/menuKeys"
 import { useEffect, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
+import { IconTipButton } from "./Tip"
 import { api } from "../api"
 import { currentLang, localeNativeLabel, t } from "../i18n"
 import { LINKS } from "../links"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 import { checkForUpdates } from "../update"
 import {
   exportActive,
   newUntitled,
+  openGuide,
   openFile,
+  reopenClosed,
   openFolder,
   openGlobalSearch,
   openPalette,
@@ -56,7 +61,8 @@ export function MenuBar() {
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
-  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
+  const guide = useWorkspace(state => state.activeId === GUIDE_ID)
+  const readOnlyMode = useWorkspace(activeReadOnly)
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const autoSave = useWorkspace((state) => state.autoSave)
   const locale = useWorkspace((state) => state.locale)
@@ -67,11 +73,28 @@ export function MenuBar() {
       if (!root.current?.contains(event.target as Node)) setOpen(null)
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(null)
+      if (event.isComposing || event.defaultPrevented) return
+      const active = root.current?.querySelector(".menubar-item.is-open")
+      if (event.key === "Escape" || event.key === "Tab") {
+        if (event.key === "Escape") event.preventDefault()
+        active?.querySelector("button")?.focus()
+        setOpen(null)
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        const buttons = [...(root.current?.querySelectorAll<HTMLButtonElement>(".menubar-item > button") ?? [])]
+        if (!buttons.length) return
+        event.preventDefault()
+        const i = buttons.findIndex(button => button.parentElement === active)
+        const next = buttons[(i + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length]
+        next.focus()
+        next.click()
+      } else moveMenuFocus(event, active?.querySelector(".menubar-dropdown"))
     }
+    const onBlur = () => setOpen(null)
+    window.addEventListener("blur", onBlur)
     window.addEventListener("mousedown", onPointer)
     window.addEventListener("keydown", onKey)
     return () => {
+      window.removeEventListener("blur", onBlur)
       window.removeEventListener("mousedown", onPointer)
       window.removeEventListener("keydown", onKey)
     }
@@ -84,6 +107,7 @@ export function MenuBar() {
       items: [
         { id: "new", label: t("newFile"), shortcut: "Ctrl+N", action: newUntitled },
         { id: "open", label: t("openFile"), shortcut: "Ctrl+O", action: () => void openFile() },
+        { id: "reopenClosed", label: t("reopenClosed"), shortcut: "Ctrl+Shift+T", action: () => void reopenClosed() },
         { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", action: () => void openFolder() },
         { id: "sep-save", sep: true },
         { id: "save", label: t("save"), shortcut: "Ctrl+S", action: () => void saveActive() },
@@ -251,7 +275,7 @@ export function MenuBar() {
         {
           id: "toolbar",
           label: t("toolbar"),
-          shortcut: "Ctrl+Shift+T",
+          shortcut: "Ctrl+Alt+T",
           checked: toolbarVisible,
           action: toggleToolbar,
         },
@@ -325,6 +349,13 @@ export function MenuBar() {
       label: menuLabel(t("menuHelp"), "H"),
       items: [
         {
+          id: "guide",
+          label: t("markdownGuide"),
+          shortcut: "F1",
+          action: openGuide,
+        },
+        { id: "sep-guide", sep: true },
+        {
           id: "website",
           label: t("officialWebsite"),
           action: () => void api.openExternal(LINKS.website),
@@ -366,6 +397,14 @@ export function MenuBar() {
         {menus.map((menu) => (
           <div className={open === menu.id ? "menubar-item is-open" : "menubar-item"} key={menu.id}>
             <button
+              aria-expanded={open === menu.id}
+              onKeyDown={event => {
+                if (!open && event.key === "ArrowDown") {
+                  event.preventDefault()
+                  setOpen(menu.id)
+                  requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(".menubar-dropdown button:not(:disabled)")?.focus())
+                }
+              }}
               onClick={() => setOpen((current) => (current === menu.id ? null : menu.id))}
               onMouseEnter={() => {
                 if (open) setOpen(menu.id)
@@ -381,7 +420,7 @@ export function MenuBar() {
                     <div className="menubar-sep" key={item.id} />
                   ) : (
                     <button
-                      disabled={readOnlyMode && requiresEditing(item.id)}
+                      disabled={(readOnlyMode && requiresEditing(item.id)) || (guide && ["save", "saveAs", "readOnly"].includes(item.id))}
                       className={item.checked ? "is-checked" : undefined}
                       key={item.id}
                       onClick={() => {
@@ -403,6 +442,50 @@ export function MenuBar() {
           </div>
         ))}
       </nav>
+      <PinWindow />
     </header>
+  )
+}
+
+function PinWindow() {
+  const [pinned, setPinned] = useState(false)
+  const [pending, setPending] = useState(true)
+  useEffect(() => {
+    let live = true
+    async function read() {
+      try {
+        const value = await api.isAlwaysOnTop()
+        if (live) setPinned(value)
+      } catch {
+        // Some hosts cannot query the native window state.
+      } finally {
+        if (live) setPending(false)
+      }
+    }
+    void read()
+    return () => { live = false }
+  }, [])
+
+  async function toggle() {
+    setPending(true)
+    try {
+      await api.setAlwaysOnTop(!pinned)
+      setPinned(!pinned)
+    } catch {
+      useWorkspace.getState().setToast(t("commandFailed"))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <IconTipButton style={{ marginInlineStart: "auto", color: pinned ? "var(--accent)" : undefined, background: "transparent" }} aria-pressed={pinned}
+      disabled={pending} onClick={toggle} placement="bottom" tip={t(pinned ? "unpinWindow" : "pinWindow")}>
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <g transform="rotate(35 8 8)">
+          <path d="M5 2h6M6 2v5l-2 2v1h8V9l-2-2V2M8 10v4" />
+        </g>
+      </svg>
+    </IconTipButton>
   )
 }

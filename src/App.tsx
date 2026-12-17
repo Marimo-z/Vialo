@@ -1,3 +1,4 @@
+import { InlineAi } from "./components/InlineAi"
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
 import { BackToTop } from "./components/BackToTop"
 import { CommandPalette } from "./components/CommandPalette"
@@ -21,8 +22,10 @@ import { editorBridge } from "./editor/bridge"
 import { dismissLaunchScreen } from "./launch"
 import { panelLayout } from "./lib/panelLayout"
 import { parentDir } from "./lib/paths"
-import { useWorkspace } from "./store"
-import { applyDocumentLang, applyTheme, applyTypography, startWorkspace, syncWindowTitle } from "./workspace"
+import { activeReadOnly, useWorkspace } from "./store"
+import { GUIDE_ID } from "./guide"
+import { t } from "./i18n"
+import { createPractice, refreshGuide, setSidebarMode, applyDocumentLang, applyTheme, applyTypography, startWorkspace, syncWindowTitle } from "./workspace"
 
 const SettingsPanel = lazy(() => import("./components/SettingsPanel").then(module => ({ default: module.SettingsPanel })))
 
@@ -36,7 +39,7 @@ export function App() {
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const focusMode = useWorkspace((state) => state.focusMode)
-  const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
+  const readOnlyMode = useWorkspace(activeReadOnly)
   const width = useWorkspace((state) => state.sidebarWidth)
   const aiWidth = useWorkspace((state) => state.aiPanelWidth)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
@@ -63,7 +66,10 @@ export function App() {
   useLayoutEffect(() => { if (ready) return dismissLaunchScreen() }, [ready])
   useEffect(() => { if (ready) applyTheme(theme) }, [ready, theme])
   useEffect(() => {
-    if (ready) applyDocumentLang()
+    if (ready) {
+      applyDocumentLang()
+      refreshGuide()
+    }
   }, [ready, locale, localeEpoch])
   useEffect(
     () => applyTypography(fontSize, contentWidth),
@@ -106,6 +112,12 @@ export function App() {
         )}
         <div className="workspace">
           <TabStrip />
+          {active?.id === GUIDE_ID && (
+            <div className="format-toolbar" role="group" aria-label={t("markdownGuide")}>
+              <button type="button" onClick={() => setSidebarMode("outline")}>{t("outline")}</button>
+              <button type="button" onClick={createPractice}>{t("guidePractice")}</button>
+            </div>
+          )}
           {!readOnlyMode && <FormatToolbar />}
           {!readOnlyMode && <FrontmatterBar />}
           <FindBar />
@@ -134,6 +146,7 @@ export function App() {
       <CommandPalette />
       <EditorContextMenu />
       <SelectionAiBar />
+      <InlineAi />
       <Toast />
     </div>
   )

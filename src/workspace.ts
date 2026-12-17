@@ -1,3 +1,4 @@
+import { GUIDE_ID, guideContent } from "./guide"
 import { handleWorkspaceKey } from "./workspaceKeys"
 import { restoreOpenTabs } from "./restoreOpenTabs"
 import { captureQuitPlan } from "./quitPlan"
@@ -80,7 +81,7 @@ import {
   configureSessionPersist,
   flushPersistSession,
 } from "./session"
-import { askDialog, useWorkspace, type TreeNode } from "./store"
+import { activeReadOnly, askDialog, useWorkspace, type TreeNode } from "./store"
 
 export {
   applyCustomTheme,
@@ -330,6 +331,24 @@ async function reloadDirectory(path: string) {
   }
 }
 
+export async function revealInTree(path: string, cancelled: () => boolean) {
+  const { tree, filesView, root } = useWorkspace.getState()
+  if (filesView !== "tree" || !tree || !root || !pathStartsWith(path, root)) return
+  let children = tree.children
+  try {
+    while (children && !cancelled()) {
+      const dir: TreeNode | undefined = children.find(child => child.isDir && pathStartsWith(path, child.path))
+      if (!dir) return
+      children = dir.children ?? (await api.listDir(dir.path)).map(toNode)
+      if (cancelled() || root !== useWorkspace.getState().root) return
+      if (!dir.children) useWorkspace.getState().updateChildren(dir.path, children)
+      if (!useWorkspace.getState().expanded[dir.path]) useWorkspace.getState().setExpanded(dir.path, true)
+    }
+  } catch {
+    // A missing folder should not interrupt a switch to an already open tab.
+  }
+}
+
 export async function toggleDirectory(node: TreeNode) {
   const open = useWorkspace.getState().expanded[node.path]
   if (open) {
@@ -360,6 +379,35 @@ export function openTabFromNote(path: string, note: NoteFile, focus = true) {
     syncWindowTitle()
   }
   return id
+}
+
+export function openGuide() {
+  const state = useWorkspace.getState()
+  if (!state.tabs.some(tab => tab.id === GUIDE_ID)) {
+    documents.create(GUIDE_ID, guideContent(t("markdownGuide")).text, "lf")
+    state.setTabs([...state.tabs, { id: GUIDE_ID, path: null, lineEnding: "lf", sourceMode: false }])
+  }
+  if (state.activeId === GUIDE_ID) editorBridge.current?.view?.focus()
+  else void activateTab(GUIDE_ID)
+}
+
+export function refreshGuide() {
+  const doc = documents.get(GUIDE_ID)
+  if (!doc) return
+  const { text } = guideContent(t("markdownGuide"))
+  if (doc.text === text) return
+  documents.replace(GUIDE_ID, text, "lf", true)
+  useWorkspace.getState().bumpDoc(GUIDE_ID)
+  syncWindowTitle()
+}
+
+export function createPractice() {
+  if (useWorkspace.getState().readOnlyMode) return toast(t("guideReadOnly"))
+  newUntitled()
+  const id = useWorkspace.getState().activeId!
+  documents.setText(id, guideContent(t("markdownGuide")).practice)
+  useWorkspace.getState().setDirty(id, true)
+  syncWindowTitle()
 }
 
 export function newUntitled() {
@@ -448,7 +496,9 @@ export async function openPathAtLine(path: string, line: number) {
     for (let index = 1; index < target; index += 1) pos += lines[index - 1].length + 1
     documents.setCursor(id, target)
     window.requestAnimationFrame(() => {
-      window.setTimeout(() => editorBridge.current?.scrollTo(pos), 20)
+      window.setTimeout(() => {
+        if (useWorkspace.getState().activeId === id) editorBridge.current?.scrollTo(pos)
+      }, 20)
     })
   } catch (error) {
     toast(explain(error))
@@ -537,7 +587,7 @@ export function toggleAutoSave() {
 
 export async function saveActive() {
   const tab = activeTab()
-  if (!tab) return
+  if (!tab || tab.id === GUIDE_ID) return
   if (!tab.path) {
     await saveActiveAs()
     return
@@ -552,7 +602,7 @@ export async function saveActive() {
 
 export async function saveActiveAs() {
   const tab = activeTab()
-  if (!tab) return false
+  if (!tab || tab.id === GUIDE_ID) return false
   return documentWrites.run(tab.id, () => saveAs(tab.id))
 }
 
@@ -652,11 +702,31 @@ function dropTab(id: string) {
   editorBridge.current?.forget(id)
 }
 
+// Only keep paths, never discarded text or untitled drafts.
+let closedFiles: string[] = []
+let reopening = false
+
+export async function reopenClosed() {
+  if (reopening) return
+  const path = closedFiles.pop()
+  if (!path) return toast(t("noClosedFiles"))
+  const existing = useWorkspace.getState().tabs.find(tab => tab.path && samePath(tab.path, path))
+  if (existing) return activateTab(existing.id)
+  reopening = true
+  try {
+    await openExternalPath(path)
+  } finally {
+    reopening = false
+  }
+}
+
 export async function closeTab(id: string) {
   if (!(await confirmCloseDirty(id))) {
     resumeAutoSave(id)
     return false
   }
+  const path = useWorkspace.getState().tabs.find(tab => tab.id === id)?.path
+  if (path) closedFiles = [...closedFiles.filter(file => !samePath(file, path)), path].slice(-20)
   dropTab(id)
   const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
   useWorkspace.getState().setTabs(tabs)
@@ -664,7 +734,7 @@ export async function closeTab(id: string) {
     useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
   }
   syncWindowTitle()
-  await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
+  if (id !== GUIDE_ID) await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
   return true
 }
 
@@ -735,26 +805,34 @@ export async function createEntry(parent: string, isDir: boolean) {
   }
 }
 
-export async function renameEntry(path: string) {
-  const choice = await askDialog({
-    title: t("renamePrompt"),
-    value: baseName(path).replace(/\.md$/i, ""),
-    actions: [
-      { id: "cancel", label: t("cancel"), tone: "ghost" },
-      { id: "ok", label: t("rename"), tone: "primary" },
-    ],
-  })
-  if (choice.action !== "ok" || !choice.value.trim()) return
-  try {
-    const next = await api.renamePath(path, choice.value.trim())
-    retarget(path, next)
-    await refreshTree()
-  } catch (error) {
-    toast(explain(error))
+export async function renameEntry(path: string, directory = false) {
+  const original = directory ? baseName(path) : baseName(path).replace(/\.md$/i, "")
+  let value = original
+  let body: string | undefined
+  while (true) {
+    const choice = await askDialog({
+      title: t("renamePrompt"), value, body,
+      actions: [
+        { id: "cancel", label: t("cancel"), tone: "ghost" },
+        { id: "ok", label: t("rename"), tone: "primary" },
+      ],
+    })
+    value = choice.value.trim()
+    if (choice.action !== "ok" || !value || value === original) return
+    try {
+      const next = await api.renamePath(path, value)
+      retarget(path, next)
+      await refreshTree()
+      return
+    } catch (error) {
+      if (String(error) === "exists") body = t("exists")
+      else return toast(explain(error))
+    }
   }
 }
 
 function retarget(from: string, to: string) {
+  closedFiles = closedFiles.map(file => pathStartsWith(file, from) ? to + file.slice(from.length) : file)
   const separator = to.includes("\\") ? "\\" : "/"
   useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((tab) => {
     if (!tab.path) return tab
@@ -768,7 +846,7 @@ function retarget(from: string, to: string) {
 export async function deleteEntry(path: string) {
   const choice = await askDialog({
     title: t("deleteTitle"),
-    body: t("deleteBody"),
+    body: path + "\n" + t("deleteBody"),
     actions: [
       { id: "cancel", label: t("cancel"), tone: "ghost" },
       { id: "delete", label: t("delete"), tone: "danger" },
@@ -777,6 +855,7 @@ export async function deleteEntry(path: string) {
   if (choice.action !== "delete") return
   try {
     await api.deletePath(path)
+    closedFiles = closedFiles.filter(file => !pathStartsWith(file, path))
     const doomed = useWorkspace.getState().tabs.filter((tab) => tab.path && (samePath(tab.path, path) || pathStartsWith(tab.path, path)))
     for (const tab of doomed) {
       documents.remove(tab.id)
@@ -877,7 +956,7 @@ export async function exportActive() {
 }
 
 export function cycleLineEnding() {
-  if (useWorkspace.getState().readOnlyMode) return
+  if (activeReadOnly(useWorkspace.getState())) return
   const tab = activeTab()
   if (!tab) return
   const next = tab.lineEnding === "lf" ? "crlf" : "lf"
@@ -890,7 +969,7 @@ export function cycleLineEnding() {
 }
 
 async function insertImage(file: File) {
-  if (useWorkspace.getState().readOnlyMode) return
+  if (activeReadOnly(useWorkspace.getState())) return
   const tab = activeTab()
   if (!tab?.path) {
     toast(t("saveBeforeImage"))
@@ -1057,7 +1136,7 @@ let lastWindowTitle = ""
 export function syncWindowTitle() {
   const state = useWorkspace.getState()
   const tab = state.tabs.find((item) => item.id === state.activeId) ?? null
-  const name = noteTitle(tab?.path ?? null, t("untitled"))
+  const name = tab?.id === GUIDE_ID ? t("markdownGuide") : noteTitle(tab?.path ?? null, t("untitled"))
   const dirty = tab && state.dirty[tab.id] ? " •" : ""
   const title = tab ? `${name}${dirty} — Vialo` : "Vialo"
   if (title === lastWindowTitle) return
@@ -1174,7 +1253,7 @@ export function startWorkspace() {
   let cancelled = false
   let closing = false
   const cleanups: Array<() => void> = []
-  cleanups.push(documents.onContentChange(id => checkpoints.changed(id)))
+  cleanups.push(documents.onContentChange(id => { if (id !== GUIDE_ID) checkpoints.changed(id) }))
 
   configureSessionPersist(() => {
     const tabViews = captureActiveView()
@@ -1185,7 +1264,7 @@ export function startWorkspace() {
   editorBridge.onDoc = onDoc
   editorBridge.onImage = (file) => { void insertImage(file) }
   editorBridge.onLink = (url) => { void openLink(url) }
-  const commands = { saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab, exportActive }
+  const commands = { openGuide, reopenClosed, saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab, exportActive }
   const onKey = (event: KeyboardEvent) => handleWorkspaceKey(event, commands)
   window.addEventListener("keydown", onKey, true)
   cleanups.push(() => window.removeEventListener("keydown", onKey, true))

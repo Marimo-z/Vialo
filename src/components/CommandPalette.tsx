@@ -1,14 +1,17 @@
+import { GUIDE_ID } from "../guide"
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
 import { t } from "../i18n"
 import { baseName, noteTitle } from "../lib/paths"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 import {
   collectMarkdownFiles,
   exportActive,
   newUntitled,
+  openGuide,
   openFile,
+  reopenClosed,
   openFolder,
   openGlobalSearch,
   openPath,
@@ -57,8 +60,10 @@ export function CommandPalette() {
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
   const commands = useMemo((): PaletteItem[] => {
     return [
+      { id: "guide", label: t("markdownGuide"), shortcut: "F1", run: openGuide },
       { id: "new", label: t("newFile"), shortcut: "Ctrl+N", run: () => newUntitled() },
       { id: "open", label: t("openFile"), shortcut: "Ctrl+O", run: () => void openFile() },
+      { id: "reopenClosed", label: t("reopenClosed"), shortcut: "Ctrl+Shift+T", run: () => void reopenClosed() },
       { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", run: () => void openFolder() },
       { id: "save", label: t("save"), shortcut: "Ctrl+S", run: () => void saveActive() },
       { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", run: () => void saveActiveAs() },
@@ -85,7 +90,7 @@ export function CommandPalette() {
         run: () => useWorkspace.getState().setSettingsOpen(true),
       },
       { id: "sidebar", label: t("sidebar"), shortcut: "Ctrl+Shift+B", run: toggleSidebar },
-      { id: "toolbar", label: t("toolbar"), shortcut: "Ctrl+Shift+T", run: toggleToolbar },
+      { id: "toolbar", label: t("toolbar"), shortcut: "Ctrl+Alt+T", run: toggleToolbar },
       { id: "aiPanel", label: t("aiPanel"), shortcut: "Ctrl+Shift+A", run: toggleAiPanel },
       {
         id: "aiSettings",
@@ -190,10 +195,12 @@ export function CommandPalette() {
     }
   }, [open, mode, root])
 
-  const readOnly = useWorkspace((state) => state.readOnlyMode)
+  const guide = useWorkspace(state => state.activeId === GUIDE_ID)
+  const readOnly = useWorkspace(activeReadOnly)
   const items = useMemo(() => {
     if (mode === "commands") {
       return commands
+        .filter(item => !guide || !["save", "saveAs", "readOnly"].includes(item.id))
         .filter((item) => !readOnly || !requiresEditing(item.id))
         .map((item) => ({ item, points: score(query, `${item.label} ${item.detail ?? ""}`) }))
         .filter((entry) => entry.points > 0)
@@ -218,7 +225,7 @@ export function CommandPalette() {
       .sort((a, b) => b.points - a.points || a.item.label.localeCompare(b.item.label))
       .slice(0, 80)
       .map((entry) => entry.item)
-  }, [commands, files, mode, query, readOnly])
+  }, [commands, files, mode, query, readOnly, guide])
 
   useLayoutEffect(() => {
     setIndex(0)

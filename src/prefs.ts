@@ -1,3 +1,4 @@
+import { GUIDE_ID } from "./guide"
 import {
   api,
   errorMessage,
@@ -62,7 +63,9 @@ export function toggleToolbar() {
 }
 
 export function toggleAiPanel() {
+  const restore = document.activeElement?.closest("#ai-panel")
   useWorkspace.getState().toggleAiPanel()
+  if (restore) editorBridge.current?.view?.focus()
   persistPreference()
 }
 
@@ -133,6 +136,7 @@ export function toggleSplitPreview() {
 }
 
 export function toggleReadOnlyMode() {
+  if (useWorkspace.getState().activeId === GUIDE_ID) return
   preserveReadingPosition()
   const next = !useWorkspace.getState().readOnlyMode
   useWorkspace.getState().setReadOnlyMode(next)
@@ -279,6 +283,12 @@ export function openPalette(mode: "files" | "commands" = "files") {
 }
 
 export function openGlobalSearch() {
+  const input = document.querySelector<HTMLInputElement>(".search-panel .search-input")
+  if (input) {
+    input.focus()
+    input.select()
+    return
+  }
   if (useWorkspace.getState().sidebarCollapsed) useWorkspace.getState().setSidebarCollapsed(false)
   setSidebarMode("search")
 }

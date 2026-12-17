@@ -1,6 +1,7 @@
+import { GUIDE_ID } from "./guide"
 import { create } from "zustand"
 import { panelSizes } from "./lib/panelLayout"
-import type { ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "./api"
+import type { SearchHit, ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "./api"
 
 export type TabInfo = {
   id: string
@@ -40,6 +41,10 @@ export type DialogRequest = {
   /** Existing action that safely dismisses this prompt. Defaults to "cancel". */
   dismissAction?: string
   resolve: (result: { action: string; value: string }) => void
+}
+
+export function activeReadOnly(state: Pick<WorkspaceState, "activeId" | "readOnlyMode">) {
+  return state.activeId === GUIDE_ID || state.readOnlyMode
 }
 
 type WorkspaceState = {
@@ -87,6 +92,9 @@ type WorkspaceState = {
   paletteMode: "files" | "commands"
   shortcutsOpen: boolean
   aboutOpen: boolean
+  searchCache: { query: string; hits: SearchHit[] } | null
+  searchQuery: string
+  searchScroll: number
   root: string | null
   recentRoots: string[]
   tree: TreeNode | null
@@ -95,6 +103,7 @@ type WorkspaceState = {
   activeId: string | null
   dirty: Record<string, boolean>
   docGen: Record<string, number>
+  findRequest: number
   findOpen: boolean
   replaceOpen: boolean
   status: string
@@ -209,6 +218,9 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   paletteMode: "files",
   shortcutsOpen: false,
   aboutOpen: false,
+  searchCache: null,
+  searchQuery: "",
+  searchScroll: 0,
   root: null,
   recentRoots: [],
   tree: null,
@@ -217,6 +229,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   activeId: null,
   dirty: {},
   docGen: {},
+  findRequest: 0,
   findOpen: false,
   replaceOpen: false,
   status: "",
@@ -271,7 +284,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),
-  setRoot: (root) => set({ root }),
+  setRoot: (root) => set(state => state.root === root ? state : { root, searchQuery: "", searchScroll: 0, searchCache: null }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),
   setExpanded: (path, expanded) => set((state) => ({ expanded: { ...state.expanded, [path]: expanded } })),
@@ -283,7 +296,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setActive: (activeId) => set({ activeId }),
   setDirty: (id, dirty) => set((state) => ({ dirty: { ...state.dirty, [id]: dirty } })),
   bumpDoc: (id) => set((state) => ({ docGen: { ...state.docGen, [id]: (state.docGen[id] ?? 0) + 1 } })),
-  setFind: (findOpen, replace) => set((state) => ({ findOpen, replaceOpen: !state.readOnlyMode && (replace ?? state.replaceOpen) })),
+  setFind: (findOpen, replace) => set((state) => ({ findOpen, findRequest: state.findRequest + Number(findOpen), replaceOpen: !activeReadOnly(state) && (replace ?? state.replaceOpen) })),
   setStatus: (status) => set({ status }),
   setToast: (toast) => set({ toast }),
   setDialog: (dialog) => set({ dialog: dialog ?? pendingDialogs.shift() ?? null }),

@@ -7,11 +7,13 @@ type ShortcutRow = { label: Key; shortcut: string }
 type ShortcutGroup = { title: Key; rows: ShortcutRow[] }
 
 const GROUPS: ShortcutGroup[] = [
+  { title: "menuHelp", rows: [{ label: "markdownGuide", shortcut: "F1" }] },
   {
     title: "menuFile",
     rows: [
       { label: "newFile", shortcut: "Ctrl+N" },
       { label: "openFile", shortcut: "Ctrl+O" },
+      { label: "reopenClosed", shortcut: "Ctrl+Shift+T" },
       { label: "openFolder", shortcut: "Ctrl+Shift+O" },
       { label: "save", shortcut: "Ctrl+S" },
       { label: "saveAs", shortcut: "Ctrl+Shift+S" },
@@ -22,6 +24,7 @@ const GROUPS: ShortcutGroup[] = [
   {
     title: "menuEdit",
     rows: [
+      { label: "aiInline", shortcut: "Ctrl+J" },
       { label: "undo", shortcut: "Ctrl+Z" },
       { label: "redo", shortcut: "Ctrl+Y" },
       { label: "cut", shortcut: "Ctrl+X" },
@@ -76,7 +79,7 @@ const GROUPS: ShortcutGroup[] = [
       { label: "filesMode", shortcut: "Ctrl+Shift+1" },
       { label: "outlineMode", shortcut: "Ctrl+Shift+2" },
       { label: "searchMode", shortcut: "Ctrl+Shift+3" },
-      { label: "toolbar", shortcut: "Ctrl+Shift+T" },
+      { label: "toolbar", shortcut: "Ctrl+Alt+T" },
       { label: "aiPanel", shortcut: "Ctrl+Shift+A" },
       { label: "toggleSource", shortcut: "Ctrl+\\" },
       { label: "splitPreview", shortcut: "Ctrl+Shift+\\" },

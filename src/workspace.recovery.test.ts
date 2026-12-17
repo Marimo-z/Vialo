@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "./api"
 import { documents } from "./docs"
 import { useWorkspace } from "./store"
-import { closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("./api", async importOriginal => {
   const actual = await importOriginal<typeof import("./api")>()
@@ -188,4 +188,19 @@ describe("closing and reopening documents", () => {
     expect(api.writeNote).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
+})
+
+it("reopens saved files in reverse close order from disk", async () => {
+  const id = named()
+  const second = openTabFromNote("C:\\notes\\other.md", { text: "old", lineEnding: "lf" })
+  await closeTab(id)
+  await closeTab(second)
+  const open = vi.spyOn(api, "openExternalNote").mockImplementation(async path => ({
+    path, root: "C:\\notes", rootChanged: false, text: "fresh", lineEnding: "lf",
+  }))
+  await reopenClosed()
+  expect(open.mock.calls[0][0]).toBe("C:\\notes\\other.md")
+  expect(documents.get(useWorkspace.getState().activeId)?.text).toBe("fresh")
+  await reopenClosed()
+  expect(open.mock.calls[1][0]).toBe("C:\\notes\\readme.md")
 })

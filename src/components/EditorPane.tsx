@@ -2,6 +2,8 @@ import { moveLineDown, moveLineUp, redo, selectAll, undo } from "@codemirror/com
 import type { EditorState, StateEffect } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { useLayoutEffect, useRef } from "react"
+import { GUIDE_ID } from "../guide"
+import { guideExamples, guidePosition } from "../editor/guideExamples"
 import { documents } from "../docs"
 import { editorBridge, type EditorHandle, type EditorViewState } from "../editor/bridge"
 import { applyScrollTop } from "../editor/scrollRestore"
@@ -37,7 +39,7 @@ import {
 import type { PreviewOptions } from "../editor/livePreview"
 import { tableEditEffect } from "../editor/tableOps"
 import { createState, editorExtensions, modeEffects, spellcheckCompartment, spellcheckExtension } from "../editor/setup"
-import { useWorkspace } from "../store"
+import { activeReadOnly, useWorkspace } from "../store"
 
 type OpenSpec = {
   id: string
@@ -91,6 +93,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
     open(spec: OpenSpec) {
       const switching = spec.id !== currentId
       const restoreFocus = switching && !document.activeElement?.matches("input, textarea, [contenteditable=true]:not(.cm-content), [role=dialog] *")
+      if (switching && currentId === GUIDE_ID && generations.has(currentId)) guidePosition(currentId, view)
       if (currentId) rememberScroll(currentId)
       if (generations.get(spec.id) !== spec.generation) {
         states.delete(spec.id)
@@ -101,7 +104,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
       const hadState = states.has(spec.id)
       let state = states.get(spec.id)
       if (!state) {
-        state = createState(spec.text, editorExtensions(listener))
+        const extensions = editorExtensions(listener)
+        if (spec.id === GUIDE_ID) extensions.push(guideExamples(spec.text))
+        state = createState(spec.text, extensions)
         states.set(spec.id, state)
       }
       currentId = spec.id
@@ -281,6 +286,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
     },
     forget(id) {
+      if (currentId === id && id === GUIDE_ID) guidePosition(id, view)
       states.delete(id)
       generations.delete(id)
       scrolls.delete(id)
@@ -306,7 +312,7 @@ export function EditorPane({
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<EditorHandle | null>(null)
   const typewriter = useWorkspace((state) => state.typewriterMode)
-  const readOnly = useWorkspace((state) => state.readOnlyMode)
+  const readOnly = useWorkspace(activeReadOnly)
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
@@ -331,7 +337,7 @@ export function EditorPane({
     const path = useWorkspace.getState().tabs.find((tab) => tab.id === id)?.path ?? null
     const key = `${id}:${generation}`
     const shouldRestore = restoredKey.current !== key
-    const viewState = shouldRestore && path ? useWorkspace.getState().tabViews[path] ?? null : null
+    const viewState = id === GUIDE_ID ? guidePosition(id) : shouldRestore && path ? useWorkspace.getState().tabViews[path] ?? null : null
     handle.current?.open({
       id,
       text: doc.text,
