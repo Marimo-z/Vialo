@@ -22,19 +22,24 @@
           if (palette) root.dataset.palette = palette;
         } catch { /* Use the default palette. */ }
         root.lang = (locale === "en" || locale === "zh" ? locale : navigator.language).startsWith("zh") ? "zh-CN" : "en";
+        root.dataset.launchAt = String(Date.now());
       })();
     </script>
     <link rel="stylesheet" href="/src/launch.css" />
   </head>
   <body>
-    <div id="launch-screen" role="status">
+    <!-- Same --paper / --accent cover as the empty workspace welcome. -->
+    <div id="launch-screen" aria-hidden="true">
       <div class="launch-lockup">
-        <div class="launch-signature">
-          <img src="/src/assets/brand/vialo-mark.svg" width="48" height="48" alt="" />
-          <span>Vialo</span>
-        </div>
-        <div class="launch-rule" aria-hidden="true"></div>
-        <span class="launch-caption"><span lang="zh-CN">正在打开工作区</span><span lang="en">Opening workspace</span></span>
+        <span class="launch-mark" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="72" height="72" focusable="false">
+            <path class="launch-outline" d="M53 24 66 8M86 24 73 40M62 5l28 22M53 24A35 35 0 1 0 73 40" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <g class="launch-liquid">
+              <path fill="currentColor" d="M18 51Q30 50 42 62Q54 50 66 51A24.5 24.5 0 1 1 18 51Z"/>
+              <circle cx="43" cy="41" r="5" fill="currentColor"/>
+            </g>
+          </svg>
+        </span>
       </div>
     </div>
     <div id="root"></div>
