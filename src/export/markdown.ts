@@ -155,6 +155,18 @@ markdown.renderer.rules.vialo_math_inline = (tokens, index, _options, env) => {
 }
 markdown.renderer.rules.vialo_toc = (_tokens, _index, _options, env) => renderToc(env.headings) + "\n"
 
+// Scroll wide tables without display:block on <table> (that clips the right border).
+const defaultTableOpen = markdown.renderer.rules.table_open ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
+const defaultTableClose = markdown.renderer.rules.table_close ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
+markdown.renderer.rules.table_open = (tokens, index, options, env, self) => {
+  const line = tokens[index].attrGet("data-preview-line")
+  if (line) tokens[index].attrs = (tokens[index].attrs ?? []).filter(([name]) => name !== "data-preview-line")
+  const mark = line ? ` data-preview-line="${line}"` : ""
+  return `<div class="md-table-wrap"${mark}>\n${defaultTableOpen(tokens, index, options, env, self)}`
+}
+markdown.renderer.rules.table_close = (tokens, index, options, env, self) =>
+  `${defaultTableClose(tokens, index, options, env, self)}</div>\n`
+
 // Standalone blocks such as fences have custom renderers that ignore token attributes.
 for (const type of ["fence", "code_block", "vialo_math_block", "vialo_toc", "html_block"]) {
   const render = markdown.renderer.rules[type]!
