@@ -2,6 +2,7 @@
 python scripts/verify-workspace-ui.py http://localhost:1420 <screenshot-directory>
 Uses an isolated browser context and substitutes the native file/settings bridge.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -111,7 +112,33 @@ with sync_playwright() as pw:
     page.mouse.up()
     expect(left).to_have_attribute("aria-valuenow", "340")
     assert not page.locator("body").evaluate("n => n.classList.contains('is-resizing')")
-    page.keyboard.press("Control+Shift+a")
+    expect(page.locator(".format-toolbar")).to_be_visible()
+    expect(page.locator("#ai-panel")).to_be_visible()
+    page.locator(".ai-tool-trigger").click()
+    page.locator("#aiTranslate").click()
+    language = page.locator(".translation select")
+    language.select_option(label="日本語")
+    page.locator(".translation .tool-primary").click()
+    expect(page.locator(".ai-composer textarea")).to_have_value(re.compile("日本語"))
+    page.locator(".ai-tool-trigger").click()
+    page.locator("#aiTranslate").click()
+    expect(language).to_have_value("日本語")
+    page.keyboard.press("Escape")
+    page.locator(".ai-tool-trigger").click()
+    page.locator("#aiReferences").click()
+    picker = page.locator(".reference-picker input")
+    expect(picker).to_be_visible()
+    assert picker.bounding_box()["width"] >= 220
+    picker.fill("指南")
+    expect(page.locator(".reference-picker select")).to_be_enabled()
+    picker.press("Enter")
+    expect(page.locator(".reference-list textarea")).to_have_count(1)
+    page.locator(".reference-list textarea").fill("仅保留这一段")
+    picker.fill("阅读")
+    picker.press("Enter")
+    expect(page.locator(".reference-list textarea")).to_have_count(2)
+    expect(page.locator(".reference-list textarea").first).to_have_value("仅保留这一段")
+    page.keyboard.press("Escape")
     page.set_viewport_size({"width": 860, "height": 560})
     right = page.get_by_role("separator", name="AI 面板")
     expect(right).to_be_visible()

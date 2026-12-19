@@ -6,6 +6,7 @@ import { Compartment, EditorState, type Extension, type Range } from "@codemirro
 import {
   Decoration,
   EditorView,
+  tooltips,
   highlightActiveLine,
   keymap,
   lineNumbers,
@@ -226,6 +227,7 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
   preloadFenceLanguages()
   return [
     // Must update before live preview so cell/HTML edit effects are visible while decorations rebuild.
+    tooltips({ tooltipSpace: view => view.scrollDOM.getBoundingClientRect() }),
     noteCompletion,
     tableEditField,
     htmlEditField,

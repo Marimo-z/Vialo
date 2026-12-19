@@ -1,3 +1,4 @@
+import { Select } from "./Select"
 import { createPortal } from "react-dom"
 import { FloatingMenu } from "./FloatingMenu"
 import { DraftReview } from "./AiReview"
@@ -9,7 +10,8 @@ import { CONTEXT_CHAR_LIMIT, providerLabel, type AiContextMode, type AiMode, typ
 import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
-import { currentLang, t } from "../i18n"
+import { t } from "../i18n"
+import { Translation } from "./Translation"
 import { References } from "./References"
 import { PanelResizer } from "./PanelResizer"
 import { askDialog, activeReadOnly, useWorkspace } from "../store"
@@ -60,8 +62,10 @@ const MarkdownBody = memo(function MarkdownBody({ source }: { source: string }) 
   return <div className="ai-md" ref={ref} dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-const tools = ["aiSummary", "aiTitles", "aiCheck", "aiOutline"] as const
+const tools = ["aiSummary", "aiTitles", "aiCheck", "aiOutline", "aiReferences", "aiTranslate"] as const
 const toolIcons = {
+  aiReferences: "M3 1h7l3 3v11H3zM9 1v4h4M5 8h6M5 11h4",
+  aiTranslate: "M1 4h8M5 1v3M7 4Q6 10 1 12M3 6l4 5M8 15l3.5-9L15 15M9 12h5",
   aiSummary: "M2 3h12M2 8h12M2 13h7",
   aiTitles: "M3 5V3h10v2M8 3v10M5 13h6",
   aiCheck: "M2 4l1.5 1.5L6 2.5M8 4h6M2 11l1.5 1.5L6 9.5M8 11h6",
@@ -86,6 +90,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const [moreAnchor, setMoreAnchor] = useState<DOMRect | null>(null)
   const [away, setAway] = useState(false)
   const [slashIndex, setSlashIndex] = useState(0)
+  const [toolDialog,setToolDialog] = useState<"aiReferences" | "aiTranslate" | null>(null)
   const [toolMenu, setToolMenu] = useState<"all" | "filter" | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const draft = useAiSession((state) => state.draft)
@@ -191,6 +196,11 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   function chooseTool(key: typeof tools[number]) {
     setToolMenu(null)
     const session = useAiSession.getState()
+    if (key === "aiReferences" || key === "aiTranslate") {
+      if (toolMenu === "filter") session.setInput("")
+      setToolDialog(key)
+      return
+    }
     session.setMode("chat")
     session.setContextMode(snapshot.selection.trim() ? "selection" : "document")
     session.setInput(t(key))
@@ -226,7 +236,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
       <aside id="ai-panel" ref={panel} tabIndex={-1} className={focusMode ? "ai-panel is-focus" : "ai-panel"} style={{ width }}>
         <header className="ai-panel-header">
           <div className="ai-panel-header-left">
-            <select
+            <Select
               aria-label={t("aiActiveProvider")}
               className="ai-provider-select"
               disabled={busy || !config.providers.length}
@@ -239,7 +249,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   {providerLabel(item)}
                 </option>
               ))}
-            </select>
+            </Select>
             <TipButton
               aria-expanded={!!moreAnchor}
               aria-haspopup="menu"
@@ -437,12 +447,8 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
-            {!chapter && mode !== "polish" && <div className="reference-actions">
-              <References key={activeId} />
-              <button disabled={busy} type="button" onClick={() => useAiSession.getState().setInput(currentLang().startsWith("zh") ? "翻译为英文，保留 Markdown 格式。" : "Translate into Chinese, preserving Markdown.")}>
-                {currentLang().startsWith("zh") ? "翻译" : "Translate"}
-              </button>
-            </div>}
+            {toolDialog === "aiReferences" && <References key={activeId} onClose={() => setToolDialog(null)} />}
+            {toolDialog === "aiTranslate" && <Translation onClose={() => setToolDialog(null)} />}
             <div className="ai-composer">
               {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")}>
                 {actions.map((key, index) => <button id={key} key={key} type="button" role="option"

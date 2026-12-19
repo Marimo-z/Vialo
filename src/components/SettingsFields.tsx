@@ -1,3 +1,4 @@
+import { Select } from "./Select"
 import { useId, type ReactNode } from "react"
 import { IconHelp } from "./icons"
 import { IconTipButton } from "./Tip"
@@ -109,7 +110,8 @@ export function SelectRow<T extends string | number>({
     <div className="settings-row">
       <SettingsLabel hint={hint} label={label} />
       <div className="settings-control">
-        <select
+        <Select
+          aria-label={label}
           className="settings-select"
           onChange={(event) => {
             const next = options.find((option) => String(option.id) === event.target.value)
@@ -122,7 +124,7 @@ export function SelectRow<T extends string | number>({
               {option.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     </div>
   )

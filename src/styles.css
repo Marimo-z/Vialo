@@ -4400,7 +4400,8 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .version-history::backdrop { background: #10101455; }
 .version-history header, .version-history form { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .version-history :is(input, select, button) { padding: 6px; color:inherit; background: transparent; border:1px solid var(--line); border-radius:5px; margin:6px; }
-.version-history input { width: 7em; }
+.version-history input[type="number"] { width: 7em; }
+.references .reference-picker input, .translation input { width: 100%; box-sizing: border-box; margin-inline: 0; }
 .version-history pre { white-space:pre-wrap; max-height:45vh; overflow:auto; user-select:text; }
 .version-history del { background:#e0525233; }
 .version-history ins { background:#35ac7533; }
@@ -4455,12 +4456,58 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .cm-editor .cm-tooltip-autocomplete { background:var(--paper); color:var(--ink); border:1px solid var(--line); font:13px var(--font-ui); }
 .cm-editor .cm-tooltip-autocomplete ul li[aria-selected] { color:var(--ink); background:var(--accent-soft); }
 
-.reference-actions { display:flex; gap:6px; padding:4px 10px; flex-wrap:wrap; }
-.reference-actions button { font:inherit; font-size:12px; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
-.reference-actions button:hover { background:var(--accent-soft); }
 .references textarea { display:block; width:100%; min-height:6em; resize:vertical; font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); padding:8px; box-sizing:border-box; margin:8px 0; }
 .references footer { text-align:right; }
 .references select { max-width:95%; }
 
 .dialog > p { white-space: pre-wrap; max-height: 45vh; overflow: auto; overflow-wrap: anywhere; }
 .dialog-actions { flex-wrap: wrap; }
+/* Native keyboard and typeahead with a themed picker in supporting webviews. */
+:root select.vialo-select {
+  appearance:none; width:100%; max-width:100%; min-width:0; min-height:32px;
+  font:inherit; font-size:13px; color:var(--ink); cursor:pointer;
+  border:1px solid var(--line); border-radius:7px; margin:0; padding:6px 30px 6px 10px;
+  background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M3 5l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 9px center;
+  text-overflow:ellipsis;
+}
+:root select.vialo-select:hover {border-color:var(--control-label)}
+:root select.vialo-select:focus-visible {outline:2px solid var(--control-focus);outline-offset:1px}
+:root select.vialo-select:disabled {opacity:.6;cursor:default}
+.vialo-select option {color:var(--ink);background:var(--paper)}
+@supports (appearance: base-select) {
+  :root select.vialo-select, .vialo-select::picker(select) {appearance:base-select}
+  :root select.vialo-select {background-image:none;padding-right:10px;align-items:center}
+  .vialo-select::picker-icon {color:var(--control-label)}
+  .vialo-select::picker(select) {
+    max-height:min(42vh,320px); max-width:90vw; padding:5px; margin-block:4px;
+    border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);
+    box-shadow:0 8px 26px #0002; font:13px var(--font-ui);overscroll-behavior:contain;
+  }
+  .vialo-select option {padding:7px 10px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
+  .vialo-select option:is(:hover,:focus-visible,:checked) {background:var(--accent-soft)}
+  .vialo-select option::checkmark {color:var(--control-focus)}
+}
+.version-history.translation {width:min(390px,92vw)}
+.translation label {display:grid;gap:8px}
+.translation footer,.references footer {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.translation footer {justify-content:flex-end}
+.version-history button.tool-primary {background:var(--ink);color:var(--paper);padding:8px 16px;border:0;border-radius:7px;margin:0}
+.tool-primary:disabled {opacity:.45}
+.references {width:min(700px,92vw);font-size:14px}
+.references p,.references small,.references footer span {color:var(--control-label)}
+.reference-picker {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-block:14px}
+.references .reference-picker input {min-width:0;margin:0;padding:8px 10px;background:var(--paper)}
+.reference-list {overflow:auto;max-height:38vh;overscroll-behavior:contain}
+.reference-list section {padding:8px 12px;margin-bottom:8px;background:var(--bg);border-radius:9px}
+.reference-list strong {flex:1;min-width:0}
+.references textarea {line-height:1.6;border-radius:7px;background:var(--paper);user-select:text}
+.reference-list textarea {height:9em}
+@media(max-width:540px){.reference-picker {grid-template-columns:1fr}}
+
+.shell-body { container: shell-body / inline-size; }
+@container shell-body (max-width: 710px) {
+  .ai-panel-resizer { display:none; }
+  .shell-body:has(.ai-panel) .sidebar, .shell-body:has(.ai-panel) .sidebar-resizer { display:none; }
+  .ai-panel { max-width: min(48%, 360px); min-width: min(270px, 48%); }
+  .status-group { flex-wrap:wrap; min-width:0; }
+}

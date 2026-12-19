@@ -1,3 +1,4 @@
+import { Select } from "./Select"
 import { useRef, useState } from "react"
 import { api } from "../api"
 import { compareDraft } from "../ai/diff"
@@ -47,10 +48,10 @@ export function History({ path }: { path: string }) {
           </label>)}
           <button>{zh ? "应用限制" : "Apply limits"}</button>
         </form>
-        {data.times.length ? <select aria-label={title} value={selected ?? ""} onChange={e => void load(Number(e.target.value))}>
+        {data.times.length ? <Select aria-label={title} value={selected ?? ""} onChange={e => void load(Number(e.target.value))}>
           <option disabled value="">{zh ? "选择版本对比" : "Compare version"}</option>
           {data.times.map(time => <option key={time} value={time}>{new Date(time).toLocaleString()}</option>)}
-        </select> : <p>{zh ? "暂无历史快照" : "No snapshots yet"}</p>}
+        </Select> : <p>{zh ? "暂无历史快照" : "No snapshots yet"}</p>}
         {selected && data.text != null && !error && <>
           <pre>{compareDraft(original,data.text).map(({before,after},i) => before === after ? before : <span key={i}><del>{before}</del><ins>{after}</ins></span>)}</pre>
           <button onClick={() => {dialog.current?.close(); restoreVersion(data.text!)}}>{zh ? "恢复到独立草稿" : "Restore as new draft"}</button>

@@ -1,3 +1,4 @@
+import { Select } from "./Select"
 import { useEffect, useState } from "react"
 import { startAiChat } from "../ai/client"
 import { DEFAULT_PROMPTS, PROMPT_KEYS } from "../ai/prompts"
@@ -147,7 +148,7 @@ function AiModelDialog({
         <div className="settings-ai-dialog-body">
           <label>
             <span>{t("aiProviderPreset")}</span>
-            <select
+            <Select
               data-dialog-initial
               onChange={(event) => {
                 const preset = event.target.value
@@ -171,7 +172,7 @@ function AiModelDialog({
                   {item.needsRoute ? ` · ${t("aiNeedsRoute")}` : ""}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label>
             <span>{t("aiProviderModel")}</span>

@@ -25,6 +25,7 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
   const state = useWorkspace.getState()
   // This is a window capture listener, so modal controls cannot stop it
   // themselves. Let the active modal own both Escape and its input shortcuts.
+  if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return
   if (state.dialog || state.aboutOpen || state.shortcutsOpen || state.settingsOpen || state.paletteOpen) return
   if (event.key === "F1" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
     event.preventDefault()

@@ -1418,7 +1418,7 @@ export function startWorkspace() {
       useWorkspace.getState().setLocale(isLocaleChoice(settings.locale) ? settings.locale : "system")
       useWorkspace.getState().setSidebarCollapsed(settings.sidebarCollapsed)
       useWorkspace.getState().setSidebarWidth(settings.sidebarWidth || 260)
-      useWorkspace.getState().setToolbarVisible(!!settings.toolbarVisible)
+      useWorkspace.getState().setToolbarVisible(settings.toolbarVisible ?? true)
       useWorkspace.getState().setFocusMode(!!settings.focusMode)
       useWorkspace.getState().setTypewriterMode(!!settings.typewriterMode)
       useWorkspace.getState().setReadOnlyMode(!!settings.readOnlyMode)
@@ -1458,7 +1458,7 @@ export function startWorkspace() {
         reverse: !!settings.fileSortReverse,
       })
       useWorkspace.getState().setTabViews(settings.tabViews ?? {})
-      useWorkspace.getState().setAiPanelOpen(!!settings.aiPanelOpen)
+      useWorkspace.getState().setAiPanelOpen(settings.aiPanelOpen ?? true)
       useWorkspace.getState().setAiPanelWidth(settings.aiPanelWidth || 360)
       useWorkspace.getState().setRecent(settings.recentRoots)
       applyTheme(useWorkspace.getState().theme)

@@ -49,7 +49,7 @@ pub struct Settings {
     pub sidebar_collapsed: bool,
     #[serde(default = "default_sidebar_width")]
     pub sidebar_width: u32,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub toolbar_visible: bool,
     #[serde(default)]
     pub focus_mode: bool,
@@ -113,7 +113,7 @@ pub struct Settings {
     pub file_sort_reverse: bool,
     #[serde(default)]
     pub tab_views: HashMap<String, TabView>,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub ai_panel_open: bool,
     #[serde(default = "default_ai_panel_width")]
     pub ai_panel_width: u32,
@@ -187,7 +187,7 @@ struct SessionData {
     sidebar_collapsed: bool,
     #[serde(default = "default_sidebar_width")]
     sidebar_width: u32,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     toolbar_visible: bool,
     #[serde(default)]
     focus_mode: bool,
@@ -209,7 +209,7 @@ struct SessionData {
     file_sort_reverse: bool,
     #[serde(default)]
     tab_views: HashMap<String, TabView>,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     ai_panel_open: bool,
     #[serde(default = "default_ai_panel_width")]
     ai_panel_width: u32,
@@ -318,7 +318,7 @@ impl Default for SessionData {
         Self {
             sidebar_collapsed: false,
             sidebar_width: default_sidebar_width(),
-            toolbar_visible: false,
+            toolbar_visible: true,
             focus_mode: false,
             typewriter_mode: false,
             read_only_mode: false,
@@ -329,7 +329,7 @@ impl Default for SessionData {
             file_sort_key: default_file_sort_key(),
             file_sort_reverse: false,
             tab_views: HashMap::new(),
-            ai_panel_open: false,
+            ai_panel_open: true,
             ai_panel_width: default_ai_panel_width(),
             last_root: None,
             open_tabs: Vec::new(),
@@ -500,7 +500,7 @@ pub struct SessionPatch {
     pub file_sort_key: String,
     pub file_sort_reverse: bool,
     pub tab_views: HashMap<String, TabView>,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub ai_panel_open: bool,
     #[serde(default = "default_ai_panel_width")]
     pub ai_panel_width: u32,
@@ -797,4 +797,19 @@ fn path_starts_with(path: &str, root: &str) -> bool {
         .trim_end_matches('/')
         .to_ascii_lowercase();
     path == root || path.starts_with(&(root + "/"))
+}
+
+#[cfg(test)]
+mod view_defaults {
+    use super::*;
+
+    #[test]
+    fn shows_tools_on_first_launch_and_respects_hidden_panels() {
+        let fresh = SessionData::default();
+        assert!(fresh.ai_panel_open && fresh.toolbar_visible);
+        let legacy: SessionData = serde_json::from_str("{}").unwrap();
+        assert!(legacy.ai_panel_open && legacy.toolbar_visible);
+        let saved: SessionData = serde_json::from_str(r#"{"aiPanelOpen":false,"toolbarVisible":false}"#).unwrap();
+        assert!(!saved.ai_panel_open && !saved.toolbar_visible);
+    }
 }
