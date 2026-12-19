@@ -607,6 +607,23 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual disk benchmark"]
+    fn benchmark_thousand_notes() {
+        let temp = tempfile::tempdir().unwrap();
+        for n in 0..1000 {
+            fs::write(temp.path().join(format!("{n}.md")), format!("# Note {n}\n{}\nitem-{n:04}", "写作".repeat(128))).unwrap();
+        }
+        let mut times = vec![];
+        for n in 0..100 {
+            let start = std::time::Instant::now();
+            assert_eq!(search_notes(temp.path(), &format!("item-{n:04}"), 200, || true).unwrap().len(), 1);
+            times.push(start.elapsed());
+        }
+        times.sort();
+        println!("1000 notes, 100 searches, P95 {:?}", times[94]);
+    }
+
+    #[test]
     fn search_notes_finds_matching_lines() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().join("notes");

@@ -1,0 +1,98 @@
+import { parser } from "@lezer/markdown"
+import { api } from "./api"
+import { documents } from "./docs"
+import { readFrontMatter } from "./editor/frontmatter"
+import { noteTitle, parentDir, resolveNoteUrl, samePath } from "./lib/paths"
+import { useWorkspace } from "./store"
+
+export function relativeUrl(source: string, target: string) {
+  const from = parentDir(source).split(/[\\/]/)
+  const to = target.split(/[\\/]/)
+  while (from.length && to.length && from[0] === to[0]) { from.shift(); to.shift() }
+  return "../".repeat(from.length) + to.map(part => encodeURIComponent(part).replace(/[()]/g, c => c === "(" ? "%28" : "%29")).join("/")
+}
+
+export function markdownLink(source: string, target: string) {
+  return "[" + noteTitle(target,"").replace(/[[\]\\]/g, "\\$&") + "](" + relativeUrl(source,target) + ")"
+}
+
+// Use Markdown syntax nodes so examples in fences and inline code stay untouched.
+export function references(text: string, source: string) {
+  const links: { from: number; to: number; target: string }[] = []
+  parser.parse(text).iterate({enter(node) {
+    if (node.name !== "URL" || !["Link","LinkReference"].includes(node.node.parent?.name ?? "")) return
+    const raw = text.slice(node.from,node.to)
+    const url = raw.replace(/^<|>$/g,"").split("#")[0]
+    if (!url || /^(?:[a-z]+:|[/\\])/i.test(url)) return
+    const target = resolveNoteUrl(parentDir(source),url)
+    const from = node.from + Number(raw.startsWith("<"))
+    if (target) links.push({from,to:from+url.length,target})
+  }})
+  return links
+}
+
+export function updatedLinks(text: string, source: string, old: string, next: string) {
+  const edits = references(text,source).filter(link => samePath(link.target,old))
+  for (const {from,to} of edits.reverse()) text = text.slice(0,from) + relativeUrl(source,next) + text.slice(to)
+  return text
+}
+
+export function liveNote(path: string) {
+  const tab = useWorkspace.getState().tabs.find(t => t.path && samePath(path,t.path))
+  return tab && documents.get(tab.id)
+}
+
+export async function collectMarkdownFiles(rootPath: string) {
+  const notes: { name: string; path: string }[] = []
+  const skip = new Set([".git", "node_modules", "target", "dist", ".vialo", ".trash"])
+  const visited = new Set<string>()
+  async function walk(dir: string) {
+    if (visited.has(dir)) return
+    visited.add(dir)
+    for (const entry of await api.listDir(dir)) {
+      if (entry.isDir) {
+        if (!skip.has(entry.name) && !entry.name.startsWith(".")) await walk(entry.path)
+      } else if (/\.(md|markdown)$/i.test(entry.name)) notes.push({ name: entry.name, path: entry.path })
+    }
+  }
+  await walk(rootPath)
+  return notes.sort((a,b) => a.name.localeCompare(b.name))
+}
+
+export type IndexedNote = {path:string; title:string; tags:string[]; targets:string[]}
+const cache = new Map<string, IndexedNote>()
+export function invalidateIndex(paths?: string[]) {
+  if (!paths) cache.clear()
+  else for (const path of paths) cache.delete(path)
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("vialo-index"))
+}
+export async function indexNotes(root: string) {
+  const notes: IndexedNote[] = [], skipped: string[] = []
+  const files = await collectMarkdownFiles(root)
+  for (const {path} of files) {
+    try {
+      const live = liveNote(path)
+      let item = cache.get(path)
+      if (!item || live) {
+        const text = live?.text ?? (await api.readNote(path)).text
+        const meta = readFrontMatter(text)
+        item = { path, title: meta?.title || noteTitle(path,""), tags: meta?.tags.split(/[,，]/).map(s=>s.trim()).filter(Boolean) ?? [],
+          targets: references(text,path).map(link => link.target) }
+        if (!live) cache.set(path,item)
+      }
+      notes.push(item)
+    } catch { skipped.push(path) }
+  }
+  return {notes, skipped}
+}
+
+export function favorites(root:string):string[] {
+  try {
+    const paths = JSON.parse(localStorage.getItem("vialo.favorites."+root) ?? "[]")
+    return Array.isArray(paths) ? paths.filter(path => typeof path === "string") : []
+  } catch { return [] }
+}
+export function saveFavorites(root:string, paths:string[]) {
+  localStorage.setItem("vialo.favorites."+root,JSON.stringify(paths))
+  window.dispatchEvent(new Event("vialo-favorites"))
+}

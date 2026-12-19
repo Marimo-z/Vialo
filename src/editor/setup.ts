@@ -1,3 +1,4 @@
+import { noteCompletion } from "./noteCompletion"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language"
@@ -201,6 +202,7 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
   preloadFenceLanguages()
   return [
     // Must update before live preview so cell/HTML edit effects are visible while decorations rebuild.
+    noteCompletion,
     tableEditField,
     htmlEditField,
     findHighlight(),

@@ -1,3 +1,5 @@
+import { favorites, saveFavorites, indexNotes, invalidateIndex, updatedLinks } from "./knowledge"
+export { collectMarkdownFiles } from "./knowledge"
 import { restorePalettes } from "./themes"
 import { GUIDE_ID, guideContent } from "./guide"
 import { searchRanges } from "./lib/search"
@@ -223,23 +225,7 @@ export async function showRoot(root: string) {
   useWorkspace.getState().setRecent(recent)
 }
 
-export async function collectMarkdownFiles(rootPath: string) {
-  const notes: { name: string; path: string }[] = []
-  const skip = new Set([".git", "node_modules", "target", "dist", ".vialo", ".trash"])
-  async function walk(dir: string) {
-    const entries = await api.listDir(dir)
-    for (const entry of entries) {
-      if (entry.isDir) {
-        if (!skip.has(entry.name) && !entry.name.startsWith(".")) await walk(entry.path)
-        continue
-      }
-      if (/\.(md|markdown)$/i.test(entry.name)) notes.push({ name: entry.name, path: entry.path })
-    }
-  }
-  await walk(rootPath)
-  notes.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-  return notes
-}
+
 
 export async function refreshTree() {
   const root = useWorkspace.getState().root
@@ -860,12 +846,70 @@ export async function renameEntry(path: string, directory = false) {
     try {
       const next = await api.renamePath(path, value)
       retarget(path, next)
+      invalidateIndex()
+      const root = useWorkspace.getState().root
+      if (root) {
+        try {
+          const saved = favorites(root)
+          if (saved.some(p => pathStartsWith(p, path))) saveFavorites(root, saved.map(p => pathStartsWith(p,path) ? next + p.slice(path.length) : p))
+        } catch (error) { toast(explain(error)) }
+        if (!directory) await updateReferences(root,path,next).catch(error => toast(explain(error)))
+      }
       await refreshTree()
       return
     } catch (error) {
       if (String(error) === "exists") body = t("exists")
       else return toast(explain(error))
     }
+  }
+}
+
+async function updateReferences(root: string, old: string, next: string) {
+  const {notes,skipped} = await indexNotes(root)
+  const paths = notes.filter(note => note.targets.some(target => samePath(target,old))).map(note => note.path)
+  if (skipped.length) toast("未能检查 / Unchecked: " + skipped.join(", "))
+  if (!paths.length || useWorkspace.getState().root !== root) return
+  const answer = await askDialog({
+    title: "更新引用 / Update links (" + paths.length + ")",
+    body: paths.join("\n"),
+    actions: [{id:"cancel",label:t("cancel"),tone:"ghost"},{id:"ok",label:t("rename"),tone:"primary"}],
+  })
+  if (answer.action !== "ok") return
+  const failed: string[] = []
+  for (const path of paths) {
+    try {
+      const disk = await api.readNote(path)
+      const state = useWorkspace.getState()
+      if (state.root !== root) return
+      const tab = state.tabs.find(tab => tab.path && samePath(tab.path,path))
+      const doc = tab && documents.get(tab.id)
+      if (doc && (doc.savedText !== disk.text || doc.savedLineEnding !== disk.lineEnding)) throw Error("conflict")
+      const before = doc?.text ?? disk.text
+      const text = updatedLinks(before,path,old,next)
+      if (text === before) continue
+      if (tab && doc) {
+        const editor = editorBridge.current
+        if (editor?.getDocument()?.id === tab.id && editor.view) {
+          const view = editor.view
+          if (view.state.readOnly || view.composing || view.state.doc.toString() !== before) throw Error("busy")
+          view.dispatch({changes:{from:0,to:before.length,insert:text},userEvent:"input.link"})
+        } else {
+          documents.setText(tab.id,text)
+          state.setDirty(tab.id, documents.isDirty(tab.id))
+          state.bumpDoc(tab.id)
+          if (state.autoSave) scheduleSave(tab.id)
+        }
+      } else {
+        await api.writeNote(path,text,disk.lineEnding,disk.text)
+        selfWrites.remember(path)
+      }
+      invalidateIndex([path])
+    } catch { failed.push(path) }
+  }
+  if (failed.length) {
+    const choice = await askDialog({title:"未更新 / Skipped",body:failed.join("\n"),actions:[
+      {id:"cancel",label:t("cancel"),tone:"ghost"},{id:"retry",label:"重试 / Retry",tone:"primary"}]})
+    if (choice.action === "retry") { invalidateIndex(); await updateReferences(root,old,next) }
   }
 }
 
@@ -1101,6 +1145,7 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
 }
 
 export async function onFilesChanged(paths: string[]) {
+  invalidateIndex(paths)
   const external = selfWrites.filterExternal(paths)
   if (!external.length) return
 

@@ -32,7 +32,8 @@ bridge = """
       }
       if (cmd === 'recover_drafts' || cmd === 'take_pending_open_files') return [];
       if (cmd === 'load_ai_config') return {providers:[], activeProviderId:null};
-      if (cmd === 'list_dir') return [{name:'阅读与写作.md', path, isDir:false}];
+      if (cmd === 'read_note') return {text:'---\\ntags: [计划]\\n---\\n[阅读](阅读与写作.md)', lineEnding:'lf'};
+      if (cmd === 'list_dir') return [{name:'阅读与写作.md', path, isDir:false},{name:'指南.md',path:root+'/指南.md',isDir:false}];
       if (cmd === 'pick_markdown_file') return {text, path, root, rootChanged:true, lineEnding:'lf'};
     },
     convertFileSrc: value => value,
@@ -145,6 +146,17 @@ with sync_playwright() as pw:
     editor.get_by_text("记下下一步要验证的问题。", exact=True).click()
     page.locator(".cm-scroller").evaluate("n => n.scrollTop = 0")
     page.screenshot(path=out / "workspace-dark.png")
+    page.locator(".knowledge summary").click()
+    expect(page.locator(".knowledge")).to_contain_text("#计划")
+    expect(page.locator(".knowledge")).to_contain_text("反向引用 · 1")
+    page.locator(".knowledge summary").click()
+    editor.click()
+    page.keyboard.press("Control+End")
+    page.keyboard.press("Enter")
+    page.keyboard.type("[[")
+    expect(page.locator(".cm-tooltip-autocomplete")).to_contain_text("指南")
+    page.locator(".cm-completionLabel").first.click()
+    expect(editor).to_contain_text("指南")
     assert not errors, errors
     browser.close()
 print("PASS: pre-bundle splash, reduced motion, welcome actions, light/dark editor, palette focus, split preview, keyboard/pointer resizing, narrow two-panel layout.")

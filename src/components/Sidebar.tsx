@@ -34,6 +34,7 @@ import {
 import { FloatingMenu } from "./FloatingMenu"
 import { IconPlus } from "./icons"
 import { IconAi } from "./toolbarIcons"
+import { Knowledge } from "./Knowledge"
 import { SearchPanel } from "./SearchPanel"
 import { IconTipButton, TipButton } from "./Tip"
 
@@ -484,6 +485,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </button>
       </div>
 
+      {mode === "files" && root && <Knowledge key={root} root={root} path={path} />}
       {mode === "search" ? (
         <SearchPanel />
       ) : mode === "outline" ? (

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { api } from "../api"
 import { t } from "../i18n"
+import { documents } from "../docs"
+import { pathStartsWith, samePath } from "../lib/paths"
 import { baseName } from "../lib/paths"
 import { searchRanges } from "../lib/search"
 import { useWorkspace } from "../store"
@@ -27,6 +29,8 @@ export function SearchPanel() {
   const searched = cache?.query === query
   const input = useRef<HTMLInputElement>(null)
   const request = useRef(0)
+  const [revision,refresh] = useState(0)
+  useEffect(() => documents.onContentChange(() => refresh(n => n+1)), [])
 
   useEffect(() => {
     input.current?.focus()
@@ -47,7 +51,11 @@ export function SearchPanel() {
         .searchNotes(root, trimmed)
         .then((result) => {
           if (token !== request.current) return
-          useWorkspace.setState({ searchCache: { query, hits: result } })
+          const edited = useWorkspace.getState().tabs.filter(tab => tab.path && pathStartsWith(tab.path,root) && documents.isDirty(tab.id))
+          const live = edited.flatMap(tab => (documents.get(tab.id)?.text ?? "").split("\n")
+            .flatMap((text,i) => text.toLowerCase().includes(trimmed.toLowerCase()) ? [{text,path:tab.path!,line:i+1}] : []))
+          const hits = [...live, ...result.filter(hit => !edited.some(tab => samePath(tab.path!,hit.path)))]
+          useWorkspace.setState({ searchCache: { query, hits } })
           setBusy(false)
         })
         .catch(() => {
@@ -56,12 +64,12 @@ export function SearchPanel() {
           useWorkspace.setState({ searchCache: null })
           setBusy(false)
         })
-    }, 220)
+    }, 90)
     return () => {
       ++request.current
       window.clearTimeout(timer)
     }
-  }, [query, root])
+  }, [query, root, revision])
 
   useEffect(() => {
     if (panel.current && hits.length) panel.current.scrollTop = useWorkspace.getState().searchScroll
@@ -86,6 +94,7 @@ export function SearchPanel() {
         ref={input}
         value={query}
       />
+      {searched && <small className="muted">{t("globalSearchPlaceholder")} · ≤ 2 MB</small>}
       {failed && <p role="alert" className="muted">{t("searchFailed")}</p>}
       {busy || searched ? (
         <div className="search-meta muted">{busy && !searched ? t("searchSearching") : `${hits.length} ${t("searchHits")}`}</div>

@@ -4445,3 +4445,12 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
     transition: none !important; animation: none !important;
   }
 }
+
+.knowledge { flex:none; max-height:35vh; overflow:auto; padding:6px 12px; color:var(--ink); font-size:13px; border-bottom:1px solid var(--line); }
+.knowledge summary { cursor:pointer; color:var(--control-label); line-height:1.8; }
+.knowledge button { font:inherit; border:0; border-radius:5px; padding:4px 6px; background:transparent; color:inherit; }
+.knowledge button:hover, .knowledge button[aria-pressed=true] { background:var(--accent-soft); }
+.knowledge p { margin:6px 0; color:var(--control-label); }
+.knowledge-note { display:block; text-align:start; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cm-editor .cm-tooltip-autocomplete { background:var(--paper); color:var(--ink); border:1px solid var(--line); font:13px var(--font-ui); }
+.cm-editor .cm-tooltip-autocomplete ul li[aria-selected] { color:var(--ink); background:var(--accent-soft); }
