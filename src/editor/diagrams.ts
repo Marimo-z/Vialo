@@ -27,6 +27,11 @@ export function renderKatex(tex: string, displayMode: boolean): HTMLElement {
   host.textContent = tex
   void import("./katex").then(({ katexToHtml }) => {
     host.innerHTML = katexToHtml(tex, displayMode)
+    const error = host.querySelector(".katex-error")
+    if (error) {
+      host.title = error.getAttribute("title") || tex
+      host.setAttribute("aria-invalid", "true")
+    }
   }).catch(() => { /* Leave the original formula visible. */ })
   return host
 }

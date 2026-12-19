@@ -55,9 +55,11 @@ export const CODE_LANGUAGES = [
   "jinja2",
 ] as const
 
+const unique = [...new Set(CODE_LANGUAGES)]
+
 export function filterCodeLanguages(query: string, limit = 12): string[] {
   const q = query.trim().toLowerCase()
-  const unique = [...new Set(CODE_LANGUAGES)]
+  if (limit <= 0) return []
   if (!q) return unique.slice(0, limit)
   return unique
     .map((lang) => ({

@@ -14,18 +14,13 @@ import { IconTipButton } from "./Tip"
 async function rewriteImages(html: string, noteDir: string): Promise<string> {
   const tags = html.match(/<img\b[^>]*>/g) ?? []
   if (!tags.length) return html
-  const map = new Map<string, string>()
-  await Promise.all(
-    tags.map(async (tag) => {
-      const match = /\ssrc="([^"]*)"/.exec(tag)
-      if (!match) return
-      const src = match[1]
-      if (map.has(src)) return
-      map.set(src, await resolveDisplayImageSrc(noteDir, src))
-    }),
-  )
+  const sources = new Set(tags.map(tag => /\ssrc="([^"]*)"/.exec(tag)?.[1]).filter((s): s is string => !!s))
+  const resolved = new Map(await Promise.all(Array.from(sources, async src => {
+    const value = await resolveDisplayImageSrc(noteDir, src).catch(() => src)
+    return [src, value] as const
+  })))
   return html.replace(/<img\b[^>]*>/g, (tag) =>
-    tag.replace(/\ssrc="([^"]*)"/, (_match, src: string) => ` src="${map.get(src) ?? src}"`),
+    tag.replace(/\ssrc="([^"]*)"/, (_match, src: string) => ` src="${resolved.get(src) ?? src}"`),
   )
 }
 

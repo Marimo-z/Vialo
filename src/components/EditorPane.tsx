@@ -150,8 +150,10 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     insert(text) {
       if (view.state.readOnly || useWorkspace.getState().readOnlyMode) return
+      if (view.composing) return
       const selection = view.state.selection.main
       view.dispatch({
+        userEvent: "input.insert",
         changes: { from: selection.from, to: selection.to, insert: text },
         selection: { anchor: selection.from + text.length },
       })

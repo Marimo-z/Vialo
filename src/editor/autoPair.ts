@@ -36,10 +36,12 @@ export function autoPair(): Extension {
         // WebView2 commits full-width punctuation as a composition. Let CodeMirror
         // finish reading the native selection before touching the document.
         const text = event.data
-        if (text.length !== 1 || text.charCodeAt(0) < 128 || (!PAIRS[text] && !closingPunctuation.has(text))) return
+        if (!text || text.length !== 1 || text.charCodeAt(0) < 128 || (!PAIRS[text] && !closingPunctuation.has(text))) return
         const target = event.target
         if (target !== view.contentDOM) return
+        const composingDoc = view.state.doc
         queueMicrotask(() => {
+          if (view.state.doc !== composingDoc || !view.dom.isConnected) return
           const { state } = view
           const { head, empty } = state.selection.main
           const tracked = state.field(closers, false)

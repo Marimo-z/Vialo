@@ -57,11 +57,34 @@ function isPipeLine(text: string): boolean {
   return trimmed.includes("|") && !trimmed.startsWith("```")
 }
 
+// GFM treats a pipe after an odd run of backslashes as cell content.
+function pipes(line: string) {
+  const result: number[] = []
+  let escapes = 0
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "|" && escapes % 2 === 0) result.push(i)
+    escapes = line[i] === "\\" ? escapes + 1 : 0
+  }
+  return result
+}
+
 function splitRow(line: string): string[] {
-  let text = line.trim()
-  if (text.startsWith("|")) text = text.slice(1)
-  if (text.endsWith("|")) text = text.slice(0, -1)
-  return text.split("|").map((cell) => cell.trim())
+  const text = line.trim()
+  const cols = pipes(text)
+  let start = 0
+  const cells: string[] = []
+  for (const pos of cols) {
+    if (pos > 0) cells.push(text.slice(start, pos).trim())
+    start = pos + 1
+  }
+  if (start < text.length) cells.push(text.slice(start).trim())
+  return cells
+}
+
+function cellStart(line: string, col: number) {
+  const dividers = pipes(line)
+  const index = line.trimStart().startsWith("|") ? col : col - 1
+  return index < 0 ? 0 : (dividers[index] ?? line.length - 1) + 1
 }
 
 export function parseAlign(cell: string): ColAlign {
@@ -105,10 +128,7 @@ export function positionForTableCell(doc: Text, tablePos: number, row: number, c
   const line = lines[Math.min(lineIndex, lines.length - 1)] ?? ""
   let anchor = table.from
   for (let index = 0; index < Math.min(lineIndex, lines.length); index += 1) anchor += lines[index].length + 1
-  let offset = line.indexOf("|") + 1
-  for (let index = 0; index < targetCol && index < width; index += 1) {
-    offset = line.indexOf("|", offset) + 1
-  }
+  let offset = cellStart(line, targetCol)
   while (offset < line.length && line[offset] === " ") offset += 1
   return anchor + Math.min(offset, line.length)
 }
@@ -155,19 +175,8 @@ export function serializeTable(header: string[], aligns: ColAlign[], rows: strin
 }
 
 function columnAt(lineText: string, offsetInLine: number): number {
-  const text = lineText
-  let col = 0
-  let i = 0
-  if (text.trimStart().startsWith("|")) {
-    const start = text.indexOf("|")
-    if (offsetInLine <= start) return 0
-    i = start + 1
-  }
-  while (i < text.length && i < offsetInLine) {
-    if (text[i] === "|") col += 1
-    i += 1
-  }
-  return Math.max(0, col)
+  const boundaries = pipes(lineText).filter(i => i < offsetInLine)
+  return Math.max(0, boundaries.length - Number(lineText.trimStart().startsWith("|")))
 }
 
 export function findTableAt(doc: Text, pos: number): MdTable | null {
@@ -244,11 +253,7 @@ function applyTable(view: EditorView, table: MdTable, header: string[], aligns: 
   const line = lines[Math.min(lineIndex, lines.length - 1)] ?? ""
   let anchor = table.from
   for (let index = 0; index < Math.min(lineIndex, lines.length); index += 1) anchor += lines[index].length + 1
-  const cells = splitRow(line)
-  let offset = line.indexOf("|") + 1
-  for (let index = 0; index < targetCol && index < cells.length; index += 1) {
-    offset = line.indexOf("|", offset) + 1
-  }
+  let offset = cellStart(line, targetCol)
   while (offset < line.length && line[offset] === " ") offset += 1
   const top = view.scrollDOM.scrollTop
   view.dispatch({
