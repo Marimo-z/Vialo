@@ -1,103 +1,138 @@
-import { Select } from "./Select"
 import { useEffect, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import { api } from "../api"
-import { editorSnapshot, type AiSnapshot } from "../ai/apply"
 import { excerpts, referenceText, type Reference } from "../ai/references"
-import { useAiSession } from "../ai/session"
 import { CONTEXT_CHAR_LIMIT } from "../ai/types"
-import { currentLang } from "../i18n"
+import { currentLang, t } from "../i18n"
 import { collectMarkdownFiles, liveNote } from "../knowledge"
 import { useWorkspace } from "../store"
 
-export function References({onClose}: {onClose: () => void}) {
+export type Attachment = Reference & { original: string; edited?: boolean }
+
+function balance(files: Attachment[]) {
+  const reserved = referenceText(files.map(f => ({name:f.name, text:f.edited ? f.text : ""}))).length
+  const allocated = excerpts(files.filter(f => !f.edited).map(f => ({name:f.name, text:f.original})), CONTEXT_CHAR_LIMIT - reserved)
+  let index = 0
+  return files.map(f => f.edited ? f : {...f, text:allocated[index++].text})
+}
+
+type Props = {
+  searchRequest: number
+  items: Attachment[]
+  change: (items: Attachment[]) => void
+  pending: boolean
+  setPending: (pending: boolean) => void
+  focusComposer: () => void
+  cancel: () => void
+}
+
+export function References({searchRequest,items,change,pending,setPending,focusComposer,cancel}: Props) {
   const zh = currentLang().startsWith("zh")
   const root = useWorkspace(s=>s.root)
-  const busy = useAiSession(s=>s.busy)
-  const modal = useRef<HTMLDialogElement>(null)
-  const source = useRef<AiSnapshot | undefined>(undefined)
-  const [query,setQuery] = useState("")
   const [files,setFiles] = useState<string[]>([])
-  const [originals,setOriginals] = useState<Reference[]>([])
-  const [items,setItems] = useState<Reference[]>([])
-  const [prompt,setPrompt] = useState("")
+  const [query,setQuery] = useState("")
+  const [cursor,setCursor] = useState(0)
   const [error,setError] = useState("")
-  const [pending,setPending] = useState(false)
-  const body = referenceText(items)
-  const label = zh ? "引用文档" : "Reference notes"
+  const [panel,setPanel] = useState<"search" | "review" | null>("search")
+  const container = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const alive = useRef(false)
+  useEffect(() => { setPanel("search"); setQuery(""); setCursor(0) }, [searchRequest])
+  const size = referenceText(items).length
+  const needle = query.trim().toLowerCase()
+  const matches = files.filter(name=>name.toLowerCase().includes(needle))
+  const truncated = items.some(f=>!f.edited && f.text.length < f.original.length)
 
   useEffect(() => {
-    let cancelled = false
-    source.current = editorSnapshot()
-    setPrompt(useAiSession.getState().input)
-    modal.current?.showModal()
-    if (root) {
-      setPending(true)
-      void collectMarkdownFiles(root).then(list => {
-        if (!cancelled) setFiles(list.map(file => file.path))
-      }).catch(err=>setError(String(err))).finally(()=>{if (!cancelled) setPending(false)})
-    }
-    return () => { cancelled=true }
+    alive.current = true
+    let stale = false
+    if (root) void collectMarkdownFiles(root).then(list => {
+      if (!stale) setFiles(list.map(f=>f.path.slice(root.length+1)))
+    }).catch(err=>{if (!stale) setError(String(err))})
+    return () => { stale=true; alive.current=false }
   },[root])
-  function rebalance(next:Reference[]) {
-    const fixed = next.map(file => items.find(item=>item.name===file.name && edited.current.has(item.name)))
-    const reserved = referenceText(next.map((file,i)=>({...file,text:fixed[i]?.text ?? ""}))).length
-    const remaining = excerpts(next.filter((_,i)=>!fixed[i]), CONTEXT_CHAR_LIMIT-reserved)
-    setOriginals(next)
-    setItems(next.map((_,i)=>fixed[i] ?? remaining.shift()!))
-  }
-  const edited = useRef(new Set<string>())
-  async function add(path:string) {
-    if (!path || !root) return
-    setPending(true); setError("")
-    try {
-      const text = liveNote(path)?.text ?? (await api.readNote(path)).text
-      if (!modal.current?.open) return
-      const next = [...originals,{name:path.slice(root.length+1),text}]
-      rebalance(next)
-      setQuery("")
-    } catch(err) { setError(String(err)) }
-    finally { setPending(false) }
-  }
-  function send() {
-    const current = editorSnapshot()
-    if (source.current?.source?.id !== current.source?.id || source.current?.document !== current.document) {
-      setError(zh ? "当前文稿已变化，请重新打开引用。" : "Document changed. Reopen references.")
-      return
+  useEffect(() => {
+    if (panel === "search") search.current?.focus()
+    function outside(event: PointerEvent) {
+      if (!container.current?.contains(event.target as Node)) setPanel(null)
     }
-    modal.current?.close()
-    void useAiSession.getState().send({...current, prompt, reviewedReferences:body})
+    document.addEventListener("pointerdown",outside)
+    return () => document.removeEventListener("pointerdown",outside)
+  },[panel])
+  useEffect(() => {
+    container.current?.querySelector(".ref-result.active")?.scrollIntoView?.({block:"nearest"})
+  },[cursor,query])
+
+  function finish() { setPanel(null); focusComposer() }
+  function remove(name:string) { change(balance(items.filter(f=>f.name!==name))) }
+  async function toggle(name:string) {
+    if (!root || pending || !name) return
+    if (items.some(f=>f.name===name)) return remove(name)
+    setError("")
+    setPending(true)
+    try {
+      const path = root.replace(/[\\/]+$/,"") + (root.includes("\\") ? "\\" : "/") + name
+      const text = liveNote(path)?.text ?? (await api.readNote(path)).text
+      if (!alive.current) return
+      if (!text.trim()) { setError(zh ? "文档内容为空" : "Empty note"); return }
+      change(balance([...items,{name,text,original:text}]))
+      setQuery("")
+      setCursor(0)
+    } catch(err) { if (alive.current) setError(String(err)) }
+    finally { if (alive.current) setPending(false) }
   }
-  const matches = root ? files.filter(path=>path.slice(root.length+1).toLowerCase().includes(query.trim().toLowerCase()) &&
-    !originals.some(f=>f.name===path.slice(root.length+1))) : []
-  return createPortal(<dialog ref={modal} className="version-history references" aria-label={label} onClose={onClose}>
-    <header><strong>{label} · {items.length}</strong><button onClick={()=>modal.current?.close()}>{zh ? "取消" : "Cancel"}</button></header>
-    <p>{zh ? "仅发送下方节选和指令。可直接编辑节选，已修改的内容会保留。" : "Only reviewed excerpts and your instruction are included. Edited excerpts are preserved."}</p>
-    {root ? <div className="reference-picker">
-      <input type="search" autoFocus value={query} aria-label={zh ? "搜索文档" : "Search notes"} placeholder={zh ? "搜索文件名或路径" : "Search name or path"}
-        onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
-          if(e.key==="Enter" && !e.nativeEvent.isComposing && matches.length===1 && !pending) void add(matches[0])
-        }}/>
-      <Select aria-label={label} disabled={pending || !matches.length} value="" onChange={e=>void add(e.target.value)}>
-        <option disabled value="">{pending ? "…" : matches.length ? (zh ? "添加文档" : "Add note")+" ("+matches.length+")" : zh ? "没有可添加的文档" : "No matching notes"}</option>
-        {matches.map(path=><option key={path} value={path}>{path.slice(root.length+1)}</option>)}
-      </Select>
-    </div> : <p role="alert">{zh ? "请先打开工作区文件夹。" : "Open a workspace folder first."}</p>}
-    <div className="reference-list">
-      {items.map((item,i)=><section key={item.name}>
-        <header><strong>{item.name}</strong><small>{item.text.length} / {originals[i].text.length}</small>
-          <button disabled={pending} onClick={()=>{edited.current.delete(item.name); rebalance(originals.filter((_,n)=>i!==n))}}>{zh ? "移除" : "Remove"}</button>
-        </header>
-        <textarea aria-label={item.name} value={item.text} disabled={pending} onChange={e=>{
-          edited.current.add(item.name)
-          setItems(items.map(f=>f===item?{...f,text:e.target.value}:f))
-        }}/>
-      </section>)}
+
+  return <div className="ref-inline" ref={container} onKeyDown={e=>{
+    if (e.nativeEvent.isComposing) return
+    if (e.key==="Escape") { e.preventDefault(); if (!items.length) cancel(); finish() }
+  }}>
+    {panel && <div className="ref-popover">
+      {panel==="search" ? <>
+        <input ref={search} type="search" aria-label={t("aiReferences")} value={query}
+          placeholder={zh ? "搜索文件名或路径" : "Search name or path"}
+          onChange={e=>{setQuery(e.target.value);setCursor(0)}}
+          onKeyDown={e=>{
+            if (e.nativeEvent.isComposing || e.keyCode===229) return
+            if (e.key==="Enter") {e.preventDefault();void toggle(matches[cursor])}
+            if (e.key==="Tab" && !e.shiftKey && items.length) {e.preventDefault();finish()}
+            if (e.key==="ArrowDown" || e.key==="ArrowUp") {
+              e.preventDefault()
+              setCursor(i=>Math.max(0, Math.min(matches.length-1,i+(e.key==="ArrowDown"?1:-1))))
+            }
+          }}/>
+        <div className="ref-results">
+          {!root ? <p>{zh?"请先打开工作区文件夹":"Open a workspace folder first"}</p>
+            : !matches.length && <p>{zh?"没有匹配的文档":"No matching notes"}</p>}
+          {matches.map((name,i)=>{
+            const checked = items.some(f=>f.name===name)
+            return <button type="button" className={"ref-result"+(cursor===i?" active":"")} key={name}
+              aria-pressed={checked} disabled={pending} title={name}
+              onMouseDown={e=>e.preventDefault()} onClick={()=>void toggle(name)}>
+              <span>{name}</span><b aria-hidden="true">{checked?"✓":"+"}</b>
+            </button>
+          })}
+        </div>
+      </> : <div className="ref-results">
+        {items.map((item,i)=><label key={item.name}>{item.name} · {item.text.length}/{item.original.length}
+          <textarea aria-label={item.name} value={item.text} onChange={e=>change(items.map((f,n)=>n===i?{...f,text:e.target.value,edited:true}:f))}/>
+        </label>)}
+      </div>}
+      {error && <p role="alert">{error}</p>}
+      <footer><span>{items.length} · {size.toLocaleString()} / 12,000</span>
+        <button type="button" onClick={finish}>{zh?"输入指令":"Write prompt"} ⇥</button>
+      </footer>
+    </div>}
+    <div className="ref-tags">
+      <button type="button" className="translation-tag" aria-expanded={panel==="search"}
+        onClick={()=>setPanel(panel==="search"?null:"search")}>+ {t("aiReferences")}</button>
+      {items.map(item=><button type="button" key={item.name} disabled={pending} className="ref-chip"
+        title={item.name} aria-label={(zh?"移除 ":"Remove ")+item.name} onClick={()=>remove(item.name)}>
+        <span>{item.name}</span> ×</button>)}
+      <button type="button" className="ref-cancel" onClick={()=>{cancel();focusComposer()}}>{zh?"退出引用":"Cancel references"}</button>
     </div>
-    <textarea aria-label={zh ? "写作指令" : "Instruction"} placeholder={zh ? "希望 AI 如何使用这些资料？" : "How should these notes be used?"} value={prompt} onChange={e=>setPrompt(e.target.value)}/>
-    {error && <p role="alert">{error}</p>}
-    <footer><span style={{color:body.length>CONTEXT_CHAR_LIMIT?"var(--danger)":undefined}}>{body.length.toLocaleString()} / {CONTEXT_CHAR_LIMIT.toLocaleString()}</span>
-      <button className="tool-primary" disabled={busy || pending || !prompt.trim() || !items.length || items.some(i=>!i.text.trim()) || body.length>CONTEXT_CHAR_LIMIT}
-        onClick={send}>{zh ? "确认发送" : "Confirm and send"}</button></footer>
-  </dialog>,document.body)
+    {items.length>0 && <button type="button" className="ref-review" disabled={pending}
+      onClick={()=>setPanel(panel==="review"?null:"review")}>
+      {zh?"仅引用所选文档 · 编辑节选":"Only selected notes · Edit excerpts"}{truncated ? (zh?"（已截取）":" (trimmed)"):""}
+      {size>CONTEXT_CHAR_LIMIT && " · "+size+" / 12,000"}
+    </button>}
+  </div>
 }

@@ -11,7 +11,8 @@ import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
-import { References } from "./References"
+import { referenceText } from "../ai/references"
+import { References, type Attachment } from "./References"
 import { PanelResizer } from "./PanelResizer"
 import { askDialog, activeReadOnly, useWorkspace } from "../store"
 import { IconSettings, IconTrash } from "./icons"
@@ -90,6 +91,16 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const [away, setAway] = useState(false)
   const [slashIndex, setSlashIndex] = useState(0)
   const [referencesOpen, setReferencesOpen] = useState(false)
+  const [referenceSearch, showSearch] = useState(0)
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [loadingNote, setLoadingNote] = useState(false)
+  const workspaceRoot = useWorkspace(s => s.root)
+  function clearReferences() {
+    setReferencesOpen(false)
+    setAttachments([])
+    setLoadingNote(false)
+  }
+  useEffect(clearReferences, [mode, activeId, workspaceRoot])
   const [target, setTarget] = useState<string | null>(null)
   useEffect(() => { setTarget(null) }, [mode, activeId])
   const [toolMenu, setToolMenu] = useState<"all" | "filter" | null>(null)
@@ -190,7 +201,10 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   })()
 
   const translating = target !== null && mode === "chat"
-  const blocked = translating
+  const reviewed = useMemo(() => referenceText(attachments), [attachments])
+  const blocked = referencesOpen
+    ? busy || loadingNote || !input.trim() || !attachments.length || attachments.some(f=>!f.text.trim()) || reviewed.length > CONTEXT_CHAR_LIMIT
+    : translating
     ? busy || !target.trim() || !liveContext.text.trim()
     : polishBlocked || liveContext.missingSelection || busy || (mode !== "polish" && !input.trim())
   const query = toolMenu === "filter" ? input.slice(1).trim().toLowerCase() : ""
@@ -200,6 +214,11 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   function sendComposer() {
     if (blocked) return
     const session = useAiSession.getState()
+    if (referencesOpen) {
+      void session.send({ ...editorSnapshot(), reviewedReferences: reviewed })
+      clearReferences()
+      return
+    }
     if (!translating) return void session.send(editorSnapshot())
     const prompt = "Detect the source language and translate the supplied text into " + target.trim() +
       ". Preserve Markdown structure, code, formulas and link destinations. Return only the translation."
@@ -211,6 +230,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     setToolMenu(null)
     const session = useAiSession.getState()
     setTarget(null)
+    if (key !== "aiReferences") clearReferences()
     if (key === "aiTranslate") {
       if (toolMenu === "filter") session.setInput("")
       session.setContextMode(snapshot.selection.trim() ? "selection" : "document")
@@ -221,6 +241,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     if (key === "aiReferences") {
       if (toolMenu === "filter") session.setInput("")
       setReferencesOpen(true)
+      showSearch(i => i + 1)
       return
     }
     session.setMode("chat")
@@ -349,7 +370,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               ))}
             </div>
 
-            {!chapter && mode !== "polish" ? (
+            {!referencesOpen && !chapter && mode !== "polish" ? (
               <div className="ai-chip-row">
                 {contexts.map((item) => (
                   <button
@@ -365,7 +386,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 ))}
               </div>
             ) : null}
-            {!chapter ? <div className="ai-context-hint" role="status">{contextHint}</div> : null}
+            {!referencesOpen && !chapter ? <div className="ai-context-hint" role="status">{contextHint}</div> : null}
 
             {mode === "polish" ? (
               <div className="ai-chip-row">
@@ -384,7 +405,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
-            {attached && <details className="ai-attached">
+            {!referencesOpen && attached && <details className="ai-attached">
               <summary>{t("aiShowContext")}</summary>
               <pre>{attached}</pre>
             </details>}
@@ -469,7 +490,6 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
-            {referencesOpen && <References key={activeId} onClose={() => setReferencesOpen(false)} />}
             <div className="ai-composer">
               {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")}>
                 {actions.map((key, index) => <button id={key} key={key} type="button" role="option"
@@ -481,6 +501,9 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   <strong>{t(key)}</strong><small>{t(`${key}Hint` as const)}</small>
                 </button>)}
               </div>}
+              {referencesOpen && <References key={activeId} searchRequest={referenceSearch} items={attachments} change={setAttachments}
+                pending={loadingNote} setPending={setLoadingNote} cancel={clearReferences}
+                focusComposer={()=>composer.current?.focus()} />}
               {translating && <button type="button" className="translation-tag"
                 aria-label={t("cancel") + " · " + t("aiTranslate")}
                 onClick={() => { setTarget(null); composer.current?.focus() }}>
@@ -495,11 +518,12 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 onChange={(event) => {
                   if (translating) return setTarget(event.target.value)
                   setSlashIndex(0)
-                  setToolMenu(event.target.value.startsWith("/") && !event.target.value.includes("\n") ? "filter" : null)
+                  setToolMenu(!referencesOpen && event.target.value.startsWith("/") && !event.target.value.includes("\n") ? "filter" : null)
                   useAiSession.getState().setInput(event.target.value)
                 }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (referencesOpen && !selected && event.key === "Escape") { event.preventDefault(); clearReferences(); return }
                   if (translating && !selected && (event.key === "Escape" || (event.key === "Backspace" && !target))) {
                     event.preventDefault()
                     setTarget(null)

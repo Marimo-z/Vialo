@@ -12,7 +12,8 @@ bridge = """
   window.__TAURI_INTERNALS__ = {
     metadata: {currentWindow:{label:'main'}, currentWebview:{label:'main'}},
     transformCallback: () => 1,
-    invoke: async (cmd) => {
+    invoke: async (cmd,args) => {
+      if (cmd === 'ai_chat_stream') { window.__reviewedRequest = args.request; return 1; }
       if (cmd === 'load_settings') {
         await window.__testSettingsGate;
         return {locale:'zh',theme:'system',sidebarWidth:260, aiPanelWidth:360, recentRoots:[],openTabs:[]};
