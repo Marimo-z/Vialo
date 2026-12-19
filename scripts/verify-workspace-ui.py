@@ -157,6 +157,8 @@ with sync_playwright() as pw:
     expect(page.locator(".cm-tooltip-autocomplete")).to_contain_text("指南")
     page.locator(".cm-completionLabel").first.click()
     expect(editor).to_contain_text("指南")
+    page.keyboard.press("Control+Shift+Backslash")
+    expect(page.locator(".preview-article a").filter(has_text="指南")).to_have_attribute("href", "%E6%8C%87%E5%8D%97.md")
     assert not errors, errors
     browser.close()
 print("PASS: pre-bundle splash, reduced motion, welcome actions, light/dark editor, palette focus, split preview, keyboard/pointer resizing, narrow two-panel layout.")

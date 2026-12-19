@@ -1,4 +1,4 @@
-import { favorites, saveFavorites, indexNotes, invalidateIndex, updatedLinks } from "./knowledge"
+import { references, favorites, saveFavorites, indexNotes, invalidateIndex, updatedLinks } from "./knowledge"
 export { collectMarkdownFiles } from "./knowledge"
 import { restorePalettes } from "./themes"
 import { GUIDE_ID, guideContent } from "./guide"
@@ -1029,7 +1029,8 @@ export async function exportActive() {
     })
     const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images)
     if (destination) {
-      toast(t("exportDone"))
+      const linked = tab.path && references(doc.text, tab.path).some(link => /\.md(?:own|arkdown)?$/i.test(link.target))
+      toast(t("exportDone") + (linked ? " · 相对链接需保留目录结构 / Keep linked files in their relative locations" : ""))
       if (useWorkspace.getState().openExportFolder) await reveal(destination)
     }
   } catch (error) {

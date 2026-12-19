@@ -54,7 +54,7 @@ with sync_playwright() as pw:
           if (cmd === 'load_settings') return {locale:'zh', recentRoots:[], openTabs:[]};
           if (cmd === 'pick_markdown_file') return note;
           if (cmd === 'expose_image') return args.path;
-          if (cmd === 'list_dir' || cmd === 'recover_drafts') return [];
+          if (cmd === 'list_dir' || cmd === 'recover_drafts' || cmd === 'take_pending_open_files') return [];
           if (cmd === 'load_ai_config') return {providers:[], activeProviderId:null};
         },
         convertFileSrc: path => new URL('/__pdf_sample__' + path.slice(note.root.length).replaceAll('\\\\', '/'), location).href,

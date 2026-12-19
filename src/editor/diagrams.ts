@@ -69,13 +69,13 @@ export async function embedMermaid(html: string): Promise<string> {
   const matches = [...html.matchAll(MERMAID_BLOCK)]
   if (!matches.length) return html
   let next = html
-  for (const match of matches) {
+  for (const [index, match] of matches.entries()) {
     const source = decodeURIComponent(match[1] ?? "")
     try {
       const svg = await renderMermaidSvg(source)
       next = next.replace(match[0], `<div class="vp-mermaid">${svg}</div>`)
     } catch {
-      next = next.replace(match[0], `<pre><code class="language-mermaid">${escapeHtml(source)}</code></pre>`)
+      next = next.replace(match[0], `<aside role="note">Mermaid #${index + 1} · 渲染失败 / Rendering failed</aside><pre><code class="language-mermaid">${escapeHtml(source)}</code></pre>`)
     }
   }
   return next

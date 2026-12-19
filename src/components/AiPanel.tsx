@@ -9,7 +9,8 @@ import { CONTEXT_CHAR_LIMIT, providerLabel, type AiContextMode, type AiMode, typ
 import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
-import { t } from "../i18n"
+import { currentLang, t } from "../i18n"
+import { References } from "./References"
 import { PanelResizer } from "./PanelResizer"
 import { askDialog, activeReadOnly, useWorkspace } from "../store"
 import { IconSettings, IconTrash } from "./icons"
@@ -436,6 +437,12 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
+            {!chapter && mode !== "polish" && <div className="reference-actions">
+              <References key={activeId} />
+              <button disabled={busy} type="button" onClick={() => useAiSession.getState().setInput(currentLang().startsWith("zh") ? "翻译为英文，保留 Markdown 格式。" : "Translate into Chinese, preserving Markdown.")}>
+                {currentLang().startsWith("zh") ? "翻译" : "Translate"}
+              </button>
+            </div>}
             <div className="ai-composer">
               {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")}>
                 {actions.map((key, index) => <button id={key} key={key} type="button" role="option"

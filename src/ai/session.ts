@@ -26,7 +26,7 @@ export function savedConversation(id?: string) {
   return doc ? conversations.get(doc) ?? [] : []
 }
 
-type SendPayload = AiSnapshot & { prompt?: string }
+type SendPayload = AiSnapshot & { prompt?: string; reviewedReferences?: string }
 
 type AiRequest = {
   contextText: string
@@ -288,6 +288,14 @@ async function sendRequest(options: SendPayload) {
 
   const contextMode = state.mode === "polish" ? "selection" : state.contextMode
   const effective = resolveContext({ ...snapshot, contextMode })
+  if (options.reviewedReferences !== undefined) {
+    if (state.mode === "polish" || !options.reviewedReferences.trim() || options.reviewedReferences.length > CONTEXT_CHAR_LIMIT) return
+    effective.mode = "document"
+    effective.text = options.reviewedReferences
+    effective.chars = options.reviewedReferences.length
+    effective.missingSelection = false
+    effective.truncated = false
+  }
   if (effective.missingSelection) {
     set({ error: t(contextMode === "selection" ? "aiNoSelection" : "aiSectionEmpty") })
     return
@@ -296,6 +304,7 @@ async function sendRequest(options: SendPayload) {
     role: "user",
     content: buildUserContent({
       prompt,
+      references: options.reviewedReferences !== undefined,
       contextMode: effective.mode,
       selection: state.mode === "polish" ? snapshot.selection : effective.text,
       document: effective.text,
@@ -323,7 +332,7 @@ async function sendRequest(options: SendPayload) {
         content: systemPromptFor(state.mode, state.polishKind, state.config.prompts) +
           (snapshot.source?.chapter ? "\nRevise only the supplied section body. Do not add the section heading." : ""),
       },
-      ...history.slice(start), user,
+      ...(options.reviewedReferences !== undefined ? [] : history.slice(start)), user,
     ],
     history, user: { role: "user", content: prompt }, source: snapshot.source,
     truncated: effective.truncated,

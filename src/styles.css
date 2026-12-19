@@ -4454,3 +4454,10 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .knowledge-note { display:block; text-align:start; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cm-editor .cm-tooltip-autocomplete { background:var(--paper); color:var(--ink); border:1px solid var(--line); font:13px var(--font-ui); }
 .cm-editor .cm-tooltip-autocomplete ul li[aria-selected] { color:var(--ink); background:var(--accent-soft); }
+
+.reference-actions { display:flex; gap:6px; padding:4px 10px; flex-wrap:wrap; }
+.reference-actions button { font:inherit; font-size:12px; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
+.reference-actions button:hover { background:var(--accent-soft); }
+.references textarea { display:block; width:100%; min-height:6em; resize:vertical; font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); padding:8px; box-sizing:border-box; margin:8px 0; }
+.references footer { text-align:right; }
+.references select { max-width:95%; }

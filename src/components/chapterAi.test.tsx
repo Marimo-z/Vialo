@@ -599,3 +599,14 @@ it("navigates slash commands without sending or stealing IME keys", async () => 
   expect(host.querySelector(".ai-slash-actions")).toBeNull()
   expect(stream.start).not.toHaveBeenCalled()
 })
+
+it("uses only confirmed references for the request without attaching the open draft", async () => {
+  useAiSession.getState().setMode("chat")
+  useAiSession.getState().setContextMode("document")
+  await useAiSession.getState().send({ ...editorSnapshot(), prompt:"Review notes", reviewedReferences:"### first.md\nConfirmed excerpt" })
+  const sent = stream.start.mock.calls[0][0]
+  expect(sent).toHaveLength(2)
+  expect(sent[1].content).toContain("Confirmed excerpt")
+  expect(sent[1].content).not.toContain("Child body")
+  expect(sent[1].content).not.toContain(source)
+})
