@@ -96,44 +96,18 @@ document.querySelectorAll("[data-lang]").forEach(link => {
   })
 })
 
-const ribbon = document.querySelector("[data-ribbon]")
-const ribbonGroup = ribbon?.querySelector("[data-ribbon-group]")
-
-function setupRibbon() {
-  if (!ribbon || !ribbonGroup) return
-
-  const groupWidth = ribbonGroup.getBoundingClientRect().width
-  if (!groupWidth) return
-
-  const viewportWidth = document.documentElement.clientWidth
-  const groupCount = Math.max(3, Math.ceil(viewportWidth / groupWidth) + 2)
-
-  const groups = Array.from(ribbon.querySelectorAll(".ribbon-group"))
-  if (groups.length !== groupCount) {
-    groups.slice(1).forEach(group => group.remove())
-    for (let index = 1; index < groupCount; index += 1) {
-      const clone = ribbonGroup.cloneNode(true)
-      clone.removeAttribute("data-ribbon-group")
-      clone.setAttribute("aria-hidden", "true")
-      ribbon.append(clone)
-    }
-  }
-
-  ribbon.style.setProperty("--marquee-shift", `-${100 / groupCount}%`)
-  ribbon.style.setProperty(
-    "--marquee-duration",
-    `${Math.max(18, Math.min(36, groupWidth / 50))}s`,
-  )
+const switcher = document.querySelector(".preview-switch")
+const preview = document.querySelector(".product img")
+if (switcher && preview) {
+  switcher.hidden = false
+  const buttons = switcher.querySelectorAll("button")
+  buttons.forEach(button => {
+    button.addEventListener("click", () => {
+      preview.src = "../assets/" + document.documentElement.lang.split("-")[0] + "-" + button.dataset.look + ".png"
+      buttons.forEach(item => item.setAttribute("aria-pressed", String(item === button)))
+    })
+  })
 }
-
-setupRibbon()
-document.fonts?.ready.then(setupRibbon)
-
-let ribbonResizeTimer
-window.addEventListener("resize", () => {
-  window.clearTimeout(ribbonResizeTimer)
-  ribbonResizeTimer = window.setTimeout(setupRibbon, 180)
-})
 
 const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 
@@ -198,48 +172,6 @@ function typeSegments(element, segments, speed, done, caretClass) {
   }
 
   step()
-}
-
-const typeLine = document.querySelector("[data-type-line]")
-if (typeLine && !reduceMotionQuery.matches) {
-  const phrase = typeLine.textContent
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/([，。！？；：、])\s+/g, "$1")
-
-  typeLine.style.minHeight = `${typeLine.offsetHeight}px`
-
-  const caret = document.createElement("span")
-  caret.className = "type-caret"
-  caret.setAttribute("aria-hidden", "true")
-
-  typeLine.textContent = ""
-  typeLine.appendChild(caret)
-
-  const baseSpeed = Math.max(24, Math.min(44, Math.round(2600 / phrase.length)))
-  let typed = 0
-  function typeNext() {
-    if (typed >= phrase.length) {
-      window.setTimeout(() => caret.classList.add("is-done"), 1800)
-      return
-    }
-
-    const char = phrase[typed]
-    typeLine.insertBefore(document.createTextNode(char), caret)
-    typed += 1
-    const pause = /[。！？.!?]/.test(char) ? 260 : /[，、：；,;:]/.test(char) ? 120 : 0
-    window.setTimeout(typeNext, baseSpeed + pause + Math.random() * 18)
-  }
-
-  window.setTimeout(typeNext, 520)
-}
-
-const codeLine = document.querySelector("[data-type-code]")
-if (codeLine && !reduceMotionQuery.matches) {
-  const segments = collectSegments(codeLine)
-  codeLine.style.minHeight = `${codeLine.offsetHeight}px`
-  codeLine.style.minWidth = `${Math.ceil(codeLine.getBoundingClientRect().width)}px`
-  window.setTimeout(() => typeSegments(codeLine, segments, 42), 1500)
 }
 
 const liveDemo = document.querySelector("[data-live-demo]")
