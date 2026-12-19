@@ -11,7 +11,6 @@ import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
 import { t } from "../i18n"
-import { Translation } from "./Translation"
 import { References } from "./References"
 import { PanelResizer } from "./PanelResizer"
 import { askDialog, activeReadOnly, useWorkspace } from "../store"
@@ -90,7 +89,9 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const [moreAnchor, setMoreAnchor] = useState<DOMRect | null>(null)
   const [away, setAway] = useState(false)
   const [slashIndex, setSlashIndex] = useState(0)
-  const [toolDialog,setToolDialog] = useState<"aiReferences" | "aiTranslate" | null>(null)
+  const [referencesOpen, setReferencesOpen] = useState(false)
+  const [target, setTarget] = useState<string | null>(null)
+  useEffect(() => { setTarget(null) }, [mode, activeId])
   const [toolMenu, setToolMenu] = useState<"all" | "filter" | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const draft = useAiSession((state) => state.draft)
@@ -188,17 +189,38 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
       : (cut ? "aiContextHintDocumentCut" : "aiContextHintDocument")).replace("{n}", count)
   })()
 
-  const blocked = polishBlocked || liveContext.missingSelection || busy || (mode !== "polish" && !input.trim())
+  const translating = target !== null && mode === "chat"
+  const blocked = translating
+    ? busy || !target.trim() || !liveContext.text.trim()
+    : polishBlocked || liveContext.missingSelection || busy || (mode !== "polish" && !input.trim())
   const query = toolMenu === "filter" ? input.slice(1).trim().toLowerCase() : ""
   const actions = toolMenu && !busy && mode === "chat"
     ? tools.filter(key => t(key).toLowerCase().includes(query)) : []
   const selected = actions[slashIndex] ?? actions[0]
+  function sendComposer() {
+    if (blocked) return
+    const session = useAiSession.getState()
+    if (!translating) return void session.send(editorSnapshot())
+    const prompt = "Detect the source language and translate the supplied text into " + target.trim() +
+      ". Preserve Markdown structure, code, formulas and link destinations. Return only the translation."
+    setTarget(null)
+    void session.send({ ...editorSnapshot(), prompt })
+  }
+
   function chooseTool(key: typeof tools[number]) {
     setToolMenu(null)
     const session = useAiSession.getState()
-    if (key === "aiReferences" || key === "aiTranslate") {
+    setTarget(null)
+    if (key === "aiTranslate") {
       if (toolMenu === "filter") session.setInput("")
-      setToolDialog(key)
+      session.setContextMode(snapshot.selection.trim() ? "selection" : "document")
+      setTarget("")
+      composer.current?.focus()
+      return
+    }
+    if (key === "aiReferences") {
+      if (toolMenu === "filter") session.setInput("")
+      setReferencesOpen(true)
       return
     }
     session.setMode("chat")
@@ -447,8 +469,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               </div>
             ) : null}
 
-            {toolDialog === "aiReferences" && <References key={activeId} onClose={() => setToolDialog(null)} />}
-            {toolDialog === "aiTranslate" && <Translation onClose={() => setToolDialog(null)} />}
+            {referencesOpen && <References key={activeId} onClose={() => setReferencesOpen(false)} />}
             <div className="ai-composer">
               {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")}>
                 {actions.map((key, index) => <button id={key} key={key} type="button" role="option"
@@ -460,6 +481,11 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   <strong>{t(key)}</strong><small>{t(`${key}Hint` as const)}</small>
                 </button>)}
               </div>}
+              {translating && <button type="button" className="translation-tag"
+                aria-label={t("cancel") + " · " + t("aiTranslate")}
+                onClick={() => { setTarget(null); composer.current?.focus() }}>
+                {t("aiTranslate")} <span aria-hidden="true">×</span>
+              </button>}
               <textarea ref={composer}
                 aria-label={t("aiInstruction")}
                 aria-controls={selected ? "ai-commands" : undefined}
@@ -467,12 +493,18 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 aria-autocomplete="list"
                 onBlur={() => setToolMenu(null)}
                 onChange={(event) => {
+                  if (translating) return setTarget(event.target.value)
                   setSlashIndex(0)
                   setToolMenu(event.target.value.startsWith("/") && !event.target.value.includes("\n") ? "filter" : null)
                   useAiSession.getState().setInput(event.target.value)
                 }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (translating && !selected && (event.key === "Escape" || (event.key === "Backspace" && !target))) {
+                    event.preventDefault()
+                    setTarget(null)
+                    return
+                  }
                   if (selected && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
                     if (event.key === "Escape") {
                       event.preventDefault()
@@ -493,14 +525,14 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   }
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault()
-                    if (!blocked) void useAiSession.getState().send(editorSnapshot())
+                    sendComposer()
                   }
                 }}
                 placeholder={
-                  mode === "write" ? t("aiWritePlaceholder") : mode === "polish" ? t("aiPolishPlaceholder") : t("aiInputPlaceholder")
+                  translating ? t("aiTranslateHint") : mode === "write" ? t("aiWritePlaceholder") : mode === "polish" ? t("aiPolishPlaceholder") : t("aiInputPlaceholder")
                 }
                 rows={3}
-                value={input}
+                value={translating ? target : input}
               />
               <div className="ai-composer-actions">
                 {!chapter && mode === "chat" && <div className="ai-tools">
@@ -518,9 +550,10 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                     </svg>
                   </button>
                 </div>}
-                <TipButton className="ai-clear-input" tip={t("aiClearInput")} disabled={!input}
+                <TipButton className="ai-clear-input" tip={t("aiClearInput")} disabled={translating ? !target : !input}
                   onClick={() => {
-                    useAiSession.getState().setInput("")
+                    if (translating) setTarget("")
+                    else useAiSession.getState().setInput("")
                     composer.current?.focus()
                   }}>
                   <IconTrash width={14} height={14} /><span>{t("aiClear")}</span>
@@ -529,7 +562,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   disabled={busy ? stopping : blocked}
                   onClick={() => {
                     if (busy) void useAiSession.getState().stop()
-                    else void useAiSession.getState().send(editorSnapshot())
+                    else sendComposer()
                   }}>
                   <span>{t(busy ? "aiStop" : "aiSend")}</span>
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16">

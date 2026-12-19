@@ -597,7 +597,18 @@ it("navigates slash commands without sending or stealing IME keys", async () => 
   expect(host.querySelectorAll(".ai-slash-actions button")).toHaveLength(1)
   press("Escape")
   expect(host.querySelector(".ai-slash-actions")).toBeNull()
+  type("/" + t("aiTranslate"))
+  press("Enter")
+  expect(host.querySelector(".translation-tag")).toBeTruthy()
+  expect(box.value).toBe("")
+  press("Enter")
+  type("ไทย")
+  press("Enter", true)
   expect(stream.start).not.toHaveBeenCalled()
+  press("Enter")
+  expect(stream.start).toHaveBeenCalledTimes(1)
+  expect(stream.start.mock.calls[0][0].at(-1)?.content).toContain("ไทย")
+  expect(host.querySelector(".translation-tag")).toBeNull()
 })
 
 it("uses only confirmed references for the request without attaching the open draft", async () => {

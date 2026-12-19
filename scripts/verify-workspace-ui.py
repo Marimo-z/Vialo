@@ -2,7 +2,6 @@
 python scripts/verify-workspace-ui.py http://localhost:1420 <screenshot-directory>
 Uses an isolated browser context and substitutes the native file/settings bridge.
 """
-import re
 import sys
 from pathlib import Path
 
@@ -116,14 +115,14 @@ with sync_playwright() as pw:
     expect(page.locator("#ai-panel")).to_be_visible()
     page.locator(".ai-tool-trigger").click()
     page.locator("#aiTranslate").click()
-    language = page.locator(".translation select")
-    language.select_option(label="日本語")
-    page.locator(".translation .tool-primary").click()
-    expect(page.locator(".ai-composer textarea")).to_have_value(re.compile("日本語"))
-    page.locator(".ai-tool-trigger").click()
-    page.locator("#aiTranslate").click()
-    expect(language).to_have_value("日本語")
-    page.keyboard.press("Escape")
+    composer = page.locator(".ai-composer textarea")
+    expect(composer).to_be_focused()
+    expect(page.locator(".translation-tag")).to_be_visible()
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    composer.fill("日本語")
+    expect(page.locator(".ai-composer-actions .primary")).to_be_enabled()
+    page.locator(".translation-tag").click()
+    expect(composer).to_have_value("")
     page.locator(".ai-tool-trigger").click()
     page.locator("#aiReferences").click()
     picker = page.locator(".reference-picker input")

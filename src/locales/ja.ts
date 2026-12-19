@@ -277,7 +277,7 @@ export const ja = {
   aiReferences: "文書を参照",
   aiReferencesHint: "抜粋を確認して送信",
   aiTranslate: "翻訳",
-  aiTranslateHint: "原文を自動判別",
+  aiTranslateHint: "翻訳先の言語を入力（例：英語）",
   aiSummary: "要約",
   aiSummaryHint: "要点をまとめる",
   aiTitlesHint: "候補を複数作成",

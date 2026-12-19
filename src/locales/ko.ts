@@ -277,7 +277,7 @@ export const ko = {
   aiReferences: "문서 참조",
   aiReferencesHint: "발췌문 확인",
   aiTranslate: "번역",
-  aiTranslateHint: "원문 언어 자동 감지",
+  aiTranslateHint: "번역할 언어 입력 (예: 영어)",
   aiSummary: "요약",
   aiSummaryHint: "핵심 내용 추출",
   aiTitlesHint: "여러 제목 제안",

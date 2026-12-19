@@ -277,7 +277,7 @@ export const zhTW = {
   aiReferences: "引用文件",
   aiReferencesHint: "選擇並檢查節錄",
   aiTranslate: "翻譯",
-  aiTranslateHint: "自動辨識原文語言",
+  aiTranslateHint: "輸入目標語言，例如日文",
   aiSummary: "擷取摘要",
   aiSummaryHint: "概括文章重點",
   aiTitlesHint: "產生多個備選標題",
