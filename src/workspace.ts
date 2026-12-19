@@ -136,6 +136,7 @@ export {
 bindLocaleReader(() => useWorkspace.getState().locale)
 
 const saveTimers = new Map<string, number>()
+const pausedSaves = new Set<string>()
 const documentWrites = new DocumentWrites()
 const checkpoints = new DraftCheckpoints(id => {
   const doc = documents.get(id)
@@ -527,6 +528,7 @@ async function writeTab(id: string) {
       } catch (reason) {
         if (errorMessage(reason) !== "snapshot-failed") throw reason
         clearSaveTimer(id)
+        pausedSaves.add(id)
         const { action } = await askDialog({
           title: "历史快照失败 / Snapshot failed",
           body: path,
@@ -543,8 +545,10 @@ async function writeTab(id: string) {
         skip = action === "skip"
       }
     }
+    pausedSaves.delete(id)
     selfWrites.remember(path)
     if (useWorkspace.getState().tabs.find(item => item.id === id)?.path !== path) return
+    invalidateIndex([path])
     documents.markSaved(id, text, ending)
     const dirty = documents.isDirty(id)
     useWorkspace.getState().setDirty(id, dirty)
@@ -572,7 +576,7 @@ function clearSaveTimer(id: string) {
 }
 
 function scheduleSave(id: string) {
-  if (!useWorkspace.getState().autoSave) {
+  if (pausedSaves.has(id) || !useWorkspace.getState().autoSave) {
     clearSaveTimer(id)
     setSaveStatus(t("unsaved"), 0, id)
     return
@@ -655,6 +659,7 @@ async function saveAs(id: string) {
       images,
     })
     if (!saved) return false
+    pausedSaves.delete(id)
     selfWrites.remember(saved.path)
     const current = documents.get(id)
     if (!current) return true
@@ -872,7 +877,7 @@ async function updateReferences(root: string, old: string, next: string) {
   const answer = await askDialog({
     title: "更新引用 / Update links (" + paths.length + ")",
     body: paths.join("\n"),
-    actions: [{id:"cancel",label:t("cancel"),tone:"ghost"},{id:"ok",label:t("rename"),tone:"primary"}],
+    actions: [{id:"cancel",label:t("cancel"),tone:"ghost"},{id:"ok",label:t("confirm"),tone:"primary"}],
   })
   if (answer.action !== "ok") return
   const failed: string[] = []
@@ -1029,7 +1034,7 @@ export async function exportActive() {
     })
     const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images)
     if (destination) {
-      const linked = tab.path && references(doc.text, tab.path).some(link => /\.md(?:own|arkdown)?$/i.test(link.target))
+      const linked = tab.path && references(doc.text, tab.path).some(link => /\.(md|markdown)$/i.test(link.target))
       toast(t("exportDone") + (linked ? " · 相对链接需保留目录结构 / Keep linked files in their relative locations" : ""))
       if (useWorkspace.getState().openExportFolder) await reveal(destination)
     }
@@ -1193,8 +1198,14 @@ export async function onFilesChanged(paths: string[]) {
         ],
       })
       if (choice.action !== "reload") {
+        // The user explicitly kept this draft over the observed disk revision.
+        // A subsequent external revision must still fail the write precondition.
+        if (choice.action === "keep" && documents.get(tab.id) === doc) {
+          documents.markSaved(tab.id, note.text, note.lineEnding)
+          useWorkspace.getState().setDirty(tab.id, documents.isDirty(tab.id))
+        }
         if (useWorkspace.getState().autoSave) scheduleSave(tab.id)
-        else setSaveStatus(t("unsaved"))
+        else setSaveStatus(t("unsaved"), 0, tab.id)
         continue
       }
     }

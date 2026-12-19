@@ -72,12 +72,15 @@ fn entries(dir: &Path) -> Result<Vec<Version>, String> {
 fn prune(dir: &Path, lim: Limits) -> Result<(), String> {
     let mut used = 0;
     let mut counts = std::collections::HashMap::new();
+    let mut exhausted = false;
     for v in entries(dir)? {
         let count = counts.entry(v.path).or_insert(0usize);
-        if now().saturating_sub(v.time) > lim.days.saturating_mul(86400000)
-            || *count >= lim.count
-            || used + v.size > lim.mb.saturating_mul(1_000_000)
-        {
+        let expired =
+            now().saturating_sub(v.time) > lim.days.saturating_mul(86400000) || *count >= lim.count;
+        if !expired && v.size > lim.mb.saturating_mul(1_000_000).saturating_sub(used) {
+            exhausted = true;
+        }
+        if expired || exhausted {
             let body = dir.join(format!("{}.txt", v.time));
             if body.exists() {
                 fs::remove_file(body).map_err(|e| e.to_string())?;
@@ -208,6 +211,36 @@ pub fn note_history(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prunes_expired_and_oldest_across_documents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let old = Version {
+            path: dir.join("expired.md"),
+            time: 1,
+            size: 3,
+        };
+        fs::write(dir.join("1.meta"), serde_json::to_vec(&old).unwrap()).unwrap();
+        fs::write(dir.join("1.txt"), "old").unwrap();
+        let draft = dir.join("draft.json");
+        fs::write(&draft, "keep").unwrap();
+        snapshot(dir, &dir.join("one.md"), &vec![b'a'; 600_000]).unwrap();
+        snapshot(dir, &dir.join("two.md"), &vec![b'b'; 600_000]).unwrap();
+        assert!(!dir.join("1.txt").exists());
+        prune(
+            dir,
+            Limits {
+                mb: 1,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
+        let kept = entries(dir).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].path, dir.join("two.md"));
+        assert_eq!(fs::read_to_string(draft).unwrap(), "keep");
+    }
+
     #[test]
     fn rotates_without_changing_source() {
         let tmp = tempfile::tempdir().unwrap();

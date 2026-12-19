@@ -1,6 +1,6 @@
 import { History } from "./History"
 import { GUIDE_ID } from "../guide"
-import { useMemo, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
 import { countText } from "../editor/words"
@@ -73,6 +73,27 @@ function IconReadOnly() {
   )
 }
 
+// Avoid scanning a long document on the input thread on every keystroke.
+function useCounts(text: string) {
+  const [result, setResult] = useState<{ text: string; counts: ReturnType<typeof countText> } | null>(null)
+  const large = text.length >= 64000
+  useEffect(() => {
+    if (!large) return
+    let worker: Worker | undefined
+    const timer = window.setTimeout(() => {
+      try {
+        worker = new Worker(new URL("../editor/words.worker.ts", import.meta.url), { type: "module" })
+        worker.onmessage = event => { setResult({ text, counts: event.data }); worker?.terminate() }
+        worker.onerror = () => { worker?.terminate(); setResult({ text, counts: countText(text) }) }
+        worker.postMessage(text)
+      } catch { setResult({ text, counts: countText(text) }) }
+    }, 250)
+    return () => { clearTimeout(timer); worker?.terminate() }
+  }, [large, text])
+  const instant = useMemo(() => large ? null : countText(text), [large, text])
+  return instant ?? (result?.text === text ? result.counts : null)
+}
+
 export function StatusBar() {
   const activeId = useWorkspace((state) => state.activeId)
   const path = useWorkspace(state => state.tabs.find(tab => tab.id === state.activeId)?.path)
@@ -105,7 +126,7 @@ export function StatusBar() {
     const range = handle?.view?.state.selection.main
     return range && !range.empty && handle?.getDocument()?.id === activeId ? range : null
   }, () => null)
-  const counts = useMemo(() => countText(selection ? text.slice(selection.from, selection.to) : text), [text, selection])
+  const counts = useCounts(selection ? text.slice(selection.from, selection.to) : text)
   const lang = currentLang()
   const format = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const cursorCol =
@@ -154,10 +175,10 @@ export function StatusBar() {
         {activeId && <div className="status-group status-counts">
           {selection && <span className="status-meta">{t("aiContextSelection")}</span>}
           <span className="status-meta">
-            {format.format(counts.words)} {t("words")}
+            {counts ? format.format(counts.words) : "…"} {t("words")}
           </span>
           <span className="status-meta">
-            {format.format(counts.chars)} {t("chars")}
+            {counts ? format.format(counts.chars) : "…"} {t("chars")}
           </span>
         </div>}
       </div>

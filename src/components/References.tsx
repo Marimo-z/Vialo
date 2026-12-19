@@ -40,6 +40,7 @@ export function References() {
     setPending(true); setError("")
     try {
       const text = liveNote(path)?.text ?? (await api.readNote(path)).text
+      if (!modal.current?.open) return
       const next = [...originals,{name:path.slice(root.length+1),text}]
       const overhead = referenceText(next.map(f=>({...f,text:""}))).length
       setOriginals(next)

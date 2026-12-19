@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "./api"
 import { documents } from "./docs"
 import { useWorkspace } from "./store"
-import { closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("./api", async importOriginal => {
   const actual = await importOriginal<typeof import("./api")>()
@@ -32,11 +32,11 @@ function named() {
   return openTabFromNote("C:\\notes\\readme.md", { text: "第一稿", lineEnding: "lf" })
 }
 
-async function choose(action: string) {
+async function choose(action: string, value = "") {
   await vi.waitFor(() => expect(useWorkspace.getState().dialog?.actions.some(a => a.id === action)).toBe(true))
   const dialog = useWorkspace.getState().dialog!
   useWorkspace.getState().setDialog(null)
-  dialog.resolve({ action, value: "" })
+  dialog.resolve({ action, value })
 }
 
 describe("closing and reopening documents", () => {
@@ -237,4 +237,28 @@ it("limits a skipped snapshot to one save", async () => {
   }
   expect(vi.mocked(api.writeNote).mock.calls.map(call => call[4])).toEqual([false, true, false])
   expect(documents.isDirty(id)).toBe(true)
+})
+
+it("renames only confirmed links and leaves conflicted unsaved drafts untouched", async () => {
+  const root = "C:/notes"
+  const disk = {text:"[标题](old.md#part)",lineEnding:"lf" as const}
+  const good = openTabFromNote(root+"/a.md",disk)
+  const other = openTabFromNote(root+"/b.md",disk)
+  useWorkspace.setState({root,autoSave:false})
+  for (const id of [good,other]) documents.setText(id,disk.text+"\n新段落")
+  vi.spyOn(api,"renamePath").mockResolvedValue(root+"/next.md")
+  vi.spyOn(api,"listDir").mockResolvedValue(["a.md","b.md"].map(name=>({name,path:root+"/"+name,isDir:false})))
+  vi.spyOn(api,"readNote").mockImplementation(async path=>path.endsWith("b.md")?{...disk,text:"external"}:disk)
+  const run = renameEntry(root+"/old.md")
+  await choose("ok","next")
+  await vi.waitFor(()=>expect(useWorkspace.getState().dialog?.body).toContain("a.md"))
+  expect(documents.get(good)?.text).toContain("old.md")
+  await choose("ok")
+  await vi.waitFor(()=>expect(useWorkspace.getState().dialog?.body).toBe(root+"/b.md"))
+  await choose("cancel")
+  await run
+  expect(documents.get(good)?.text).toBe("[标题](next.md#part)\n新段落")
+  expect(documents.isDirty(good)).toBe(true)
+  expect(documents.get(other)?.text).toBe(disk.text+"\n新段落")
+  expect(api.writeNote).not.toHaveBeenCalled()
 })

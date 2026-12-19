@@ -196,7 +196,31 @@ export function linkAt(view: EditorView, pos: number): string | null {
   return url ? view.state.doc.sliceString(url.from, url.to) : null
 }
 
-export function editorExtensions(onUpdate: Extension): Extension[] {
+// A long unbroken paragraph makes Markdown reparsing proportional to the
+// entire paragraph. Activate the grammar on the first structural edit.
+export function proseLanguage(text: string): Extension[] {
+  const language = markdown({
+    codeLanguages: (info) => resolveCodeLanguage(info),
+    extensions: GFM,
+    addKeymap: true,
+    completeHTMLTags: false,
+    pasteURLAsLink: false,
+  })
+  const hasMarkup = (value:string) => /[^a-zA-Z0-9 \n\u3400-\u9fff，。；！？、：“”‘’（）《》…]/.test(value) || /^ {4}/m.test(value)
+  if (text.length < 100_000 || hasMarkup(text)) return [language]
+  const slot = new Compartment()
+  return [slot.of(EditorState.transactionExtender.of(tr => {
+    if (!tr.docChanged) return null
+    let activate = tr.newDoc.length < 100_000
+    tr.changes.iterChanges((_a,_b,from,_to,inserted) => {
+      if (hasMarkup(inserted.toString()) || /^ {4}/.test(tr.newDoc.lineAt(from).text) ||
+          /^ {4}/m.test(tr.newDoc.sliceString(from,Math.min(tr.newDoc.length,from+inserted.length+4)))) activate = true
+    })
+    return activate ? { effects: slot.reconfigure(language) } : null
+  }))]
+}
+
+export function editorExtensions(onUpdate: Extension, initialText = ""): Extension[] {
   const autoPairOn = useWorkspace.getState().autoPair
   const smartPasteOn = useWorkspace.getState().smartPaste
   preloadFenceLanguages()
@@ -217,13 +241,7 @@ export function editorExtensions(onUpdate: Extension): Extension[] {
     spellcheckCompartment.of(spellcheckExtension(useWorkspace.getState().spellcheck)),
     fenceSpellcheckOff(),
     writingKeys,
-    markdown({
-      codeLanguages: (info) => resolveCodeLanguage(info),
-      extensions: GFM,
-      addKeymap: true,
-      completeHTMLTags: false,
-      pasteURLAsLink: false,
-    }),
+    ...proseLanguage(initialText),
     fenceLangPicker,
     tableToolbar,
     syntaxHighlighting(codeHighlighter),

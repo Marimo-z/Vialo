@@ -898,8 +898,8 @@ function expandActiveBlocks(doc: EditorState["doc"], lines: Map<number, Set<stri
 
 /** Cheap scan before allocating a full-doc string for math ranges. */
 function docHasDollar(doc: EditorState["doc"]): boolean {
-  for (let line = 1; line <= doc.lines; line += 1) {
-    if (doc.line(line).text.includes("$")) return true
+  for (const line of doc.iterLines()) {
+    if (line.includes("$")) return true
   }
   return false
 }

@@ -11,35 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 url, output = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
-bridge = """
-  window.__testSettingsGate = new Promise(resolve => window.__startWorkspace = resolve);
-  const root = 'C:/写作手记';
-  const path = root + '/阅读与写作.md';
-  const text = [
-    '# 阅读与写作', '', '## 一、把注意力留给文字', '',
-    '一篇笔记从一个句子开始。写下观察、保留疑问，再用标题和段落慢慢理清思路。', '',
-    '> 让工具退到纸张边缘，让想法留在视线中央。', '',
-    '## 二、整理线索', '', '- 为段落添加小标题', '- 用 **强调** 标出关键结论', '',
-    '## 三、留待明日', '', '记下下一步要验证的问题。'
-  ].join('\\n');
-  window.__TAURI_INTERNALS__ = {
-    metadata: {currentWindow:{label:'main'}, currentWebview:{label:'main'}},
-    transformCallback: () => 1,
-    invoke: async (cmd) => {
-      if (cmd === 'load_settings') {
-        await window.__testSettingsGate;
-        return {locale:'zh',theme:'system',sidebarWidth:260, aiPanelWidth:360, recentRoots:[],openTabs:[]};
-      }
-      if (cmd === 'recover_drafts' || cmd === 'take_pending_open_files') return [];
-      if (cmd === 'load_ai_config') return {providers:[], activeProviderId:null};
-      if (cmd === 'read_note') return {text:'---\\ntags: [计划]\\n---\\n[阅读](阅读与写作.md)', lineEnding:'lf'};
-      if (cmd === 'list_dir') return [{name:'阅读与写作.md', path, isDir:false},{name:'指南.md',path:root+'/指南.md',isDir:false}];
-      if (cmd === 'pick_markdown_file') return {text, path, root, rootChanged:true, lineEnding:'lf'};
-    },
-    convertFileSrc: value => value,
-  };
-  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener() {}};
-"""
+from workspace_fixture import bridge
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", headless=True)
@@ -80,8 +52,23 @@ with sync_playwright() as pw:
     page.screenshot(path=out / "workspace.png")
     # Keep the document and selection fixed across all palette/width/scale combinations.
     original = page.locator("html").get_attribute("data-palette")
+    original_theme = page.locator("html").get_attribute("data-theme")
     for palette in ("paper", "pure", "sage", "dusk", "ocean", "ink"):
+        page.locator("html").evaluate("(el,t) => el.dataset.theme=t", "dark" if palette in ("dusk","ocean","ink") else "light")
         page.locator("html").evaluate("(el,p) => el.dataset.palette=p", palette)
+        contrast = page.locator("html").evaluate("""el => {
+          const style = getComputedStyle(el)
+          function luminance(key) {
+            const hex = style.getPropertyValue(key).trim()
+            const rgb = hex.slice(1).match(/../g).map(pair => parseInt(pair,16)/255)
+            const [r,g,b] = rgb.map(c=>c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4))
+            return 0.2126*r + 0.7152*g + 0.0722*b
+          }
+          const a=luminance("--ink"), b=luminance("--paper")
+          return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)
+        }""")
+        assert contrast >= 4.5, (palette, contrast)
+        print(palette, "text contrast", round(contrast,2))
         for width in (1120, 800):
             page.set_viewport_size({"width":width, "height":720})
             for zoom in (1, 1.5):
@@ -89,6 +76,7 @@ with sync_playwright() as pw:
                 expect(editor).to_be_visible()
                 assert page.locator(".statusbar").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), (palette,width,zoom)
                 page.screenshot(path=out / f"{palette}-{width}-{zoom}.png")
+    page.locator("html").evaluate("(el,t) => el.dataset.theme=t", original_theme)
     page.evaluate("document.body.style.zoom=''")
     page.locator("html").evaluate("(el,p) => p ? el.dataset.palette=p : delete el.dataset.palette", original)
     page.set_viewport_size({"width":1120, "height":720})
