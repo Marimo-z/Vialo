@@ -30,7 +30,7 @@ bridge = """
         await window.__testSettingsGate;
         return {locale:'zh',theme:'system',sidebarWidth:260, aiPanelWidth:360, recentRoots:[],openTabs:[]};
       }
-      if (cmd === 'recover_drafts') return [];
+      if (cmd === 'recover_drafts' || cmd === 'take_pending_open_files') return [];
       if (cmd === 'load_ai_config') return {providers:[], activeProviderId:null};
       if (cmd === 'list_dir') return [{name:'阅读与写作.md', path, isDir:false}];
       if (cmd === 'pick_markdown_file') return {text, path, root, rootChanged:true, lineEnding:'lf'};
@@ -49,7 +49,7 @@ with sync_playwright() as pw:
     cold.route("**/*", lambda route: route.abort() if route.request.resource_type == "script" else route.continue_())
     cold.goto(url)
     expect(cold.locator("#launch-screen")).to_be_visible()
-    expect(cold.locator(".launch-caption [lang=en]")).to_be_visible()
+    expect(cold.locator("html")).to_have_attribute("lang", "en")
     expect(cold.locator("html")).to_have_attribute("data-theme", "dark")
     assert cold.locator("#launch-screen").evaluate("n => getComputedStyle(n).position") == "fixed"
     cold.close()
@@ -60,8 +60,8 @@ with sync_playwright() as pw:
     page.goto(url)
     launch = page.locator("#launch-screen")
     expect(launch).to_be_visible()
-    expect(launch.locator('[lang="zh-CN"]')).to_be_visible()
-    assert launch.evaluate("n => getComputedStyle(n.querySelector('.launch-rule'),'::after').animationName") == "launch-ink"
+    expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
+    assert launch.evaluate("n => getComputedStyle(n.querySelector('.launch-liquid')).animationName") == "launch-liquid"
     page.evaluate("document.fonts.ready")
     page.screenshot(path=out / "launch.png")
     page.evaluate("window.__startWorkspace()")
@@ -77,6 +77,20 @@ with sync_playwright() as pw:
     editor.get_by_text("记下下一步要验证的问题。", exact=True).click()
     page.locator(".cm-scroller").evaluate("n => n.scrollTop = 0")
     page.screenshot(path=out / "workspace.png")
+    # Keep the document and selection fixed across all palette/width/scale combinations.
+    original = page.locator("html").get_attribute("data-palette")
+    for palette in ("paper", "pure", "sage", "dusk", "ocean", "ink"):
+        page.locator("html").evaluate("(el,p) => el.dataset.palette=p", palette)
+        for width in (1120, 800):
+            page.set_viewport_size({"width":width, "height":720})
+            for zoom in (1, 1.5):
+                page.evaluate("z => document.body.style.zoom=z", zoom)
+                expect(editor).to_be_visible()
+                assert page.locator(".statusbar").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), (palette,width,zoom)
+                page.screenshot(path=out / f"{palette}-{width}-{zoom}.png")
+    page.evaluate("document.body.style.zoom=''")
+    page.locator("html").evaluate("(el,p) => p ? el.dataset.palette=p : delete el.dataset.palette", original)
+    page.set_viewport_size({"width":1120, "height":720})
 
     page.keyboard.press("Control+Shift+p")
     palette = page.get_by_role("dialog", name="命令面板")
@@ -121,7 +135,7 @@ with sync_playwright() as pw:
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     page.reload()
     expect(launch).to_be_visible()
-    assert launch.evaluate("n => getComputedStyle(n.querySelector('.launch-rule'),'::after').animationName") == "none"
+    assert launch.evaluate("n => getComputedStyle(n.querySelector('.launch-liquid')).animationName") == "none"
     page.evaluate("window.__startWorkspace()")
     expect(launch).to_have_count(0)
     expect(welcome).to_be_visible()

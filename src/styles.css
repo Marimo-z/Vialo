@@ -4404,3 +4404,44 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .version-history pre { white-space:pre-wrap; max-height:45vh; overflow:auto; user-select:text; }
 .version-history del { background:#e0525233; }
 .version-history ins { background:#35ac7533; }
+
+/* Shared chrome, derived from each palette including custom themes. */
+:root {
+  --control-focus: color-mix(in srgb, var(--accent) 65%, var(--ink));
+  --control-label: color-mix(in srgb, var(--muted) 70%, var(--ink));
+  --control-radius: 6px;
+}
+:is(.sidebar-tabs, .tabstrip, .format-toolbar, .statusbar, .tree-item, .version-history) {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+:is(.sidebar-tabs, .tabstrip, .format-toolbar, .statusbar, .version-history) button {
+  border-radius: var(--control-radius);
+}
+:is(.sidebar-tabs, .tabstrip, .format-toolbar, .statusbar, .tree-item, .version-history) :is(button,input,select):focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: -2px;
+}
+.statusbar, .status-chip:not(.is-on), .tab:not(.is-active) .tab-name { color: var(--control-label); }
+.tab.is-active .tab-name, .tree-item.is-active .tree-name { font-weight: 600; }
+.format-toolbar button svg { width: 16px; height: 16px; flex: none; }
+.format-toolbar button:disabled { opacity: .52; }
+.status-left { flex-wrap: wrap; }
+.version-history { background: var(--paper); box-shadow: 0 14px 42px #0002; }
+.version-history button:hover { background: var(--accent-soft); }
+.version-history option { color: var(--ink); background: var(--paper); }
+@media (max-width: 860px) {
+  .statusbar { gap: 2px 4px; padding-inline: 4px; }
+  .status-chip { padding-inline: 4px; }
+  .status-right > .status-group + .status-group { margin-left: 4px; padding-left: 4px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.tree-item, .status-chip, .sidebar-tabs button, .version-history button) {
+    transition: background-color 120ms ease-out, color 120ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.format-toolbar, .statusbar, .sidebar-tabs, .tabstrip, .version-history) * {
+    transition: none !important; animation: none !important;
+  }
+}
