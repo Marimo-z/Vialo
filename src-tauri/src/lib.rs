@@ -2,6 +2,7 @@ mod ai_chat;
 mod ai_config;
 mod commands;
 mod files;
+mod history;
 mod open_files;
 mod resources;
 mod recovery;
@@ -47,6 +48,7 @@ pub fn run() {
             commands::list_dir,
             commands::read_note,
             commands::write_note,
+            history::note_history,
             commands::create_entry,
             commands::rename_path,
             commands::delete_path,

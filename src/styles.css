@@ -4391,3 +4391,16 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   font-size: 12px; font-weight: 600;
 }
 .ai-inline-actions kbd { font: inherit; opacity: .8; }
+
+.version-history {
+  margin: auto; width: min(760px, 92vw); max-height: 86vh; padding: 22px;
+  color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+  overflow: auto; overflow-wrap: anywhere;
+}
+.version-history::backdrop { background: #10101455; }
+.version-history header, .version-history form { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.version-history :is(input, select, button) { padding: 6px; color:inherit; background: transparent; border:1px solid var(--line); border-radius:5px; margin:6px; }
+.version-history input { width: 7em; }
+.version-history pre { white-space:pre-wrap; max-height:45vh; overflow:auto; user-select:text; }
+.version-history del { background:#e0525233; }
+.version-history ins { background:#35ac7533; }

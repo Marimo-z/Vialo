@@ -195,8 +195,10 @@ export const api = {
     listen<string[]>("open-files", (event) => handler(event.payload)),
   listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
   readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
-  writeNote: (path: string, text: string, lineEnding: LineEnding) =>
-    invoke<void>("write_note", { path, text, lineEnding }),
+  writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false) =>
+    invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory }),
+  history: (path: string, time?: number, settings?: { days: number; count: number; mb: number }) =>
+    invoke<{ times: number[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
   createEntry: (parent: string, name: string, isDir: boolean) =>
     invoke<string>("create_entry", { parent, name, isDir }),
   renamePath: (path: string, newName: string) => invoke<string>("rename_path", { path, newName }),

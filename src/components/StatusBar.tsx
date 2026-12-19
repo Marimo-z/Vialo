@@ -1,3 +1,4 @@
+import { History } from "./History"
 import { GUIDE_ID } from "../guide"
 import { useMemo, useSyncExternalStore } from "react"
 import { documents } from "../docs"
@@ -74,7 +75,8 @@ function IconReadOnly() {
 
 export function StatusBar() {
   const activeId = useWorkspace((state) => state.activeId)
-  const status = useWorkspace((state) => state.status)
+  const path = useWorkspace(state => state.tabs.find(tab => tab.id === state.activeId)?.path)
+  const status = useWorkspace(state => state.status || (state.activeId && state.dirty[state.activeId] ? t("unsaved") : ""))
   const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
@@ -132,6 +134,7 @@ export function StatusBar() {
         <IconTipButton disabled={activeId === GUIDE_ID} aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
           <IconReadOnly />
         </IconTipButton>
+        {path && activeId !== GUIDE_ID && <History key={path} path={path} />}
         {status && activeId !== GUIDE_ID ? <span className="status-note">{status}</span> : null}
       </div>
       <div className="status-right">

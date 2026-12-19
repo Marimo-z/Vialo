@@ -136,7 +136,7 @@ describe("closing and reopening documents", () => {
     const id = named()
     documents.setLineEnding(id, "crlf")
     await saveActive()
-    expect(api.writeNote).toHaveBeenCalledWith("C:\\notes\\readme.md", "第一稿", "crlf")
+    expect(api.writeNote).toHaveBeenCalledWith("C:\\notes\\readme.md", "第一稿", "crlf", "第一稿", false)
     expect(documents.isDirty(id)).toBe(false)
   })
 
@@ -203,4 +203,38 @@ it("reopens saved files in reverse close order from disk", async () => {
   expect(documents.get(useWorkspace.getState().activeId)?.text).toBe("fresh")
   await reopenClosed()
   expect(open.mock.calls[1][0]).toBe("C:\\notes\\readme.md")
+})
+
+it("does not display another note's save completion during 100 tab switches", async () => {
+  const id = named()
+  newUntitled()
+  const other = useWorkspace.getState().activeId!
+  for (let i = 0; i < 100; i++) {
+    useWorkspace.getState().setActive(id)
+    documents.setText(id, String(i))
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    vi.mocked(api.writeNote).mockReturnValueOnce(pending)
+    const saving = saveActive()
+    await Promise.resolve()
+    useWorkspace.getState().setActive(other)
+    useWorkspace.getState().setStatus("editing")
+    finish()
+    await saving
+    expect(useWorkspace.getState().status).toBe("editing")
+    expect(documents.get(id)?.savedText).toBe(String(i))
+  }
+})
+
+it("limits a skipped snapshot to one save", async () => {
+  const id = named()
+  for (const action of ["skip", "cancel"]) {
+    documents.setText(id, action)
+    vi.mocked(api.writeNote).mockRejectedValueOnce("snapshot-failed")
+    const saving = saveActive()
+    await choose(action)
+    await saving
+  }
+  expect(vi.mocked(api.writeNote).mock.calls.map(call => call[4])).toEqual([false, true, false])
+  expect(documents.isDirty(id)).toBe(true)
 })

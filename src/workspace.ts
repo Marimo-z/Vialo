@@ -144,7 +144,8 @@ const checkpoints = new DraftCheckpoints(id => {
 }, api.checkpointDraft, error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
 let statusClearTimer = 0
 
-function setSaveStatus(message: string, clearAfterMs = 0) {
+function setSaveStatus(message: string, clearAfterMs = 0, id = useWorkspace.getState().activeId) {
+  if (id !== useWorkspace.getState().activeId) return
   useWorkspace.getState().setStatus(message)
   if (statusClearTimer) window.clearTimeout(statusClearTimer)
   statusClearTimer = 0
@@ -412,6 +413,16 @@ export function createPractice() {
   syncWindowTitle()
 }
 
+export function restoreVersion(text: string) {
+  newUntitled()
+  const state = useWorkspace.getState()
+  const id = state.activeId!
+  documents.setText(id, text)
+  state.bumpDoc(id)
+  state.setDirty(id, documents.isDirty(id))
+  syncWindowTitle()
+}
+
 export function newUntitled() {
   const id = nextId()
   const lineEnding = defaultEnding()
@@ -519,24 +530,48 @@ async function writeTab(id: string) {
   const text = doc.text
   const path = tab.path
   const ending = doc.lineEnding
-  setSaveStatus(t("saving"))
+  setSaveStatus(t("saving"), 0, id)
   try {
-    await api.writeNote(path, text, ending)
+    const expected = doc.savedText
+    let skip = false
+    while (true) {
+      try {
+        await api.writeNote(path, text, ending, expected, skip)
+        break
+      } catch (reason) {
+        if (errorMessage(reason) !== "snapshot-failed") throw reason
+        clearSaveTimer(id)
+        const { action } = await askDialog({
+          title: "历史快照失败 / Snapshot failed",
+          body: path,
+          actions: [
+            { id: "cancel", label: t("cancel"), tone: "ghost" },
+            { id: "as", label: t("saveAs"), tone: "secondary" },
+            { id: "skip", label: "仅跳过一次 / Skip once", tone: "secondary" },
+            { id: "retry", label: "重试 / Retry", tone: "primary" },
+          ],
+        })
+        if (action === "as" && await saveAs(id)) return
+        if (action !== "retry" && action !== "skip") throw reason
+        if (documents.get(id)?.text !== text || useWorkspace.getState().tabs.find(tab => tab.id === id)?.path !== path) throw reason
+        skip = action === "skip"
+      }
+    }
     selfWrites.remember(path)
     if (useWorkspace.getState().tabs.find(item => item.id === id)?.path !== path) return
     documents.markSaved(id, text, ending)
     const dirty = documents.isDirty(id)
     useWorkspace.getState().setDirty(id, dirty)
     if (!dirty) {
-      setSaveStatus(t("saved"), 2400)
+      setSaveStatus(t("saved"), 2400, id)
       syncWindowTitle()
     } else if (useWorkspace.getState().autoSave) {
       scheduleSave(id)
     } else {
-      setSaveStatus(t("unsaved"))
+      setSaveStatus(t("unsaved"), 0, id)
     }
   } catch (error) {
-    setSaveStatus(t("unsaved"))
+    setSaveStatus(t("unsaved"), 0, id)
     if (isLikelyMissing(error)) {
       await handleMissingTab(id)
       return
@@ -553,17 +588,17 @@ function clearSaveTimer(id: string) {
 function scheduleSave(id: string) {
   if (!useWorkspace.getState().autoSave) {
     clearSaveTimer(id)
-    setSaveStatus(t("unsaved"))
+    setSaveStatus(t("unsaved"), 0, id)
     return
   }
   clearSaveTimer(id)
-  setSaveStatus(t("unsaved"))
+  setSaveStatus(t("unsaved"), 0, id)
   saveTimers.set(
     id,
     window.setTimeout(() => {
       saveTimers.delete(id)
       void saveTab(id).catch((error) => {
-        setSaveStatus(t("unsaved"))
+        setSaveStatus(t("unsaved"), 0, id)
         toast(explain(error))
       })
     }, normalizeDelay(useWorkspace.getState().autoSaveDelayMs)),
@@ -651,7 +686,7 @@ async function saveAs(id: string) {
     const dirty = documents.isDirty(id)
     state.setDirty(id, dirty)
     if (dirty) scheduleSave(id)
-    else setSaveStatus(t("saved"), 2400)
+    else setSaveStatus(t("saved"), 2400, id)
     syncWindowTitle()
     await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
     try {

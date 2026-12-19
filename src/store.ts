@@ -296,7 +296,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
       tree: state.tree && (state.tree.path === path ? { ...state.tree, children } : mapChildren(state.tree, path, children)),
     })),
   setTabs: (tabs) => set({ tabs }),
-  setActive: (activeId) => set({ activeId }),
+  setActive: (activeId) => set(state => ({ activeId, status: activeId === state.activeId ? state.status : "" })),
   setDirty: (id, dirty) => set((state) => ({ dirty: { ...state.dirty, [id]: dirty } })),
   bumpDoc: (id) => set((state) => ({ docGen: { ...state.docGen, [id]: (state.docGen[id] ?? 0) + 1 } })),
   setFind: (findOpen, replace) => set((state) => ({ findOpen, findRequest: state.findRequest + Number(findOpen), replaceOpen: !activeReadOnly(state) && (replace ?? state.replaceOpen) })),

@@ -252,6 +252,9 @@ pub fn read_note(state: State<AppState>, path: String) -> Result<NoteDto, String
 
 #[tauri::command]
 pub fn write_note(
+    app: AppHandle,
+    expected: Option<String>,
+    skip_history: Option<bool>,
     state: State<AppState>,
     path: String,
     text: String,
@@ -261,6 +264,8 @@ pub fn write_note(
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
     };
+    let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
+    crate::history::protect(&app, &file, expected.as_deref(), skip_history.unwrap_or(false))?;
     files::write_note_at(&file, &text, LineEnding::parse(&line_ending))
 }
 
@@ -299,6 +304,7 @@ pub fn create_entry(
 
 #[tauri::command]
 pub fn rename_path(
+    app: AppHandle,
     state: State<AppState>,
     path: String,
     new_name: String,
@@ -325,7 +331,11 @@ pub fn rename_path(
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, &destination)?
     };
+    let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
     fs::rename(&source, &destination).map_err(|error| error.to_string())?;
+    if let Err(error) = crate::history::migrate(&app, &source, &destination) {
+        eprintln!("history migration: {error}");
+    }
     Ok(files::path_string(&destination))
 }
 
@@ -488,6 +498,8 @@ pub async fn save_note_as(
     // Choosing an output folder must not broaden the sandbox used to read source images.
     let roots = state.roots.lock().map_err(|_| "lock")?.clone();
     let (path, root) = place_note(&app, &state, &picked)?;
+    let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
+    crate::history::protect(&app, &path, None, false)?;
     let image_paths = write_bundle(
         &roots,
         note_path.as_deref().map(Path::new),
