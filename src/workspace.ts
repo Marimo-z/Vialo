@@ -243,6 +243,7 @@ export async function refreshTree() {
 }
 
 async function detachTabPath(id: string) {
+  pausedSaves.delete(id)
   clearSaveTimer(id)
   useWorkspace.getState().setTabs(
     useWorkspace.getState().tabs.map((tab) => (tab.id === id ? { ...tab, path: null } : tab)),
@@ -726,6 +727,7 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
 }
 
 function dropTab(id: string) {
+  pausedSaves.delete(id)
   clearSaveTimer(id)
   documents.remove(id)
   editorBridge.current?.forget(id)
@@ -1150,6 +1152,8 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
   else if (!dirty && tab?.path) setSaveStatus(t("saved"), 1800)
 }
 
+const pendingReads = new WeakMap<object, symbol>()
+
 export async function onFilesChanged(paths: string[]) {
   invalidateIndex(paths)
   const external = selfWrites.filterExternal(paths)
@@ -1174,19 +1178,33 @@ export async function onFilesChanged(paths: string[]) {
     }
   }
 
-  for (const id of affected.keys()) {
+  for (const [id, path] of affected) {
     const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
-    if (!tab?.path) continue
+    const doc = documents.get(id)
+    if (!doc || tab?.path !== path) continue
+    const { savedText, savedLineEnding } = doc
+    const token = Symbol()
+    pendingReads.set(doc, token)
+    const current = () => pendingReads.get(doc) === token && documents.get(id) === doc &&
+      doc.savedText === savedText && doc.savedLineEnding === savedLineEnding &&
+      useWorkspace.getState().tabs.some(item => item.id === id && item.path === path)
     let note: NoteFile
     try {
       note = await api.readNote(tab.path)
     } catch (error) {
-      if (isLikelyMissing(error)) await handleMissingTab(id)
+      if (current() && isLikelyMissing(error)) await handleMissingTab(id)
       continue
     }
-    const doc = documents.get(tab.id)
-    if (!doc || note.text === doc.text) continue
+    if (!current() || (note.text === savedText && note.lineEnding === savedLineEnding)) continue
+    if (note.text === doc.text && note.lineEnding === doc.lineEnding) {
+      clearSaveTimer(id)
+      pausedSaves.delete(id)
+      documents.markSaved(id, note.text, note.lineEnding)
+      useWorkspace.getState().setDirty(id, false)
+      continue
+    }
     if (documents.isDirty(tab.id)) {
+      const { text, lineEnding } = doc
       clearSaveTimer(tab.id)
       const choice = await askDialog({
         title: t("conflictTitle"),
@@ -1197,6 +1215,7 @@ export async function onFilesChanged(paths: string[]) {
           { id: "reload", label: t("reloadDisk"), tone: "primary" },
         ],
       })
+      if (!current() || doc.text !== text || doc.lineEnding !== lineEnding) continue
       if (choice.action !== "reload") {
         // The user explicitly kept this draft over the observed disk revision.
         // A subsequent external revision must still fail the write precondition.
@@ -1209,6 +1228,7 @@ export async function onFilesChanged(paths: string[]) {
         continue
       }
     }
+    pausedSaves.delete(id)
     documents.replace(tab.id, note.text, note.lineEnding, true)
     useWorkspace.getState().setDirty(tab.id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === tab.id ? { ...item, lineEnding: note.lineEnding } : item))

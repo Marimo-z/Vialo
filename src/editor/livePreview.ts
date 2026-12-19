@@ -736,8 +736,8 @@ function fenceBody(doc: EditorState["doc"], startLine: number, endLine: number):
   return doc.sliceString(from, to)
 }
 
-function insideCode(state: EditorState, from: number, to: number): boolean {
-  for (const fence of findFences(state.doc)) {
+function insideCode(state: EditorState, from: number, to: number, fences: ReturnType<typeof findFences>): boolean {
+  for (const fence of fences) {
     if (from >= fence.from && to <= fence.to) return true
   }
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1)
@@ -754,9 +754,10 @@ function paintFenceChrome(
   state: EditorState,
   lines: Map<number, Set<string>>,
   replaces: ReplaceSpan[],
+  fences: ReturnType<typeof findFences>,
 ) {
   const doc = state.doc
-  for (const fence of findFences(doc)) {
+  for (const fence of fences) {
     const startLine = doc.lineAt(fence.from)
     const endLine = doc.lineAt(Math.max(fence.from, fence.to - 1))
     if (endLine.number <= startLine.number) continue
@@ -1358,7 +1359,8 @@ function build(state: EditorState): DecorationSet {
     },
   })
 
-  paintFenceChrome(state, lines, replaces)
+  const fences = findFences(doc)
+  paintFenceChrome(state, lines, replaces, fences)
   expandActiveBlocks(doc, lines)
 
   if ((preview.inlineMath || preview.blockMath) && docHasDollar(doc)) {
@@ -1366,7 +1368,7 @@ function build(state: EditorState): DecorationSet {
       if (range.display ? !preview.blockMath : !preview.inlineMath) continue
       if (selectionIntersects(state, range.from, range.to) || selectionCovers(state, range.from, range.to)) continue
       if (matter && range.from >= matter.from && range.to <= matter.to) continue
-      if (insideCode(state, range.from, range.to)) continue
+      if (insideCode(state, range.from, range.to, fences)) continue
       replaces.push({
         from: range.from,
         to: range.to,
@@ -1394,6 +1396,19 @@ function build(state: EditorState): DecorationSet {
   return trackWidgets(Decoration.set(built, true), accepted)
 }
 
+// Keep earlier editor states immutable. Only widgets with document offsets
+// need new instances when a preceding plain paragraph changes length.
+function shiftWidget(w: WidgetType, d: number): WidgetType {
+  if (w instanceof TaskWidget) return new TaskWidget(w.checked, w.from + d, w.readOnly)
+  if (w instanceof TableWidget) return new TableWidget(w.source, w.from + d, w.editing, w.spellcheck, w.readOnly)
+  if (w instanceof MathWidget) return new MathWidget(w.tex, w.display, w.from + d, w.to + d)
+  if (w instanceof MermaidWidget) return new MermaidWidget(w.source, w.from + d, w.to + d)
+  if (w instanceof FrontWidget) return new FrontWidget(w.text, w.from + d, w.to + d)
+  if (w instanceof ImageWidget) return new ImageWidget(w.src, w.alt, w.width, w.center, w.caption, w.resolveAsync, w.rawSrc, w.from + d, w.to + d)
+  if (w instanceof HtmlWidget) return new HtmlWidget(w.html, w.from + d, w.to + d, w.block, w.resolveSync, w.resolveAsync, w.readOnly, w.resolveKey)
+  return w
+}
+
 const refreshLive = StateEffect.define<null>()
 
 const liveField = StateField.define<DecorationSet>({
@@ -1402,7 +1417,7 @@ const liveField = StateField.define<DecorationSet>({
   },
   update(value, transaction) {
     if (!transaction.reconfigured && !transaction.effects.length && (transaction.docChanged || transaction.selection)) {
-      const local = incrementalProse(transaction, value)
+      const local = incrementalProse(transaction, value, shiftWidget)
       if (local) return local
     }
     if (

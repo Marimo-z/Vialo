@@ -2,7 +2,7 @@ import { parser } from "@lezer/markdown"
 import { api } from "./api"
 import { documents } from "./docs"
 import { readFrontMatter } from "./editor/frontmatter"
-import { noteTitle, parentDir, resolveNoteUrl, samePath } from "./lib/paths"
+import { noteTitle, parentDir, pathStartsWith, resolveNoteUrl, samePath } from "./lib/paths"
 import { useWorkspace } from "./store"
 
 export function relativeUrl(source: string, target: string) {
@@ -61,9 +61,13 @@ export async function collectMarkdownFiles(rootPath: string) {
 
 export type IndexedNote = {path:string; title:string; tags:string[]; targets:string[]}
 const cache = new Map<string, IndexedNote>()
+let indexRevision = 0
 export function invalidateIndex(paths?: string[]) {
+  indexRevision++
   if (!paths) cache.clear()
-  else for (const path of paths) cache.delete(path)
+  else for (const key of cache.keys()) {
+    if (paths.some(path => pathStartsWith(key, path))) cache.delete(key)
+  }
   if (typeof window !== "undefined") window.dispatchEvent(new Event("vialo-index"))
 }
 export async function indexNotes(root: string) {
@@ -74,11 +78,12 @@ export async function indexNotes(root: string) {
       const live = liveNote(path)
       let item = cache.get(path)
       if (!item || live) {
+        const revision = indexRevision
         const text = live?.text ?? (await api.readNote(path)).text
         const meta = readFrontMatter(text)
         item = { path, title: meta?.title || noteTitle(path,""), tags: meta?.tags.split(/[,，]/).map(s=>s.trim()).filter(Boolean) ?? [],
           targets: references(text,path).map(link => link.target) }
-        if (!live) cache.set(path,item)
+        if (!live && revision === indexRevision) cache.set(path,item)
       }
       notes.push(item)
     } catch { skipped.push(path) }

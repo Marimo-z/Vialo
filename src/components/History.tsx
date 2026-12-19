@@ -31,7 +31,12 @@ export function History({ path }: { path: string }) {
   }
   return <>
     <button className="status-chip" onClick={() => { dialog.current?.showModal(); void load() }}>{title}</button>
-    {createPortal(<dialog className="version-history" ref={dialog} aria-label={title}>
+    {createPortal(<dialog className="version-history" ref={dialog} aria-label={title} onClose={() => {
+      request.current++
+      select(undefined)
+      setData(undefined)
+      setError("")
+    }}>
       <header><strong>{title}</strong><button onClick={() => dialog.current?.close()} aria-label={zh ? "关闭" : "Close"}>×</button></header>
       <p>{path}</p>
       {error && <p role="alert">{error}</p>}

@@ -46,7 +46,7 @@ export function References({searchRequest,items,change,pending,setPending,focusC
     alive.current = true
     let stale = false
     if (root) void collectMarkdownFiles(root).then(list => {
-      if (!stale) setFiles(list.map(f=>f.path.slice(root.length+1)))
+      if (!stale) setFiles(list.map(f=>f.path.slice(root.replace(/[\\/]+$/, "").length + 1)))
     }).catch(err=>{if (!stale) setError(String(err))})
     return () => { stale=true; alive.current=false }
   },[root])
@@ -82,7 +82,7 @@ export function References({searchRequest,items,change,pending,setPending,focusC
   }
 
   return <div className="ref-inline" ref={container} onKeyDown={e=>{
-    if (e.nativeEvent.isComposing) return
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key==="Escape") { e.preventDefault(); if (!items.length) cancel(); finish() }
   }}>
     {panel && <div className="ref-popover">

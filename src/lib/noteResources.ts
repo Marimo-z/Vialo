@@ -52,8 +52,8 @@ function* htmlImages(html: string, at: number) {
   }
 }
 
-/** Export inert, ordinary HTML images through the normal Markdown image renderer.
- * Untrusted raw HTML (including images with handlers) remains escaped. */
+/** Keep slots as HTML so they survive both inline Markdown and raw HTML
+ * containers. The shared sanitizer runs before restoring escaped attributes. */
 export function markdownForImageExport(text: string) {
   const slots = new Map<string, { src: string; attrs: Record<string, string> }>()
   if (!/<img[\s/>]/i.test(text)) return { markdown: text, slots }
@@ -69,7 +69,7 @@ export function markdownForImageExport(text: string) {
           !/^(?:https?:\/\/|\/\/|data:image\/(?:gif|png|jpe?g|webp);base64,)/i.test(src))) continue
       const key = `${prefix}${slots.size}`
       slots.set(key, { src, attrs: image.attrs })
-      result += text.slice(pos, image.start) + `![](${key})`
+      result += text.slice(pos, image.start) + `<img src="${key}" alt="">`
       pos = image.end
     }
   } })

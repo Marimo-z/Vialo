@@ -31,6 +31,16 @@ function mount(doc: string) {
 }
 
 describe("live preview", () => {
+  it("keeps tasks and tables aligned after edits in preceding prose", () => {
+    const editor = mount("Hello\n\n- [ ] pending\n\n| A | B |\n| --- | --- |\n| a | b |")
+    editor.dispatch({ changes: { from: 0, insert: "New " }, selection: { anchor: 4 } })
+    editor.dispatch({ changes: { from: 1, to: 3 }, selection: { anchor: 1 } })
+    const text = editor.state.doc.toString()
+    expect(editor.dom.querySelector<HTMLElement>("[data-table-from]")?.dataset.tableFrom).toBe(String(text.indexOf("|")))
+    editor.dom.querySelector<HTMLInputElement>(".vp-task")!.click()
+    expect(editor.state.doc.toString()).toBe(text.replace("[ ]", "[x]"))
+  })
+
   it("renders a live nested TOC, refreshes edited headings and jumps to a duplicate", () => {
     const doc = "[TOC]\n\n# 安装\n### 安装\n\n```md\n[TOC]\n# 围栏\n```\n"
     const editor = mount(doc)

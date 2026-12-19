@@ -1,15 +1,14 @@
 import { syntaxTree } from "@codemirror/language"
 import type { EditorState, Transaction } from "@codemirror/state"
-import { Decoration, type DecorationSet } from "@codemirror/view"
+import { Decoration, type DecorationSet, type WidgetType } from "@codemirror/view"
 
 // Some widgets keep absolute document offsets for click handlers. Mapping
 // their decoration alone would leave those offsets pointing at stale text.
-const lastWidget = new WeakMap<DecorationSet, number>()
+type Span = { from: number; to: number; deco: Decoration }
+const widgets = new WeakMap<DecorationSet, Span[]>()
 
-export function trackWidgets(set: DecorationSet, spans: { to: number; deco: Decoration }[]) {
-  let end = -1
-  for (const span of spans) if (span.deco.spec.widget) end = span.to
-  lastWidget.set(set, end)
+export function trackWidgets(set: DecorationSet, spans: Span[]) {
+  widgets.set(set, spans.filter(span => span.deco.spec.widget))
   return set
 }
 
@@ -23,22 +22,44 @@ function proseLine(state: EditorState) {
   return line
 }
 
-export function incrementalProse(tr: Transaction, current: DecorationSet): DecorationSet | null {
+export function incrementalProse(tr: Transaction, current: DecorationSet, shift: (widget: WidgetType, delta: number) => WidgetType): DecorationSet | null {
   const before = proseLine(tr.startState)
   if (!before) return null
   const after = proseLine(tr.state)
   if (!after) return null
   if (tr.docChanged) {
     if (before.from !== after.from || tr.newDoc.lines !== tr.startState.doc.lines) return null
-    const end = lastWidget.get(current)
-    if (end === undefined || before.from <= end) return null
+    const spans = widgets.get(current)
+    if (!spans || spans.some(span => span.from <= before.to && span.to >= before.from)) return null
     let local = true
     tr.changes.iterChangedRanges((from, to) => {
-      if (from <= before.from || to > before.to) local = false
+      if (from < before.from || to > before.to) local = false
     })
     if (!local) return null
-    const mapped = current.map(tr.changes)
-    lastWidget.set(mapped, end)
+    let mapped = current.map(tr.changes)
+    const delta = after.to - before.to
+    const removed = new Set<Decoration>()
+    const add = []
+    const next: Span[] = []
+    for (const span of spans) {
+      if (!delta || span.to < before.from) {
+        next.push(span)
+        continue
+      }
+      let { deco } = span
+      const from = span.from + delta, to = span.to + delta
+      const widget = shift(deco.spec.widget, delta)
+      if (widget !== deco.spec.widget) {
+        removed.add(deco)
+        deco = Decoration.replace({ ...deco.spec, widget })
+        add.push(deco.range(from, to))
+      }
+      next.push({ from, to, deco })
+    }
+    if (add.length) mapped = mapped.update({
+      filter: (_from, _to, deco) => !removed.has(deco), add, sort: true,
+    })
+    widgets.set(mapped, next)
     return mapped
   }
 
@@ -58,7 +79,7 @@ export function incrementalProse(tr: Transaction, current: DecorationSet): Decor
     filter: (from, _to, deco) => from !== before.from || deco.spec.class !== "vp-active",
     add: [Decoration.line({ class: "vp-active" }).range(after.from)],
   })
-  const end = lastWidget.get(current)
-  if (end !== undefined) lastWidget.set(moved, end)
+  const spans = widgets.get(current)
+  if (spans) widgets.set(moved, spans)
   return moved
 }

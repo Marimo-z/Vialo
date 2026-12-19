@@ -1,4 +1,7 @@
 :root {
+  --shadow-control: 0 1px 3px rgb(0 0 0 / 6%);
+  --shadow-menu: 0 3px 10px -2px rgb(0 0 0 / 10%);
+  --shadow-dialog: 0 8px 24px -6px rgb(0 0 0 / 14%);
   --editor-font-size: 19px;
   --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --editor-line-height: 1.6;
@@ -21,6 +24,12 @@
   font-family: var(--font-ui);
   background: var(--bg);
   color: var(--ink);
+}
+
+:root[data-theme="dark"] {
+  --shadow-control: 0 1px 3px rgb(0 0 0 / 14%);
+  --shadow-menu: 0 3px 10px -2px rgb(0 0 0 / 24%);
+  --shadow-dialog: 0 8px 24px -6px rgb(0 0 0 / 30%);
 }
 
 
@@ -165,7 +174,7 @@ button.danger:hover {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 14px 36px rgba(44, 44, 44, 0.14);
+  box-shadow: var(--shadow-menu);
   font-size: 13px;
   line-height: 1.45;
   animation: fade-in var(--dur-tip) var(--ease-out);
@@ -786,7 +795,7 @@ body.is-resizing {
   place-items: center;
   background: color-mix(in srgb, var(--paper) 92%, var(--sidebar));
   color: var(--muted);
-  box-shadow: 0 1px 4px rgba(44, 44, 44, 0.08);
+  box-shadow: var(--shadow-control);
 }
 .tabs-scroll:hover { color: var(--ink); background: var(--paper); }
 .tabs-scroll svg { width: 14px; height: 14px; }
@@ -912,9 +921,7 @@ body.is-resizing {
   border: 1px solid var(--line);
   border-radius: 10px;
   /* Neutral dark shadow — avoid var(--ink) so dark theme does not glow pale. */
-  box-shadow:
-    0 1px 2px rgba(44, 44, 44, 0.04),
-    0 8px 20px rgba(44, 44, 44, 0.08);
+  box-shadow: var(--shadow-menu);
   animation: fade-in var(--dur-tip) var(--ease-out);
 }
 .toolbar-dropdown-item {
@@ -968,9 +975,7 @@ body.is-resizing {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow:
-    0 1px 2px rgba(44, 44, 44, 0.04),
-    0 8px 20px rgba(44, 44, 44, 0.08);
+  box-shadow: var(--shadow-menu);
 }
 @media (max-width: 720px) {
   .toolbar-submenu {
@@ -1024,7 +1029,7 @@ body.is-resizing {
   border-radius: 8px;
   background: color-mix(in srgb, var(--paper) 96%, var(--sidebar));
   /* Match table-bar / toolbar chrome — float without a heavy drop shadow. */
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: var(--shadow-control);
   animation: tip-in var(--dur-tip) var(--ease-out) both;
 }
 .selection-ai-bar button {
@@ -1513,7 +1518,7 @@ body.is-resizing {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-dialog);
   display: flex;
   flex-direction: column;
 }
@@ -1820,13 +1825,13 @@ body.is-resizing {
 .preview-nav { position: relative; }
 .preview-nav-list { position: absolute; right: 0; }
 .preview-nav summary { cursor: pointer; list-style: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--paper); color: var(--muted); font-size: 12px; }
-.preview-nav-list { display: grid; gap: 2px; max-height: 45vh; overflow: auto; width: min(240px, 38vw); padding: 6px; margin-top: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); box-shadow: 0 8px 24px #0002; }
+.preview-nav-list { display: grid; gap: 2px; max-height: 45vh; overflow: auto; width: min(240px, 38vw); padding: 6px; margin-top: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); box-shadow: var(--shadow-menu); }
 .preview-nav-list button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; text-align: left; padding: 5px 7px; border-radius: 5px; color: var(--ink); }
 .preview-nav-list button:hover { background: var(--accent-soft); }
 .preview-nav-list .level-1 { font-weight: 650; }
 .preview-nav-list .level-2 { padding-left: 14px; }
 .preview-nav-list .level-3, .preview-nav-list .level-4, .preview-nav-list .level-5, .preview-nav-list .level-6 { padding-left: 22px; color: var(--muted); }
-.preview-sync-toggle, .preview-top { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--paper); color: var(--muted); font-size: 12px; cursor: pointer; box-shadow: 0 2px 8px #0001; }
+.preview-sync-toggle, .preview-top { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--paper); color: var(--muted); font-size: 12px; cursor: pointer; box-shadow: var(--shadow-control); }
 .preview-sync-toggle.is-on { color: var(--accent); border-color: var(--accent); }
 .preview-sync-toggle svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .preview-top { position: absolute; z-index: 6; right: 20px; bottom: 16px; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; }
@@ -2344,7 +2349,7 @@ body.is-resizing {
   padding: 5px 8px;
   font: 12px/1.3 var(--font-ui);
   text-align: center;
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 10%, transparent);
+  box-shadow: var(--shadow-control);
 }
 .vp-lang-picker input:focus {
   outline: none;
@@ -2361,7 +2366,7 @@ body.is-resizing {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: var(--shadow-menu);
 }
 .vp-lang-picker-list[hidden] {
   display: none;
@@ -3014,7 +3019,7 @@ a.vp-link:hover,
   white-space: pre-line;
   overflow-wrap: break-word;
   pointer-events: none;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow: var(--shadow-control);
   z-index: 240;
 }
 .tip-bubble.tip-fixed {
@@ -3178,7 +3183,7 @@ a.vp-link:hover,
   background: var(--paper);
   border-radius: 16px;
   padding: 20px;
-  box-shadow: 0 18px 50px rgba(44, 44, 44, 0.16);
+  box-shadow: var(--shadow-dialog);
   animation: pop-in var(--dur-panel) var(--ease-out) both;
 }
 .dialog h2 {
@@ -3556,7 +3561,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 22px 60px rgba(44, 44, 44, 0.2);
+  box-shadow: var(--shadow-dialog);
   overflow: hidden;
   /* No enter animation — palette is keyboard-opened many times a day */
 }
@@ -3656,9 +3661,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   height: 80px;
   flex: 0 0 auto;
   border-radius: 16px;
-  box-shadow:
-    0 1px 0 color-mix(in srgb, var(--accent) 18%, transparent),
-    0 8px 18px color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: var(--shadow-control);
   user-select: none;
 }
 .about-hero-copy {
@@ -3842,7 +3845,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(44, 44, 44, 0.18);
+  box-shadow: var(--shadow-menu);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -3997,7 +4000,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 18px 44px rgba(44, 44, 44, 0.2);
+  box-shadow: var(--shadow-menu);
   overflow: visible;
   font-size: 13px;
   line-height: 1.45;
@@ -4103,7 +4106,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(44, 44, 44, 0.18);
+  box-shadow: var(--shadow-menu);
 }
 /* Invisible bridge so the pointer can cross the gap into the flyout. */
 .ctx-sub::before {
@@ -4317,7 +4320,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .ai-slash-actions {
   position: absolute; bottom: calc(100% + 6px); inset-inline: -1px; z-index: 5;
   padding: 5px; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--paper); box-shadow: 0 6px 22px #0002;
+  background: var(--paper); box-shadow: var(--shadow-menu);
   max-height: min(34vh, 264px); overflow-y: auto; overscroll-behavior: contain;
 }
 .ai-slash-actions button {
@@ -4350,7 +4353,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: clip; padding: 12px 14px;
   color: var(--ink); background: var(--paper); border: 1px solid var(--line);
-  border-radius: 14px; box-shadow: 0 10px 32px #0003; font: 13px/1.5 var(--font-ui, system-ui);
+  border-radius: 14px; box-shadow: var(--shadow-menu); font: 13px/1.5 var(--font-ui, system-ui);
 }
 .ai-inline-body {
   min-height: 0; overflow: auto; overscroll-behavior: contain;
@@ -4427,7 +4430,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .format-toolbar button svg { width: 16px; height: 16px; flex: none; }
 .format-toolbar button:disabled { opacity: .52; }
 .status-left { flex-wrap: wrap; }
-.version-history { background: var(--paper); box-shadow: 0 14px 42px #0002; }
+.version-history { background: var(--paper); box-shadow: var(--shadow-dialog); }
 .version-history button:hover { background: var(--accent-soft); }
 .version-history option { color: var(--ink); background: var(--paper); }
 @media (max-width: 860px) {
@@ -4477,7 +4480,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   .vialo-select::picker(select) {
     max-height:min(42vh,320px); max-width:90vw; padding:5px; margin-block:4px;
     border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);
-    box-shadow:0 8px 26px #0002; font:13px var(--font-ui);overscroll-behavior:contain;
+    box-shadow: var(--shadow-menu); font:13px var(--font-ui);overscroll-behavior:contain;
   }
   .vialo-select option {padding:7px 10px;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
   .vialo-select option:is(:hover,:focus-visible,:checked) {background:var(--accent-soft)}
@@ -4510,7 +4513,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .ref-inline .ref-chip { display:flex; align-items:center; gap:6px; max-width:100%; background:var(--bg); }
 .ref-chip span, .ref-result span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:rtl; text-align:left; }
 .ref-inline .ref-review { color:var(--control-label); margin-top:4px; text-align:left; }
-.ref-popover { position:absolute; bottom:calc(100% + 6px); inset-inline:0; z-index:6; background:var(--paper); border:1px solid var(--line); box-shadow:0 6px 24px #0002; border-radius:11px; padding:8px; }
+.ref-popover { position:absolute; bottom:calc(100% + 6px); inset-inline:0; z-index:6; background:var(--paper); border:1px solid var(--line); box-shadow: var(--shadow-menu); border-radius:11px; padding:8px; }
 .ref-popover input { width:100%; box-sizing:border-box; border:1px solid var(--line); background:var(--bg); color:var(--ink); font:13px var(--font-ui); padding:8px; border-radius:6px; }
 .ref-popover input:focus { outline:1px solid var(--control-focus); }
 .ref-results { max-height:min(24vh,220px); overflow:auto; overscroll-behavior:contain; margin-block:6px; }

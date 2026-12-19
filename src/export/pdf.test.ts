@@ -26,6 +26,21 @@ afterEach(() => {
 })
 
 describe("PDF print snapshot", () => {
+  it("keeps centered README images and linked badges in HTML blocks", async () => {
+    const config = options()
+    await printMarkdown({ ...config, markdown: [
+      '<p align="center">',
+      '  <img src="logo.svg" width="88" alt="Logo" />',
+      '  <a href="#about"><img alt="Badge" src="https://example.org/badge" /></a>',
+      '</p>',
+    ].join("\n") })
+    const article = document.querySelector(".vialo-pdf")!
+    expect(article.innerHTML).not.toContain("vialo-image-")
+    expect(article.querySelector("p[align=center] img")?.getAttribute("width")).toBe("88")
+    expect(article.querySelector("a img")?.getAttribute("alt")).toBe("Badge")
+    expect(config.resolveImage).toHaveBeenCalledTimes(2)
+  })
+
   it("prints a local HTML image with the same dimensions as HTML export", async () => {
     const config = options()
     await printMarkdown({ ...config, markdown: '<img src="assets/photo.png" width="120" alt="配图">' })

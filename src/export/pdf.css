@@ -11,6 +11,9 @@
   min-height: 0;
   margin: 0;
   padding: 0;
+  --paper: white;
+  --accent: #245677;
+  --accent-soft: #e8eef3;
   --ink: #171717;
   --muted: #555;
   --line: #bbb;
@@ -19,7 +22,8 @@
   --link: #164b74;
   color-scheme: light;
   background: white;
-  font: 11pt/1.6 Georgia, "Songti SC", SimSun, serif;
+  color: var(--ink);
+  font: 11pt/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   overflow-wrap: anywhere;
 }
 
@@ -36,13 +40,43 @@
 .vialo-pdf .vp-math-block, .vialo-pdf .vp-mermaid { break-inside: avoid; overflow: visible; }
 .vialo-pdf .katex-display .katex-html { display: inline-block; }
 .vialo-pdf table { break-inside: auto; }
-.preview-article.vialo-pdf :is(th, td) { padding: .3em .6em; }
+.preview-article.vialo-pdf table {
+  background: white;
+  border-radius: 0;
+  border-color: #cbd3da;
+  font-size: 10pt;
+  line-height: 1.5;
+}
+.preview-article.vialo-pdf table tr > :is(th, td) {
+  min-width: 0;
+  border-radius: 0;
+  border-color: #cbd3da;
+  padding: .42em .7em;
+  color: #202b36;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.preview-article.vialo-pdf table th { background: #e8eef3; }
+.preview-article.vialo-pdf tbody tr:nth-child(even) td { background: #f6f8fa; }
+.preview-article.vialo-pdf :not(pre) > code {
+  background: #eff2f5;
+  color: #243648;
+  box-shadow: none;
+}
+.preview-article.vialo-pdf img { border-radius: 0; }
+.preview-article.vialo-pdf p:has(> img:only-child) { break-inside: avoid; }
+.vialo-pdf p:has(> img:only-child):has(+ p > em:only-child) { break-after: avoid; }
+.vialo-pdf p:has(> img:only-child) + p:has(> em:only-child) {
+  font-size: 9.5pt;
+  color: var(--muted);
+}
 .vialo-pdf thead { display: table-header-group; break-inside: avoid; }
 .vialo-pdf tr { break-inside: avoid; }
 
 @page vialo-note {
   size: A4;
-  margin: 16mm 18mm;
+  /* Leave no browser header/footer area. Clone the page inset on fragments. */
+  margin: 0 18mm;
 }
 @media print {
   html.vialo-printing, .vialo-printing body {
@@ -56,6 +90,8 @@
   .vialo-printing body > :not(.vialo-pdf) { display: none !important; }
   .vialo-printing .preview-article.vialo-pdf {
     position: static;
+    box-decoration-break: clone;
+    padding-block: 16mm;
     width: auto;
     visibility: visible;
     print-color-adjust: exact;

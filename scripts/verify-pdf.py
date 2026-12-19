@@ -17,7 +17,9 @@ root = Path(__file__).resolve().parents[1]
 sample = root / "pdf-check.md"
 markdown = r"""# 格式展示
 
-![Vialo](./src/assets/brand/vialo-mark.svg)
+<p align="center">
+  <img src="./src/assets/brand/vialo-mark.svg" alt="Vialo" />
+</p>
 
 $$
 \sum_{i=1}^{n} i = \frac{n(n+1)}{2}
@@ -79,7 +81,7 @@ with sync_playwright() as pw:
     page.wait_for_function("window.printCalls === 1")
     assert page.locator(".vialo-pdf img[alt=Vialo]").evaluate("img => img.naturalWidth > 0")
     assert page.locator(".vialo-pdf .katex-display").count() >= 2
-    page.pdf(path=output, prefer_css_page_size=True, print_background=True, display_header_footer=False)
+    page.pdf(path=output, prefer_css_page_size=True, print_background=True, display_header_footer=True)
     page.keyboard.press("Control+Shift+P")
     page.locator(".palette input").fill("PDF")
     assert page.locator(".palette-list button").all_text_contents() == ["导出 PDF（打印）…"]
@@ -88,6 +90,7 @@ with sync_playwright() as pw:
 with pymupdf.open(output) as pdf:
     texts = [page.get_text() for page in pdf]
     joined = "\n".join(texts)
+    assert "vialo-image-" not in joined and "localhost" not in joined
     assert "格式展示" in joined and "跨页校验结束" in joined
     assert "导出 PDF（打印）…" not in joined  # no app menu in output
     table_pages = [i + 1 for i, text in enumerate(texts) if re.search(r"V-\d{3}", text)]

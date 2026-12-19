@@ -216,14 +216,14 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     const session = useAiSession.getState()
     if (referencesOpen) {
       void session.send({ ...editorSnapshot(), reviewedReferences: reviewed })
-      clearReferences()
+      if (useAiSession.getState().busy) clearReferences()
       return
     }
     if (!translating) return void session.send(editorSnapshot())
     const prompt = "Detect the source language and translate the supplied text into " + target.trim() +
       ". Preserve Markdown structure, code, formulas and link destinations. Return only the translation."
-    setTarget(null)
     void session.send({ ...editorSnapshot(), prompt })
+    if (useAiSession.getState().busy) setTarget(null)
   }
 
   function chooseTool(key: typeof tools[number]) {

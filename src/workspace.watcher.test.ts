@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "./api"
 import { useWorkspace } from "./store"
-import { onFilesChanged } from "./workspace"
+import { documents } from "./docs"
+import { indexNotes, invalidateIndex } from "./knowledge"
+import { onFilesChanged, openTabFromNote } from "./workspace"
 
 vi.mock("./api", async importOriginal => {
   const actual = await importOriginal<typeof import("./api")>()
@@ -26,10 +28,57 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  for (const tab of useWorkspace.getState().tabs) documents.remove(tab.id)
+  invalidateIndex()
   vi.restoreAllMocks()
 })
 
 describe("workspace file watcher events", () => {
+  const path = root + "/note.md"
+  const original = { text: "first", lineEnding: "lf" as const }
+
+  it("reloads line-ending changes even with identical normalized text", async () => {
+    const id = openTabFromNote(path, original, false)
+    vi.spyOn(api, "readNote").mockResolvedValue({ ...original, lineEnding: "crlf" })
+    await onFilesChanged([path])
+    expect(documents.get(id)?.lineEnding).toBe("crlf")
+    expect(documents.isDirty(id)).toBe(false)
+  })
+
+  it("ignores stale reads that complete after a newer disk revision", async () => {
+    const id = openTabFromNote(path, original, false)
+    let finish!: (value: typeof original) => void
+    const pending = new Promise<typeof original>(resolve => { finish = resolve })
+    const read = vi.spyOn(api, "readNote").mockReturnValueOnce(pending)
+      .mockResolvedValueOnce({ ...original, text: "latest" })
+    const first = onFilesChanged([path])
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    await onFilesChanged([path])
+    finish({ ...original, text: "older" })
+    await first
+    expect(documents.get(id)?.text).toBe("latest")
+  })
+
+  it("keeps edits on duplicate events and recognizes a matching disk save", async () => {
+    const id = openTabFromNote(path, original, false)
+    documents.setText(id, "draft")
+    vi.spyOn(api, "readNote").mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({ ...original, text: "draft" })
+    await onFilesChanged([root])
+    expect(documents.isDirty(id)).toBe(true)
+    await onFilesChanged([path])
+    expect(documents.isDirty(id)).toBe(false)
+  })
+
+  it("invalidates cached child links on a directory event", async () => {
+    vi.mocked(api.listDir).mockResolvedValue([{ name: "note.md", path, isDir: false }])
+    vi.spyOn(api, "readNote").mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({ ...original, text: "[new](new.md)" })
+    expect((await indexNotes(root)).notes[0].targets).toEqual([])
+    await onFilesChanged([root])
+    expect((await indexNotes(root)).notes[0].targets).toEqual([root + "/new.md"])
+  })
+
   it("refreshes instead of closing the workspace when macOS reports the root itself", async () => {
     vi.mocked(api.listDir).mockResolvedValueOnce([
       { name: "note.md", path: `${root}/note.md`, isDir: false },
