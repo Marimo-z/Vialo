@@ -59,7 +59,8 @@ export async function collectMarkdownFiles(rootPath: string) {
   return notes.sort((a,b) => a.name.localeCompare(b.name))
 }
 
-export type IndexedNote = {path:string; title:string; tags:string[]; targets:string[]; snippets: Map<string, string>}
+export type Snippet = { before: string; label: string; after: string }
+export type IndexedNote = {path:string; title:string; tags:string[]; targets:string[]; snippets: Map<string, Snippet>}
 const cache = new Map<string, IndexedNote>()
 let indexRevision = 0
 export function invalidateIndex(paths?: string[]) {
@@ -82,14 +83,20 @@ export async function indexNotes(root: string) {
         const text = live?.text ?? (await api.readNote(path)).text
         const meta = readFrontMatter(text)
         const links = references(text, path)
-        const snippets = new Map<string, string>()
+        const snippets = new Map<string, Snippet>()
         for (const link of links) {
           if (snippets.has(link.target)) continue
           const start = Math.max(0, link.from - 80)
           const before = text.slice(start, link.from).split("\n").pop() ?? ""
           const after = text.slice(link.from, link.from + 100).split("\n")[0]
-          const line = (before + after).replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim()
-          snippets.set(link.target, line)
+          const label = /\[([^\]]+)\]\(<?$/.exec(before)
+          const end = after.indexOf(")")
+          const plain = (chunk: string) => chunk.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+          snippets.set(link.target, label && end >= 0 ? {
+            before: plain(before.slice(0, label.index)).trimStart(),
+            label: label[1],
+            after: plain(after.slice(end + 1)).trimEnd(),
+          } : { before: plain(before + after).trim(), label: "", after: "" })
         }
         item = { path, title: meta?.title || noteTitle(path, ""), tags: splitTags(meta?.tags ?? ""),
           targets: links.map(link => link.target), snippets }

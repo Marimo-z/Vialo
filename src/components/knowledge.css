@@ -149,3 +149,12 @@
 }
 .knowledge-filter:focus-visible { outline: 1px solid var(--control-focus); }
 .knowledge .knowledge-context { font-size: 12px; line-height: 1.6; }
+
+.knowledge .knowledge-grip { display: grid; place-items: center; }
+@media (hover: hover) and (pointer: fine) {
+  .knowledge-row:not(:hover, :focus-within, [data-drop]) :is(.knowledge-grip, .knowledge-unstar) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.knowledge-context mark { background: var(--accent-soft); color: var(--ink); border-radius: 3px; }

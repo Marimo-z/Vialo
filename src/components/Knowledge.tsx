@@ -1,3 +1,5 @@
+import type { Snippet } from "../knowledge"
+import { IconRefresh } from "./icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { documents } from "../docs"
 import { t } from "../i18n"
@@ -14,7 +16,7 @@ const icons = {
   backlinks: "M8 6H5a4 4 0 0 0 0 8h3M12 6h3a4 4 0 0 1 0 8h-3M6 10h8",
 }
 type Panel = keyof typeof icons
-type Note = Pick<IndexedNote, "title" | "path"> & { snippet?: string; count?: number }
+type Note = Pick<IndexedNote, "title" | "path"> & { snippet?: Snippet; count?: number }
 
 function Star({ filled }: { filled: boolean }) {
   return <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"
@@ -145,7 +147,7 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
           if (panel === "favorites") void updateFavorites(root)
           else invalidateIndex([root])
         }}
-          aria-label={needsIndex ? t("refreshIndex") : t("refresh")} title={needsIndex ? t("refreshIndex") : t("refresh")}>↻</button>}
+          aria-label={needsIndex ? t("refreshIndex") : t("refresh")} title={needsIndex ? t("refreshIndex") : t("refresh")}><IconRefresh width={16} height={16} /></button>}
         {panel === "favorites" && active && <button type="button" className="knowledge-star" aria-pressed={!!starred}
           aria-label={t(starred ? "unstarCurrent" : "starCurrent")}
           title={t(starred ? "unstarCurrent" : "starCurrent")}
@@ -212,13 +214,17 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
                 event.preventDefault()
                 const target = saved[saved.indexOf(note.path) + (event.key === "ArrowUp" ? -1 : 1)]
                 if (target) move(note.path, target)
-              }}>⠿</button>}
-            <button className="knowledge-note" disabled={unavailable} title={note.snippet || note.path}
+              }}>
+              <svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" fill="currentColor">
+                {[3, 8, 13].map(y => <g key={y}><circle cx="4.5" cy={y} r="1.2" /><circle cx="9.5" cy={y} r="1.2" /></g>)}
+              </svg>
+            </button>}
+            <button className="knowledge-note" disabled={unavailable} title={note.snippet ? note.snippet.before + note.snippet.label + note.snippet.after : note.path}
               aria-current={active && samePath(active, note.path) ? "page" : undefined}
               onClick={() => void (panel === "backlinks" && active ? openBacklink(note.path, active) : openPath(note.path))}>
               <span>{note.title}{note.count && note.count > 1 ? " × " + note.count : ""}</span>
               {unavailable && <small>{t("missingFile")}</small>}
-              {note.snippet && <small className="knowledge-context">{note.snippet}</small>}
+              {note.snippet && <small className="knowledge-context">{note.snippet.before}<mark>{note.snippet.label}</mark>{note.snippet.after}</small>}
               {(/[\\/]/.test(relative) || note.title !== noteTitle(note.path, "")) && <small>{relative}</small>}
             </button>
             {panel === "favorites" && <button className="knowledge-unstar" aria-label={t("removeFavorite") + " " + relative}

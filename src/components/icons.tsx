@@ -102,3 +102,11 @@ export function IconHelp(props: IconProps) {
     </svg>
   )
 }
+
+export function IconRefresh(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M13.5 6a5.7 5.7 0 1 0 .1 3.8M13.5 2.3V6H9.8" />
+    </svg>
+  )
+}
