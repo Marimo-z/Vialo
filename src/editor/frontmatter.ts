@@ -47,8 +47,12 @@ function formatYamlValue(value: string): string {
   return value
 }
 
+export function splitTags(text: string): string[] {
+  return [...new Set(text.split(/[,，]/).map(part => part.trim()).filter(Boolean))]
+}
+
 function formatTags(text: string, bracket: boolean): string {
-  const parts = text.split(",").map((part) => part.trim()).filter(Boolean)
+  const parts = splitTags(text)
   if (!parts.length) return ""
   const joined = parts.join(", ")
   return bracket ? `[${joined}]` : joined
@@ -107,6 +111,7 @@ export function writeFrontMatter(source: string, fields: FrontMatterFields): str
       const key = match[1]
       if (key !== "title" && key !== "tags" && key !== "date") return line
       seen.add(key)
+      if (wanted[key] === current[key]) return line
       const value = key === "tags" ? formatTags(wanted.tags, current.tagsBracket || match[2].includes("[")) : formatYamlValue(wanted[key])
       if (!value) return null
       return `${key}: ${value}`

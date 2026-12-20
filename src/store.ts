@@ -54,6 +54,7 @@ type WorkspaceState = {
   palettes: ThemePalettes
   locale: LocaleChoice
   localeEpoch: number
+  tagRequest: { root: string; tag: string } | null
   sidebarCollapsed: boolean
   sidebarWidth: number
   sidebarMode: "files" | "outline" | "search"
@@ -181,6 +182,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   palettes: defaultPalettes,
   locale: "system",
   localeEpoch: 0,
+  tagRequest: null,
   sidebarCollapsed: false,
   sidebarWidth: panelSizes.sidebar.initial,
   sidebarMode: "files",

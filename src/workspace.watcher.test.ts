@@ -4,7 +4,7 @@ import { api } from "./api"
 import { useWorkspace } from "./store"
 import { documents } from "./docs"
 import { indexNotes, invalidateIndex } from "./knowledge"
-import { onFilesChanged, openTabFromNote } from "./workspace"
+import { onFilesChanged, openBacklink, openTabFromNote } from "./workspace"
 
 vi.mock("./api", async importOriginal => {
   const actual = await importOriginal<typeof import("./api")>()
@@ -36,6 +36,18 @@ afterEach(() => {
 describe("workspace file watcher events", () => {
   const path = root + "/note.md"
   const original = { text: "first", lineEnding: "lf" as const }
+
+  it("locates the first real backlink in an unsaved buffer without reading disk", async () => {
+    vi.spyOn(api, "setTitle").mockResolvedValue(undefined)
+    const read = vi.spyOn(api, "readNote")
+    const id = openTabFromNote(path, original, false)
+    const draft = "~~~\n[example](other.md)\n~~~\n\n[actual](other.md#details)"
+    documents.setText(id, draft)
+    await openBacklink(path, root + "/other.md")
+    expect(read).not.toHaveBeenCalled()
+    expect(documents.get(id)?.cursorHead).toBe(draft.lastIndexOf("other.md"))
+    expect(documents.isDirty(id)).toBe(true)
+  })
 
   it("reloads line-ending changes even with identical normalized text", async () => {
     const id = openTabFromNote(path, original, false)

@@ -34,6 +34,8 @@ import {
 import { FloatingMenu } from "./FloatingMenu"
 import { IconPlus } from "./icons"
 import { IconAi } from "./toolbarIcons"
+import { FavoriteMenuItem } from "./FavoriteMenuItem"
+import { useFavorites } from "../favorites"
 import { Knowledge } from "./Knowledge"
 import { SearchPanel } from "./SearchPanel"
 import { IconTipButton, TipButton } from "./Tip"
@@ -356,10 +358,14 @@ function showFullPath(event: ReactMouseEvent<HTMLButtonElement>) {
   else button.removeAttribute("title")
 }
 
+const RECENT_FOLDER_LIMIT = 5
+
 export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
   const tree = useWorkspace((state) => state.tree)
-  const recent = useWorkspace((state) => state.recentRoots)
+  const saved = useFavorites(root).paths
+  const starred = useMemo(() => new Set(saved.map(path => path.replaceAll("\\", "/").toLowerCase())), [saved])
+  const recent = useWorkspace((state) => state.recentRoots).slice(0, RECENT_FOLDER_LIMIT)
   const mode = useWorkspace((state) => state.sidebarMode)
   const filesView = useWorkspace((state) => state.filesView)
   const fileSort = useWorkspace((state) => state.fileSort)
@@ -485,7 +491,6 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </button>
       </div>
 
-      {mode === "files" && root && <Knowledge key={root} root={root} path={path} />}
       {mode === "search" ? (
         <SearchPanel />
       ) : mode === "outline" ? (
@@ -511,6 +516,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                         <button className="tree-main" data-path={note.path} onMouseEnter={showFullPath} onClick={() => void openPath(note.path)} type="button">
                           <FileIcon />
                           <span className="tree-name">{noteTitle(note.path, note.name)}</span>
+                          {starred.has(note.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
                           {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
                         </button>
                       </div>
@@ -528,7 +534,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                 </div>
                 {tree.children?.length ? (
                   sortNodes(tree.children, fileSort).map((node, index, list) => (
-                    <TreeRow
+                    <TreeRow starred={starred}
                       activePath={active?.path ?? null}
                       depth={1}
                       dirtyPaths={dirtyPaths}
@@ -559,6 +565,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </div>
       )}
 
+      {root && <Knowledge key={root} root={root} path={path} />}
       <div className="sidebar-footer">
         <div className="footer-side is-left">
           <IconTipButton
@@ -620,6 +627,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
               >
                 {t("openInNewWindow")}
               </button>
+              <FavoriteMenuItem path={menu.path} close={() => setMenu(null)} />
               <div className="menu-sep" />
             </>
           ) : null}
@@ -850,7 +858,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
               <>
                 <div className="menu-sep" />
                 <div className="menu-label">{t("recentFolders")}</div>
-                {recent.slice(0, 6).map((path) => {
+                {recent.map((path) => {
                   const current = !!root && samePath(root, path)
                   return (
                     <button
@@ -878,6 +886,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
 }
 
 function TreeRow({
+  starred,
   node,
   depth,
   activePath,
@@ -886,6 +895,7 @@ function TreeRow({
   isLast,
   onMenu,
 }: {
+  starred: Set<string>
   node: TreeNode
   depth: number
   activePath: string | null
@@ -934,13 +944,14 @@ function TreeRow({
           >
             {node.isDir ? <FolderIcon /> : <FileIcon />}
             <span className="tree-name">{node.isDir ? node.name : noteTitle(node.path, node.name)}</span>
+            {!node.isDir && starred.has(node.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
             {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
           </button>
         </div>
       </div>
       {canExpand && expanded
         ? children.map((child, index) => (
-            <TreeRow
+            <TreeRow starred={starred}
               activePath={activePath}
               depth={depth + 1}
               dirtyPaths={dirtyPaths}

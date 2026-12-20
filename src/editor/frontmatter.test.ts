@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { readFrontMatter, writeFrontMatter } from "./frontmatter"
+import { readFrontMatter, splitTags, writeFrontMatter } from "./frontmatter"
 
 describe("front matter", () => {
   it("reads title, tags, and date", () => {
@@ -22,6 +22,16 @@ describe("front matter", () => {
     const source = "---\ntags: [a, b]\n---\n"
     const next = writeFrontMatter(source, { title: "", tags: "a, c", date: "" })
     expect(next).toContain("tags: [a, c]")
+  })
+
+  it("splits pasted tags, ignores empty entries and keeps the first occurrence", () => {
+    expect(splitTags("one，two, one, ,three")).toEqual(["one", "two", "three"])
+  })
+
+  it("preserves quoted dates and custom fields when editing tags", () => {
+    const source = "---\ndate: '2026-11-12'\nauthor: Ada\ntags: [a]\n---\nbody"
+    expect(writeFrontMatter(source, { title: "", tags: "b, c", date: "2026-11-12" }))
+      .toBe(source.replace("[a]", "[b, c]"))
   })
 
   it("returns null when the document has no front matter", () => {

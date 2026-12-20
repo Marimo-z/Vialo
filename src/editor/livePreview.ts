@@ -1,3 +1,4 @@
+import { readFrontMatter, splitTags } from "./frontmatter"
 import { incrementalProse, trackWidgets } from "./incrementalProse"
 import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
@@ -357,13 +358,48 @@ class FrontWidget extends WidgetType {
     return other.text === this.text && other.from === this.from && other.to === this.to
   }
   toDOM() {
-    const block = document.createElement("pre")
+    const block = document.createElement("div")
     block.className = "vp-frontmatter"
     if (this.to > this.from) {
       block.dataset.mediaFrom = String(this.from)
       block.dataset.mediaTo = String(this.to)
     }
-    block.textContent = this.text || "---"
+    const fields = readFrontMatter("---\n" + this.text + "\n---")
+    const append = (parent: HTMLElement, name: string, text: string) => {
+      const el = document.createElement("span")
+      el.className = name
+      el.textContent = text
+      parent.append(el)
+    }
+    if (fields?.title) append(block, "vp-fm-title", fields.title)
+    if (fields?.date || fields?.tags) {
+      const meta = document.createElement("div")
+      meta.className = "vp-fm-meta"
+      if (fields.date) append(meta, "vp-fm-date", fields.date)
+      for (const tag of splitTags(fields.tags)) {
+        if (!useWorkspace.getState().root) {
+          append(meta, "vp-fm-tag", "#" + tag)
+          continue
+        }
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "vp-fm-tag"
+        button.textContent = "#" + tag
+        button.addEventListener("mousedown", event => {
+          event.preventDefault()
+          event.stopPropagation()
+        })
+        button.addEventListener("click", event => {
+          event.stopPropagation()
+          const { root } = useWorkspace.getState()
+          if (root) useWorkspace.setState({ sidebarCollapsed: false, tagRequest: { root, tag } })
+        })
+        meta.append(button)
+      }
+      block.append(meta)
+    }
+    const extra = this.text.split("\n").filter(line => !/^(title|date|tags):/.test(line)).join("\n").trim()
+    if (extra || !block.childElementCount) append(block, "vp-fm-extra", extra || "YAML")
     return block
   }
   ignoreEvent() {

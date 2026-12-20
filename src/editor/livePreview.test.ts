@@ -31,6 +31,18 @@ function mount(doc: string) {
 }
 
 describe("live preview", () => {
+  it("renders document properties without losing custom metadata or changing the source", () => {
+    const source = "---\ntitle: Sample\ndate: 2026-11-12\ntags: [one, two]\nauthor: Ada\n---\n\nBody"
+    const editor = mount(source)
+    editor.dispatch({ selection: { anchor: source.length } })
+    expect(editor.dom.querySelector(".vp-fm-title")?.textContent).toBe("Sample")
+    expect(editor.dom.querySelectorAll(".vp-fm-tag")).toHaveLength(2)
+    expect(editor.dom.querySelector(".vp-fm-extra")?.textContent).toBe("author: Ada")
+    editor.dispatch({ selection: { anchor: 5 } })
+    expect(editor.dom.querySelector(".vp-frontmatter")).toBeNull()
+    expect(editor.state.doc.toString()).toBe(source)
+  })
+
   it("keeps tasks and tables aligned after edits in preceding prose", () => {
     const editor = mount("Hello\n\n- [ ] pending\n\n| A | B |\n| --- | --- |\n| a | b |")
     editor.dispatch({ changes: { from: 0, insert: "New " }, selection: { anchor: 4 } })

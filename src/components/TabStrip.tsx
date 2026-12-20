@@ -16,6 +16,7 @@ import {
   copyPath,
   newUntitled,
 } from "../workspace"
+import { FavoriteMenuItem } from "./FavoriteMenuItem"
 import { FloatingMenu } from "./FloatingMenu"
 import { IconChevronLeft, IconChevronRight, IconPlus } from "./icons"
 import { IconTipButton, TipButton } from "./Tip"
@@ -234,6 +235,7 @@ export function TabStrip() {
           >
             {t("close")}
           </button>
+          {menuPath && <FavoriteMenuItem path={menuPath} close={() => setMenu(null)} />}
           {menuPath && (
             <button onClick={() => {
               setMenu(null)

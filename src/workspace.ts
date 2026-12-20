@@ -1,4 +1,5 @@
-import { references, favorites, saveFavorites, indexNotes, invalidateIndex, updatedLinks } from "./knowledge"
+import { retargetFavorites } from "./favorites"
+import { references, indexNotes, invalidateIndex, updatedLinks } from "./knowledge"
 export { collectMarkdownFiles } from "./knowledge"
 import { restorePalettes } from "./themes"
 import { GUIDE_ID, guideContent } from "./guide"
@@ -486,22 +487,32 @@ export async function openPath(path: string) {
   }
 }
 
-export async function openPathAtLine(path: string, line: number, query = "") {
-  try {
-    const note = await api.readNote(path)
-    const id = openTabFromNote(path, note, true)
-    const text = documents.get(id)?.text ?? note.text
-    let pos = 0
+export function openPathAtLine(path: string, line: number, query = "") {
+  return openAtPosition(path, text => {
     const lines = text.split("\n")
     const target = Math.max(1, Math.min(line, lines.length))
+    let pos = 0
     for (let index = 1; index < target; index += 1) pos += lines[index - 1].length + 1
-    pos += searchRanges(lines[target - 1], query)[0]?.from ?? 0
-    documents.setCursor(id, target)
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
-        if (useWorkspace.getState().activeId === id) editorBridge.current?.scrollTo(pos)
-      }, 20)
-    })
+    return pos + (searchRanges(lines[target - 1], query)[0]?.from ?? 0)
+  })
+}
+
+export function openBacklink(path: string, target: string) {
+  // Resolve against the live buffer: an unsaved edit can shift a cached link.
+  return openAtPosition(path, text => references(text, path).find(link => samePath(link.target, target))?.from)
+}
+
+async function openAtPosition(path: string, locate: (text: string) => number | undefined) {
+  try {
+    const tab = useWorkspace.getState().tabs.find(item => item.path && samePath(item.path, path))
+    const id = tab?.id ?? openTabFromNote(path, await api.readNote(path), true)
+    if (tab) await activateTab(id)
+    const doc = documents.get(id)
+    if (!doc || useWorkspace.getState().activeId !== id) return
+    const pos = locate(doc.text)
+    if (pos === undefined) return
+    documents.setCursor(id, doc.text.slice(0, pos).split("\n").length, pos)
+    editorBridge.current?.scrollToDocument(id, pos)
   } catch (error) {
     toast(explain(error))
   }
@@ -856,10 +867,7 @@ export async function renameEntry(path: string, directory = false) {
       invalidateIndex()
       const root = useWorkspace.getState().root
       if (root) {
-        try {
-          const saved = favorites(root)
-          if (saved.some(p => pathStartsWith(p, path))) saveFavorites(root, saved.map(p => pathStartsWith(p,path) ? next + p.slice(path.length) : p))
-        } catch (error) { toast(explain(error)) }
+        await retargetFavorites(root, path, next)
         if (!directory) await updateReferences(root,path,next).catch(error => toast(explain(error)))
       }
       await refreshTree()
@@ -943,7 +951,10 @@ export async function deleteEntry(path: string) {
   })
   if (choice.action !== "delete") return
   try {
+    const root = useWorkspace.getState().root
     await api.deletePath(path)
+    invalidateIndex([path])
+    if (root) await retargetFavorites(root, path)
     closedFiles = closedFiles.filter(file => !pathStartsWith(file, path))
     const doomed = useWorkspace.getState().tabs.filter((tab) => tab.path && (samePath(tab.path, path) || pathStartsWith(tab.path, path)))
     for (const tab of doomed) {

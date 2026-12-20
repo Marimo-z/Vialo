@@ -119,7 +119,7 @@ export function App() {
             </div>
           )}
           {!readOnlyMode && <FormatToolbar />}
-          {!readOnlyMode && <FrontmatterBar />}
+          {!readOnlyMode && <FrontmatterBar key={active?.id} />}
           <FindBar />
           {active ? (
             <div className={splitPreview ? "editor-split" : "editor-main"}>

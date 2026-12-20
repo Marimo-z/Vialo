@@ -1,7 +1,7 @@
 import { parser } from "@lezer/markdown"
 import { api } from "./api"
 import { documents } from "./docs"
-import { readFrontMatter } from "./editor/frontmatter"
+import { readFrontMatter, splitTags } from "./editor/frontmatter"
 import { noteTitle, parentDir, pathStartsWith, resolveNoteUrl, samePath } from "./lib/paths"
 import { useWorkspace } from "./store"
 
@@ -59,7 +59,7 @@ export async function collectMarkdownFiles(rootPath: string) {
   return notes.sort((a,b) => a.name.localeCompare(b.name))
 }
 
-export type IndexedNote = {path:string; title:string; tags:string[]; targets:string[]}
+export type IndexedNote = {path:string; title:string; tags:string[]; targets:string[]; snippets: Map<string, string>}
 const cache = new Map<string, IndexedNote>()
 let indexRevision = 0
 export function invalidateIndex(paths?: string[]) {
@@ -81,23 +81,22 @@ export async function indexNotes(root: string) {
         const revision = indexRevision
         const text = live?.text ?? (await api.readNote(path)).text
         const meta = readFrontMatter(text)
-        item = { path, title: meta?.title || noteTitle(path,""), tags: meta?.tags.split(/[,，]/).map(s=>s.trim()).filter(Boolean) ?? [],
-          targets: references(text,path).map(link => link.target) }
+        const links = references(text, path)
+        const snippets = new Map<string, string>()
+        for (const link of links) {
+          if (snippets.has(link.target)) continue
+          const start = Math.max(0, link.from - 80)
+          const before = text.slice(start, link.from).split("\n").pop() ?? ""
+          const after = text.slice(link.from, link.from + 100).split("\n")[0]
+          const line = (before + after).replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim()
+          snippets.set(link.target, line)
+        }
+        item = { path, title: meta?.title || noteTitle(path, ""), tags: splitTags(meta?.tags ?? ""),
+          targets: links.map(link => link.target), snippets }
         if (!live && revision === indexRevision) cache.set(path,item)
       }
       notes.push(item)
     } catch { skipped.push(path) }
   }
   return {notes, skipped}
-}
-
-export function favorites(root:string):string[] {
-  try {
-    const paths = JSON.parse(localStorage.getItem("vialo.favorites."+root) ?? "[]")
-    return Array.isArray(paths) ? paths.filter(path => typeof path === "string") : []
-  } catch { return [] }
-}
-export function saveFavorites(root:string, paths:string[]) {
-  localStorage.setItem("vialo.favorites."+root,JSON.stringify(paths))
-  window.dispatchEvent(new Event("vialo-favorites"))
 }
