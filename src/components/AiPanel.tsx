@@ -16,7 +16,7 @@ import { referenceText } from "../ai/references"
 import { References, type Attachment } from "./References"
 import { PanelResizer } from "./PanelResizer"
 import { askDialog, activeReadOnly, useWorkspace } from "../store"
-import { IconSettings, IconTrash } from "./icons"
+import { IconClose, IconSettings, IconTrash } from "./icons"
 import { TipButton } from "./Tip"
 
 function sourceHint(source: AiSource | undefined) {
@@ -445,7 +445,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               {translating && <button type="button" className="translation-tag"
                 aria-label={t("cancel") + " · " + t("aiTranslate")}
                 onClick={() => { setTarget(null); composer.current?.focus() }}>
-                {t("aiTranslate")} <span aria-hidden="true">×</span>
+                {t("aiTranslate")} <IconClose width={13} height={13} />
               </button>}
               <textarea ref={composer}
                 aria-label={t("aiInstruction")}

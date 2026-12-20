@@ -129,6 +129,7 @@ with sync_playwright() as pw:
     expect(picker).to_be_focused()
     expect(page.locator("dialog[open]")).to_have_count(0)
     expect(page.locator(".ref-result")).to_have_count(2)
+    expect(page.locator(".ref-popover footer button")).to_be_disabled()
     picker.fill("指南")
     picker.press("Enter")
     expect(page.locator(".ref-chip")).to_have_count(1)
@@ -143,8 +144,8 @@ with sync_playwright() as pw:
     expect(page.locator(".ref-popover")).to_have_count(0)
     expect(page.locator(".ai-composer-actions .primary")).to_be_enabled()
     page.locator(".ref-chip").first.click()
-    expect(page.locator(".ai-composer-actions .primary")).to_be_disabled()
-    page.locator(".ref-tags button").last.click()
+    expect(page.locator(".ref-inline")).to_have_count(0)
+    expect(composer).to_be_focused()
     expect(composer).to_have_value("总结参考资料")
     composer.fill("")
     page.set_viewport_size({"width": 860, "height": 560})
@@ -153,6 +154,16 @@ with sync_playwright() as pw:
     right.focus()
     page.keyboard.press("Home")
     expect(right).to_have_attribute("aria-valuenow", "280")
+    for icon in page.locator(".ai-composer-actions > button svg").all():
+        assert icon.bounding_box()["width"] == icon.bounding_box()["height"] == 16
+    clear = page.locator(".ai-clear-input")
+    composer.fill("check")
+    initial = clear.evaluate("n => getComputedStyle(n).backgroundColor")
+    clear.hover()
+    expect(clear).not_to_have_css("background-color", initial)
+    clear.click()
+    expect(composer).to_be_focused()
+    expect(clear).to_be_disabled()
     assert page.locator(".workspace").bounding_box()["width"] >= 319
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.emulate_media(color_scheme="dark", reduced_motion="reduce")
@@ -178,6 +189,10 @@ with sync_playwright() as pw:
     star = panel.locator(".knowledge-unstar").bounding_box()
     assert note["y"] == star["y"] and note["height"] == star["height"]
     assert star["x"] - note["x"] - note["width"] >= 5
+    expect(panel.locator(".knowledge-unstar")).to_have_css("opacity", "0")
+    panel.locator(".knowledge-note").hover()
+    expect(panel.locator(".knowledge-unstar")).to_have_css("opacity", "1")
+    assert panel.locator(".knowledge-note").bounding_box() == note
     panel.locator(".knowledge-unstar").click()
     expect(panel.locator(".knowledge-note")).to_have_count(0)
     bar.get_by_role("button", name="标签").click()
