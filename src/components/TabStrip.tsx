@@ -18,7 +18,7 @@ import {
 } from "../workspace"
 import { FavoriteMenuItem } from "./FavoriteMenuItem"
 import { FloatingMenu } from "./FloatingMenu"
-import { IconChevronLeft, IconChevronRight, IconPlus } from "./icons"
+import { IconClose, IconChevronLeft, IconChevronRight, IconPlus } from "./icons"
 import { IconTipButton, TipButton } from "./Tip"
 
 type TabMenu = { id: string; anchor: MenuAnchor }
@@ -187,7 +187,7 @@ export function TabStrip() {
                   <span>{label}</span>
                 </TipButton>
                 <TipButton className="tab-close" onClick={() => void closeTab(tab.id)} placement="bottom" tip={t("close")}>
-                  ×
+                  <IconClose width={16} height={16} />
                 </TipButton>
               </div>
             )

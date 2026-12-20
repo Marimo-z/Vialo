@@ -42,7 +42,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.version-history .history-close { font: 21px/1 var(--font-ui); padding: 4px 8px; }
+.version-history .history-close { padding: 0; }
 .version-history button:disabled { opacity: .45; cursor: default; }
 .version-history [role=alert] { padding: 8px 18px; overflow-wrap: anywhere; background: #d857571a; }
 .history-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: minmax(0,1fr); }

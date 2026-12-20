@@ -1,3 +1,4 @@
+import { IconClose } from "./icons"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
@@ -60,7 +61,7 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
       {tags.map((tag, i) => <span className="fm-chip" key={tag}>
         <span title={tag}>{tag}</span>
         <button type="button" aria-label={t("delete") + " " + tag}
-          onMouseDown={event => event.preventDefault()} onClick={() => remove(i)}>×</button>
+          onMouseDown={event => event.preventDefault()} onClick={() => remove(i)}><IconClose width={13} height={13} /></button>
       </span>)}
       <input id="fm-tags" ref={input} className="fm-tags" autoComplete="off" value={draft}
         aria-label={t("fmTags")} role="combobox" aria-autocomplete="list"

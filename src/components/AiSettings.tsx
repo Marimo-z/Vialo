@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton"
 import { Select } from "./Select"
 import { useEffect, useState } from "react"
 import { startAiChat } from "../ai/client"
@@ -141,9 +142,7 @@ function AiModelDialog({
       <div className="settings-ai-dialog" role="dialog" aria-modal="true" aria-label={draft.id ? t("aiEditModel") : t("aiAddModel")} ref={dialog} tabIndex={-1}>
         <header>
           <h4>{draft.id ? t("aiEditModel") : t("aiAddModel")}</h4>
-          <button aria-label={t("close")} onClick={onClose} type="button">
-            ×
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
         <div className="settings-ai-dialog-body">
           <label>

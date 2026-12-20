@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { api } from "../api"
@@ -84,7 +85,7 @@ export function History({ path, current }: { path: string; current: string }) {
           setSettings(!settings)
           setPending(undefined)
         }}>{settings ? (t("historyBack")) : (t("historyRetention"))}</button>
-        <button className="history-close" onClick={() => dialog.current?.close()} aria-label={t("historyClose")}>×</button>
+        <CloseButton className="history-close" onClick={() => dialog.current?.close()} />
       </header>
       {error && <div role="alert" title={error}>
         {error.includes("expired") ? (t("historyExpired")) : t("historyFailed")}
@@ -137,7 +138,7 @@ export function History({ path, current }: { path: string; current: string }) {
           <section aria-busy={busy}>
             {times.length > 0 && <div className="history-modes">
               <button aria-pressed={!compare} onClick={() => setCompare(false)}>{t("historyOriginal")}</button>
-              <button aria-pressed={compare} onClick={() => setCompare(true)}>{t("historyCompare")}</button>
+              <button disabled={text != null && text === current && !compare} aria-pressed={compare} onClick={() => setCompare(true)}>{t("historyCompare")}</button>
             </div>}
             {busy ? <p role="status">{t("historyLoading")}</p>
               : error ? null : text == null ? <p>{t("emptySnapshots")}</p>

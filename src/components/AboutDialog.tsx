@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton"
 import { getVersion } from "@tauri-apps/api/app"
 import { useEffect, useState } from "react"
 import brandMark from "../assets/brand/vialo-mark.svg?raw"
@@ -52,15 +53,10 @@ export function AboutDialog() {
         role="dialog"
         tabIndex={-1}
       >
-        <button
-          aria-label={t("close")}
+        <CloseButton
           className="about-close"
           data-dialog-initial
-          onClick={close}
-          type="button"
-        >
-          ×
-        </button>
+          onClick={close} />
 
         <div className="about-hero">
           <span className="about-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brandMark }} />

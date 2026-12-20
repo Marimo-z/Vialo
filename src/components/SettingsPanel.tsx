@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton"
 import { AiPane } from "./AiSettings"
 import { palettes } from "../themes"
 import { selectPalette } from "../prefs"
@@ -503,9 +504,7 @@ export function SettingsPanel() {
       <div className="dialog settings-dialog" role="dialog" aria-modal="true" aria-label={t("settings")} ref={dialog} tabIndex={-1}>
         <header className="settings-header">
           <h2>{t("settings")}</h2>
-          <button aria-label={t("close")} className="settings-close" onClick={close} type="button">
-            ×
-          </button>
+          <CloseButton className="settings-close" onClick={close} />
         </header>
         <div className="settings-search">
           <input
