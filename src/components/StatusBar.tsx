@@ -155,11 +155,11 @@ export function StatusBar() {
         <IconTipButton disabled={activeId === GUIDE_ID} aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
           <IconReadOnly />
         </IconTipButton>
-        {path && activeId !== GUIDE_ID && <History key={path} path={path} />}
-        {status && activeId !== GUIDE_ID ? <span className="status-note">{status}</span> : null}
+        {status && activeId !== GUIDE_ID ? <span className="status-note" role="status" title={status}>{status}</span> : null}
       </div>
       <div className="status-right">
         <div className="status-group">
+          {path && activeId !== GUIDE_ID && <History key={path} path={path} current={text} />}
           <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
             {autoSave ? t("autoSave") : t("manualSave")}
           </TipButton>

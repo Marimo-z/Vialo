@@ -197,6 +197,10 @@ export const api = {
   readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
   writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false) =>
     invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory }),
+  workspaceFavorites: (root: string, paths?: string[]) =>
+    invoke<{ paths: string[] | null; missing: string[] }>("workspace_favorites", { root, paths }),
+  previewRetention: (path: string, preview: { days: number; count: number; mb: number }) =>
+    invoke<number>("note_history", { path, preview }),
   history: (path: string, time?: number, settings?: { days: number; count: number; mb: number }) =>
     invoke<{ times: number[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
   createEntry: (parent: string, name: string, isDir: boolean) =>

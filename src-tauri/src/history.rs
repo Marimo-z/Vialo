@@ -69,7 +69,8 @@ fn entries(dir: &Path) -> Result<Vec<Version>, String> {
     list.sort_by_key(|v| std::cmp::Reverse(v.time));
     Ok(list)
 }
-fn prune(dir: &Path, lim: Limits) -> Result<(), String> {
+fn removals(dir: &Path, lim: Limits) -> Result<Vec<u64>, String> {
+    let mut times = Vec::new();
     let mut used = 0;
     let mut counts = std::collections::HashMap::new();
     let mut exhausted = false;
@@ -81,15 +82,22 @@ fn prune(dir: &Path, lim: Limits) -> Result<(), String> {
             exhausted = true;
         }
         if expired || exhausted {
-            let body = dir.join(format!("{}.txt", v.time));
-            if body.exists() {
-                fs::remove_file(body).map_err(|e| e.to_string())?;
-            }
-            fs::remove_file(dir.join(format!("{}.meta", v.time))).map_err(|e| e.to_string())?;
+            times.push(v.time);
         } else {
             *count += 1;
             used += v.size;
         }
+    }
+    Ok(times)
+}
+
+fn prune(dir: &Path, lim: Limits) -> Result<(), String> {
+    for time in removals(dir, lim)? {
+        let body = dir.join(format!("{time}.txt"));
+        if body.exists() {
+            fs::remove_file(body).map_err(|e| e.to_string())?;
+        }
+        fs::remove_file(dir.join(format!("{time}.meta"))).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -176,6 +184,7 @@ pub fn note_history(
     path: String,
     time: Option<u64>,
     settings: Option<Limits>,
+    preview: Option<Limits>,
 ) -> Result<serde_json::Value, String> {
     let _guard = WRITE.lock().map_err(|_| "lock")?;
     let path = files::resolve_allowed(
@@ -183,12 +192,16 @@ pub fn note_history(
         Path::new(&path),
     )?;
     let dir = root(&app)?;
-    if let Some(l) = settings {
+    let dry_run = preview.is_some();
+    if let Some(l) = preview.or(settings) {
         if !(1..=3650).contains(&l.days)
             || !(1..=10000).contains(&l.count)
             || !(1..=100000).contains(&l.mb)
         {
             return Err("invalid limits".into());
+        }
+        if dry_run {
+            return Ok(serde_json::json!(removals(&dir, l)?.len()));
         }
         files::atomic_write(&dir.join("limits.json"), &serde_json::to_vec(&l).unwrap())?;
     }
@@ -227,6 +240,9 @@ mod tests {
         snapshot(dir, &dir.join("one.md"), &vec![b'a'; 600_000]).unwrap();
         snapshot(dir, &dir.join("two.md"), &vec![b'b'; 600_000]).unwrap();
         assert!(!dir.join("1.txt").exists());
+        let plan = removals(dir, Limits { mb: 1, ..Limits::default() }).unwrap();
+        assert_eq!(plan.len(), 1);
+        assert_eq!(entries(dir).unwrap().len(), 2);
         prune(
             dir,
             Limits {
