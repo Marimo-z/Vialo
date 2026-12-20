@@ -1,6 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app"
 import { useEffect, useState } from "react"
-import brandIcon from "../assets/brand/vialo-icon.svg"
+import brandMark from "../assets/brand/vialo-mark.svg?raw"
 import { api } from "../api"
 import { t } from "../i18n"
 import { LINKS } from "../links"
@@ -63,7 +63,7 @@ export function AboutDialog() {
         </button>
 
         <div className="about-hero">
-          <img alt="" className="about-icon" draggable={false} height={80} src={brandIcon} width={80} />
+          <span className="about-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brandMark }} />
           <div className="about-hero-copy">
             <div className="about-title-row">
               <h2 className="about-name">Vialo</h2>

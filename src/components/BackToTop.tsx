@@ -20,11 +20,13 @@ export function BackToTop({ id, split }: { id: string; split: boolean }) {
 
   if (!visible) return null
   return (
-    <button className="preview-top" type="button" aria-label={t("backToTop")} title={t("backToTop")}
+    <button className="preview-top" type="button" aria-label={t("backToTop")}
       onClick={() => {
         for (const pane of panes.current) pane.scrollTop = 0
       }}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 4h14M6 14l6-6 6 6M12 8v12" />
+      </svg>
     </button>
   )
 }
