@@ -118,8 +118,14 @@ function stageSecondSection() {
   flushSync(() => host.querySelectorAll<HTMLButtonElement>(".outline-ai")[1].click())
 }
 
-function generate(result = "Improved **second**") {
+function submitPolish() {
   flushSync(() => button("aiPolishDefault").click())
+  expect(handlers).toHaveLength(0)
+  flushSync(() => host.querySelector<HTMLButtonElement>(".ai-composer-actions .primary")!.click())
+}
+
+function generate(result = "Improved **second**") {
+  submitPolish()
   flushSync(() => {
     handlers.at(-1)!.onChunk(result)
     handlers.at(-1)!.onDone()
@@ -150,7 +156,7 @@ it("locates a duplicate in the split view, stages its own body, compares Markdow
 
 it("disables writing on another tab, read-only mode, edited text, or after a reload", () => {
   stageSecondSection()
-  flushSync(() => button("aiPolishDefault").click())
+  submitPolish()
   flushSync(() => useWorkspace.setState({ activeId: otherId }))
   flushSync(() => {
     handlers[0].onChunk("Suggestion")
@@ -177,7 +183,7 @@ it("disables writing on another tab, read-only mode, edited text, or after a rel
 
 it("locks controls while streaming and ignores old chunks after stopping and retrying", async () => {
   stageSecondSection()
-  flushSync(() => button("aiPolishDefault").click())
+  submitPolish()
   expect(button("aiChat").disabled).toBe(true)
   expect(button("aiPolishDefault").disabled).toBe(true)
   flushSync(() => handlers[0].onChunk("Partial"))

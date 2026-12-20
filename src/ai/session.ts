@@ -178,7 +178,7 @@ export const useAiSession = create<AiSessionState>((set, get) => ({
     await get().saveConfig({ ...get().config, prompts })
   },
   setMode(mode) {
-    if (get().busy) return
+    if (get().busy || get().mode === mode) return
     set({ mode, error: null, chapter: mode === "polish" ? get().chapter : null })
   },
   setContextMode(contextMode) {

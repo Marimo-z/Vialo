@@ -1,3 +1,4 @@
+import { AiControls } from "./AiControls"
 import { Select } from "./Select"
 import { createPortal } from "react-dom"
 import { FloatingMenu } from "./FloatingMenu"
@@ -6,7 +7,7 @@ import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useSyncExt
 import { applyAiText, editorSnapshot, sourceStatus, type AiSource } from "../ai/apply"
 import { resolveContext } from "../ai/context"
 import { savedConversation, useAiSession } from "../ai/session"
-import { CONTEXT_CHAR_LIMIT, providerLabel, type AiContextMode, type AiMode, type AiPolishKind } from "../ai/types"
+import { CONTEXT_CHAR_LIMIT, providerLabel } from "../ai/types"
 import { editorBridge } from "../editor/bridge"
 import { enhanceMermaid } from "../editor/diagrams"
 import { renderMarkdown } from "../export/markdown"
@@ -84,7 +85,6 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
   const config = useAiSession((state) => state.config)
   const mode = useAiSession((state) => state.mode)
   const contextMode = useAiSession((state) => state.contextMode)
-  const polishKind = useAiSession((state) => state.polishKind)
   const messages = useAiSession((state) => state.messages)
   const conversationId = useAiSession(state => state.conversationId)
   const [moreAnchor, setMoreAnchor] = useState<DOMRect | null>(null)
@@ -140,26 +140,6 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
 
 
 
-  const modes: { id: AiMode; label: string }[] = [
-    { id: "chat", label: t("aiChat") },
-    { id: "write", label: t("aiWrite") },
-    { id: "polish", label: t("aiPolish") },
-  ]
-  const contexts: { id: AiContextMode; label: string }[] = [
-    { id: "selection", label: t("aiContextSelection") },
-    { id: "paragraph", label: t("aiParagraph") },
-    { id: "section", label: t("aiCurrentSection") },
-    { id: "document", label: t("aiContextDocument") },
-    { id: "none", label: t("aiContextNone") },
-  ]
-  const polishKinds: { id: AiPolishKind; label: string }[] = [
-    { id: "polish", label: t("aiPolishDefault") },
-    { id: "concise", label: t("aiPolishConcise") },
-    { id: "formal", label: t("aiPolishFormal") },
-    { id: "expand", label: t("aiPolishExpand") },
-    { id: "fix", label: t("aiPolishFix") },
-  ]
-
   const empty = !config.providers.length
   const visibleRequest = request?.mode === mode && (mode !== "chat" || request.source?.id === activeId) ? request : null
   const contextSnapshot = chapter ?? snapshot
@@ -178,6 +158,16 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     readOnly || !contextSnapshot.selection.trim() || contextSnapshot.selection.length > CONTEXT_CHAR_LIMIT ||
     Boolean(chapterHint)
   )
+  const retryButton = visibleRequest && !busy && (
+    <button className="ai-retry" disabled={!canRetry} onClick={() => void useAiSession.getState().retry()} type="button">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
+      </svg>
+      {t("aiRetry")}
+    </button>
+  )
+  const sendLabel = t(busy ? "aiStop" : mode === "polish" ? "aiPolish" : "aiSend")
   const displayedError = error
 
   const contextHint = (() => {
@@ -193,7 +183,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     const count = (busy && visibleRequest ? contextChars : liveContext.chars).toLocaleString()
     const cut = busy && visibleRequest ? truncated : liveContext.truncated
     if (selectedContext === "section" || selectedContext === "paragraph") {
-      return contexts.find(item => item.id === selectedContext)?.label + " · " + count + (cut ? " …" : "")
+      return t(selectedContext === "section" ? "aiCurrentSection" : "aiParagraph") + " · " + count + (cut ? " …" : "")
     }
     return t(selectedContext === "selection"
       ? (cut ? "aiContextHintSelectionCut" : "aiContextHintSelection")
@@ -219,7 +209,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
       if (useAiSession.getState().busy) clearReferences()
       return
     }
-    if (!translating) return void session.send(editorSnapshot())
+    if (!translating) return void session.send(chapter ?? editorSnapshot())
     const prompt = "Detect the source language and translate the supplied text into " + target.trim() +
       ". Preserve Markdown structure, code, formulas and link destinations. Return only the translation."
     void session.send({ ...editorSnapshot(), prompt })
@@ -282,6 +272,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
             <Select
               aria-label={t("aiActiveProvider")}
               className="ai-provider-select"
+              title={provider ? providerLabel(provider) : undefined}
               disabled={busy || !config.providers.length}
               onChange={(event) => void useAiSession.getState().setActiveProvider(event.target.value)}
               value={provider?.id ?? ""}
@@ -355,72 +346,20 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
           </div>
         ) : (
           <>
-            <div className="ai-mode-row">
-              {modes.map((item) => (
-                <button
-                  disabled={busy}
-                  aria-pressed={mode === item.id}
-                  className={mode === item.id ? "is-on" : undefined}
-                  key={item.id}
-                  onClick={() => useAiSession.getState().setMode(item.id)}
-                  type="button"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {!referencesOpen && !chapter && mode !== "polish" ? (
-              <div className="ai-chip-row">
-                {contexts.map((item) => (
-                  <button
-                    className={contextMode === item.id ? "is-on" : undefined}
-                    disabled={busy}
-                    aria-pressed={contextMode === item.id}
-                    key={item.id}
-                    onClick={() => useAiSession.getState().setContextMode(item.id)}
-                    type="button"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {!referencesOpen && !chapter ? <div className="ai-context-hint" role="status">{contextHint}</div> : null}
-
-            {mode === "polish" ? (
-              <div className="ai-chip-row">
-                {polishKinds.map((item, index) => (
-                  <button
-                    className={polishKind === item.id ? "is-on" : undefined}
-                    ref={index === 0 ? chapterAction : undefined}
-                    disabled={busy || polishBlocked}
-                    key={item.id}
-                    onClick={() => void useAiSession.getState().runPolish(item.id, chapter ?? editorSnapshot())}
-                    type="button"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            {!referencesOpen && attached && <details className="ai-attached">
-              <summary>{t("aiShowContext")}</summary>
-              <pre>{attached}</pre>
-            </details>}
-
-            {mode === "write" ? (
-              <div className="ai-chip-row">
-                <button
-                  disabled={busy}
-                  onClick={() => void useAiSession.getState().continueWriting(editorSnapshot())}
-                  type="button"
-                >
-                  {t("aiContinue")}
-                </button>
-              </div>
-            ) : null}
+            <AiControls referencesOpen={referencesOpen} chapterAction={chapterAction} />
+            {!referencesOpen && (attached ? (
+              <details className="ai-attached">
+                <summary>
+                  {!chapter && <span role="status">{contextHint}</span>}
+                  <span className="ai-preview-toggle">{t("aiShowContext")}
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
+                      <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                    </svg>
+                  </span>
+                </summary>
+                <pre>{attached}</pre>
+              </details>
+            ) : !chapter && <div className="ai-context-hint" role="status">{contextHint}</div>)}
 
             <div className="ai-thread" ref={thread} onScroll={event => {
               const node = event.currentTarget
@@ -447,6 +386,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               {displayedError ? (
                 <div className="ai-error" role="alert">
                   <span>{displayedError === "no-provider" ? t("aiNoProvider") : displayedError}</span>
+                  {retryButton}
                 </div>
               ) : null}
               <div aria-hidden="true" />
@@ -458,7 +398,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               setAway(false)
             }}>{t("aiLatest")}</button>}
 
-            {!busy && (showDraft || chatResult && mode === "chat" || canRetry || displayedError && visibleRequest) ? (
+            {!busy && (showDraft || chatResult && mode === "chat") ? (
               <div className="ai-result-actions">
                 {resultHint && (resultSource || showDraft && complete || mode === "chat" && chatResult) ? (
                   <p className="ai-context-hint is-warning" role="status">{resultHint}</p>
@@ -483,9 +423,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                   {showDraft ? (
                     <button onClick={() => useAiSession.getState().clearDraft()} type="button">{t("aiDismissDraft")}</button>
                   ) : null}
-                  {visibleRequest ? (
-                    <button disabled={!canRetry} onClick={() => void useAiSession.getState().retry()} type="button">{t("aiRetry")}</button>
-                  ) : null}
+                  {!displayedError && retryButton}
                 </div>
               </div>
             ) : null}
@@ -559,6 +497,16 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                 value={translating ? target : input}
               />
               <div className="ai-composer-actions">
+                {mode === "write" && <div className="ai-tools">
+                  <button className="ai-tool-trigger" type="button" disabled={busy} title={t("aiContinue")}
+                    onClick={() => void useAiSession.getState().continueWriting(editorSnapshot())}>
+                    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 5h18M3 11h11M3 17h6M13 17h8m-4-4 4 4-4 4" />
+                    </svg>
+                    <span>{t("aiContinue")}</span>
+                  </button>
+                </div>}
                 {!chapter && mode === "chat" && <div className="ai-tools">
                   <button type="button" className="ai-tool-trigger" disabled={busy} aria-expanded={!!selected}
                     aria-controls={selected ? "ai-commands" : undefined}
@@ -580,18 +528,18 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
                     else useAiSession.getState().setInput("")
                     composer.current?.focus()
                   }}>
-                  <IconTrash width={14} height={14} /><span>{t("aiClear")}</span>
+                  <IconTrash width={16} height={16} viewBox="1.5 1.25 13 13" strokeWidth={1.5} /><span>{t("aiClear")}</span>
                 </TipButton>
-                <TipButton className={busy ? "ghost" : "primary"} tip={t(busy ? "aiStop" : "aiSend")}
+                <TipButton className={busy ? "ghost" : "primary"} tip={sendLabel}
                   disabled={busy ? stopping : blocked}
                   onClick={() => {
                     if (busy) void useAiSession.getState().stop()
                     else sendComposer()
                   }}>
-                  <span>{t(busy ? "aiStop" : "aiSend")}</span>
-                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16">
+                  <span>{sendLabel}</span>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
                     {busy ? <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" /> :
-                      <path d="M8 14V2m-5 5 5-5 5 5" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
+                      <path d="M8 1.5 13.6 14.2 8 12 2.4 14.2Z" stroke="currentColor" fill="none" strokeWidth="1.9" strokeLinejoin="round" />}
                   </svg>
                 </TipButton>
               </div>

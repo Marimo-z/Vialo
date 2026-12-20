@@ -121,14 +121,21 @@ export function References({searchRequest,items,change,pending,setPending,focusC
         <button type="button" onClick={finish}>{zh?"输入指令":"Write prompt"} ⇥</button>
       </footer>
     </div>}
-    <div className="ref-tags">
-      <button type="button" className="translation-tag" aria-expanded={panel==="search"}
-        onClick={()=>setPanel(panel==="search"?null:"search")}>+ {t("aiReferences")}</button>
+    <div className="ref-actions">
+      <button type="button" className="ref-add" aria-expanded={panel==="search"}
+        onClick={()=>setPanel(panel==="search"?null:"search")}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16">
+          <path d="M3 8h10M8 3v10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+        {t("aiReferences")}
+      </button>
+      <button type="button" className="ref-cancel" onClick={()=>{cancel();focusComposer()}}>{zh?"退出引用":"Cancel references"}</button>
+    </div>
+    {items.length > 0 && <div className="ref-tags">
       {items.map(item=><button type="button" key={item.name} disabled={pending} className="ref-chip"
         title={item.name} aria-label={(zh?"移除 ":"Remove ")+item.name} onClick={()=>remove(item.name)}>
         <span>{item.name}</span> ×</button>)}
-      <button type="button" className="ref-cancel" onClick={()=>{cancel();focusComposer()}}>{zh?"退出引用":"Cancel references"}</button>
-    </div>
+    </div>}
     {items.length>0 && <button type="button" className="ref-review" disabled={pending}
       onClick={()=>setPanel(panel==="review"?null:"review")}>
       {zh?"仅引用所选文档 · 编辑节选":"Only selected notes · Edit excerpts"}{truncated ? (zh?"（已截取）":" (trimmed)"):""}
