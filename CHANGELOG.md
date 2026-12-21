@@ -1,4 +1,4 @@
-## Vialo 1.3.0 · Windows x64
+## Vialo 1.3.0 · Windows x64 / macOS Universal
 
 本次更新加入选区翻译、Windows 拼写检查和编辑位置导航，并改进文件冲突处理与工作区搜索。
 
@@ -26,4 +26,20 @@ Windows x64 · `Vialo_1.3.0_x64-setup.exe`
 
 SHA-256 · `f09aaa05b847cd93ffbc2c62bd53ac79794216e83cc912d90ca3ba5ee078b025`
 
-[macOS Universal · 1.2.0](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg)
+[macOS Universal · 1.3.0](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg)
+
+SHA-256 · `a198afa7a624a88bc8d908f808f704d34fdd17115000fdb78288173ef6bc0804`
+
+支持 Apple Silicon 和 Intel。Windows 词典选择仅适用于 Windows，Mac 使用系统拼写检查。两个 Mac 安装包均为临时签名，未经 Apple 公证。
+
+Both Mac builds support Apple Silicon and Intel. macOS uses system spell checking. Dictionary selection is Windows-only. Both builds are ad-hoc signed and have not been notarized by Apple.
+
+## Vialo 1.2.0 · macOS Universal
+
+[macOS Universal · 1.2.0](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) · `1b29b79`
+
+此构建与更新后的 Windows 1.2.0 使用相同源码，包含工作区收藏、标签、反向引用、历史版本对比与恢复，以及 AI 引用和润色改进。
+
+Rebuilt from the same source as the updated Windows 1.2.0 release, with favorites, tags, backlinks, version comparison and recovery, and improved AI references and polishing.
+
+SHA-256 · `973a6a706dde3412e22ce562a4a9b232f309639a734d3ac2a74161eec5827f70`
