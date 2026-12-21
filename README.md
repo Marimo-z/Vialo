@@ -5,7 +5,13 @@
 <h1 align="center">Vialo</h1>
 
 <p align="center">
-  <strong>A lightweight Markdown editor for focused writing.</strong>
+  A lightweight Markdown editor for focused writing.<br />Write intuitively, keep your documents portable, and give every idea room to take shape.
+</p>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
+  <img alt="GitHub release" src="https://img.shields.io/github/v/release/Marimo-z/Vialo" />
 </p>
 
 <p align="center">
@@ -13,95 +19,91 @@
 </p>
 
 <p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
-  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
-  <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-informational" />
-</p>
-
-<p align="center">
   <a href="https://vialo.marimo.top/en/">Website</a> ·
   <a href="https://github.com/Marimo-z/Vialo/releases/latest">Download</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/Marimo-z/Vialo/issues">Issues</a> ·
-  <a href="LICENSE">MIT License</a>
+  <a href="#features">Features</a> ·
+  <a href="#development">Development</a>
 </p>
 
-## Overview
+![Vialo in light mode](docs/screenshots/product-light.png)
 
-Open a folder on Windows or macOS and start writing. Vialo keeps your notes as plain Markdown files on your computer. As you write, the syntax appears near the cursor while the rest of the page stays formatted.
+![Vialo in dark mode](docs/screenshots/product-dark.png)
 
 ## Installation
 
-| Platform | Download 1.3.0 | Instructions |
+**Vialo 1.3.0** · [Checksums](CHANGELOG.md#downloads) · [All releases](https://github.com/Marimo-z/Vialo/releases)
+
+| Platform | Architecture | Installer |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | Run the installer, choose a language and follow the prompts. |
-| macOS · Apple Silicon / Intel | [DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | Open the disk image and drag Vialo into Applications. |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) |
+| macOS | Apple Silicon / Intel | [DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) |
 
-<a id="macos"></a>
+On Windows, run the installer. On macOS, open the disk image and drag Vialo into Applications.
 
-> **First launch on macOS** — This build is not notarized by Apple. If macOS blocks it, check the [installer checksum](CHANGELOG.md#downloads). If you trust the source, find Vialo in **System Settings → Privacy & Security** and choose **Open Anyway**.
-
-The interface is available in Simplified Chinese, Traditional Chinese, English, Japanese and Korean.
-
-## Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/product-light.png" alt="Vialo in light mode" />
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/product-dark.png" alt="Vialo in dark mode" />
-</p>
+> [!IMPORTANT]
+> Apple has not notarized this build. If macOS blocks it, verify the [installer checksum](CHANGELOG.md#downloads) first. If you trust the source, find Vialo under **System Settings → Privacy & Security** and choose **Open Anyway**.
 
 ## Features
 
-- **Editing and reading** — Live rendering, source editing, and split preview, each with a read-only mode.
-- **Workspace** — File tree, tabs, document outline, and full-text search with highlighted matches.
-- **Writing tools** — Find and replace, word count, focus mode, and typewriter mode.
-- **Markdown** — Tables, task lists, syntax highlighting, KaTeX math, and Mermaid diagrams.
-- **Saving and recovery** — Optional autosave and crash recovery to separate drafts.
-- **Export** — Save as HTML or use the system print dialog to create a searchable PDF.
-- **AI assistance** — Revise a selection or section and review changes before applying them.
-- **Linked notes** — Organize notes with favorites, tags and backlinks. Compare local snapshots and restore a draft.
-- **Translation** — Configure an AI model to translate selected text in a floating card.
+| Area | Capabilities |
+| --- | --- |
+| Editing | Live preview, source mode, and split view with synchronized scrolling |
+| Long-form writing | Document outline, focus mode, typewriter mode, and word counts |
+| Formatting | Tables, task lists, drag-and-drop images, and relative image paths |
+| Technical writing | Syntax highlighting, KaTeX equations, and Mermaid diagrams |
+| Workspace | Local folders, tabs, quick open, and navigation between editing positions |
+| Linked notes | YAML front matter, favorites, tags, relative link completion, and backlinks |
+| Full-text search | Folder filters, case sensitivity, and regular expressions, including unsaved edits |
+| Export | HTML and searchable PDF via the system print dialog |
 
-## Themes
+### Version history and conflicts
 
-<p align="center">
-  <img src="docs/screenshots/logo-theme.png" alt="Six built-in Vialo themes" />
-</p>
+Compare local snapshots and restore an earlier version as a separate draft. If another app changes a file while you edit it, review the differences before keeping your draft, saving a copy, or reloading from disk.
 
-- **Light** — Paper · Pure · Sage
-- **Dark** — Dusk · Ocean · Ink
+### Proofreading and translation
 
-Choose separate light and dark palettes that switch with your system. Customize fonts, line spacing, text width, or CSS.
+English spell checking is off by default. On Windows and macOS, enable it in the status bar and choose an installed English dictionary or Smart check. Right-click a marked word to replace it, ignore it once or throughout the open document, or add it to your local dictionary. Manage saved words in Editor settings.
 
-<a id="security--privacy"></a>
+Connect a model in **Preferences → AI Settings** to translate selections, review suggested revisions, or reference multiple documents. You can edit excerpts before sending them.
 
-## Privacy
+## Data and privacy
 
-Documents are stored locally as Markdown files. Optional AI requests send your prompt and attached text to the provider you configure. API keys are stored in the system keychain.
+Editing, search, and version recovery run locally. AI requests send your instructions, selected text, and attached excerpts to your chosen provider. API keys stay in the system keychain.
+
+## Appearance and languages
+
+![Six built-in Vialo themes](docs/screenshots/logo-theme.png)
+
+- **Light** · Paper · Pure · Sage
+- **Dark** · Dusk · Ocean · Ink
+
+Choose a palette for each system appearance. Adjust the font, text size, line spacing, and column width, or use custom CSS. Interface zoom ranges from 80% to 150%.
+
+Vialo includes English, Simplified Chinese, Traditional Chinese, Japanese, and Korean interfaces. You can also import a custom language pack.
+
+---
 
 ## Development
 
-**Stack** — Tauri 2, Rust, React 19, TypeScript, Vite, Zustand, CodeMirror 6, markdown-it
+Vialo uses Tauri 2 and Rust for the desktop shell, with React 19, TypeScript, Vite, and Zustand on the frontend. CodeMirror 6 powers the editor and markdown-it renders Markdown.
 
-### Prerequisites
+- **All platforms** · [Node.js](https://nodejs.org/) (`^20.19.0 || >=22.12.0`) and [stable Rust](https://rustup.rs/)
+- **Windows** · WebView2 and MSVC Build Tools
+- **macOS** · Xcode Command Line Tools
 
-- [Node.js](https://nodejs.org/) `^20.19.0 || >=22.12.0` · [Rust](https://rustup.rs/) stable
-- Windows — WebView2, MSVC Build Tools
-- macOS — Xcode Command Line Tools
+Run these commands from the repository root.
 
-| Task | Command |
-| --- | --- |
-| Install dependencies | `npm ci` |
-| Run desktop app | `npm run tauri dev` |
-| Run frontend only | `npm run dev` |
-| Build desktop app | `npm run tauri build` |
+```bash
+npm ci
+npm run tauri dev
+```
 
-### Project structure
+Run `npm run dev` for the frontend alone or `npm run tauri build` to build a desktop installer.
+
+<details>
+<summary>Project structure</summary>
 
 | Path | Contents |
 | --- | --- |
@@ -112,7 +114,9 @@ Documents are stored locally as Markdown files. Optional AI requests send your p
 | [src-tauri/src/](src-tauri/src/) | File operations, settings, and native integration |
 | [website/](website/) | Website |
 
-### Contributing
+</details>
+
+## Contributing
 
 For substantial changes, open an [issue](https://github.com/Marimo-z/Vialo/issues) first. Run these checks before submitting a pull request.
 

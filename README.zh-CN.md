@@ -5,7 +5,13 @@
 <h1 align="center">Vialo</h1>
 
 <p align="center">
-  <strong>轻量、专注的 Markdown 编辑器</strong>
+  一款轻量、专注的 Markdown 编辑器；<br />让写作保持直观，让文档保持自由，让每一个想法都能自然沉淀。
+</p>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
+  <img alt="GitHub release" src="https://img.shields.io/github/v/release/Marimo-z/Vialo" />
 </p>
 
 <p align="center">
@@ -13,95 +19,91 @@
 </p>
 
 <p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
-  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
-  <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-informational" />
-</p>
-
-<p align="center">
   <a href="https://vialo.marimo.top/zh/">官网</a> ·
   <a href="https://github.com/Marimo-z/Vialo/releases/latest">下载</a> ·
   <a href="CHANGELOG.zh-CN.md">更新日志</a> ·
   <a href="https://github.com/Marimo-z/Vialo/issues">反馈</a> ·
-  <a href="LICENSE">MIT 许可证</a>
+  <a href="#核心功能">核心功能</a> ·
+  <a href="#本地开发">本地开发</a>
 </p>
 
-## 概览
+![Vialo 浅色界面](docs/screenshots/product-light.png)
 
-在 Windows 或 macOS 上打开一个文件夹，就能用 Vialo 写作。笔记以普通 Markdown 文件保存在本地。写作时，光标附近显示语法，其他段落保留排版。
+![Vialo 深色界面](docs/screenshots/product-dark.png)
 
-## 安装
+## 下载与安装
 
-| 平台 | 下载 1.3.0 | 安装方法 |
+**Vialo 1.3.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
+
+| 平台 | 架构 | 安装包 |
 | --- | --- | --- |
-| Windows x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | 运行安装程序，选择语言并按提示完成安装。 |
-| macOS · Apple Silicon / Intel | [DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | 打开磁盘映像，将 Vialo 拖入「应用程序」。 |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) |
+| macOS | Apple Silicon / Intel | [DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) |
 
-<a id="macos"></a>
+Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vialo 拖入「应用程序」。
 
-> **macOS 首次启动**　安装包未经 Apple 公证。如果系统拦截，请先核对[安装包校验值](CHANGELOG.zh-CN.md#downloads)。确认来源可信后，前往「系统设置 → 隐私与安全性」，找到 Vialo，选择「仍要打开」。
+> [!IMPORTANT]
+> 当前版本未经 Apple 公证。若 macOS 阻止打开，请先核对[安装包校验值](CHANGELOG.zh-CN.md#downloads)。确认来源可信后，在「系统设置 → 隐私与安全性」中找到 Vialo，选择「仍要打开」。
 
-支持简体中文、繁體中文、English、日本語和 한국어。
+## 核心功能
 
-## 界面截图
+| 场景 | 功能 |
+| --- | --- |
+| 写作 | 即时渲染、源码编辑、分栏预览与双向同步滚动 |
+| 长文 | 章节大纲、专注模式、打字机模式、字数统计 |
+| 排版 | 表格、任务列表、图片拖放与相对路径 |
+| 技术文档 | 代码高亮、KaTeX 公式、Mermaid 图表 |
+| 工作区 | 本地文件夹、多标签页、快速打开、编辑位置回溯 |
+| 文档关联 | YAML 元数据、收藏、标签、相对链接补全、反向链接 |
+| 全文检索 | 支持目录筛选、区分大小写和正则表达式，涵盖未保存的修改 |
+| 导出 | HTML、可搜索的 PDF（通过系统打印） |
 
-<p align="center">
-  <img src="docs/screenshots/product-light.png" alt="Vialo 浅色界面" />
-</p>
+### 版本与冲突
 
-<p align="center">
-  <img src="docs/screenshots/product-dark.png" alt="Vialo 深色界面" />
-</p>
+通过本地快照对比修订记录，将旧版本恢复为独立草稿。若其他应用修改了正在编辑的文件，可对照差异，再选择保留当前稿、另存副本或重新载入。
 
-## 功能
+### 校对与翻译
 
-- **编辑与阅读** — 即时渲染、源码编辑、分栏预览，均支持只读模式。
-- **工作区** — 文件树、多标签页、章节大纲、跨文档搜索与高亮。
-- **写作工具** — 查找替换、字数统计、专注模式和打字机模式。
-- **Markdown** — 表格、任务列表、代码高亮、KaTeX 公式和 Mermaid 图表。
-- **保存与恢复** — 可选自动保存，异常退出后可将未保存内容恢复为独立草稿。
-- **导出** — 支持 HTML 和 PDF。PDF 通过系统打印导出，保留可搜索文本。
-- **AI 辅助** — 修改选区或章节正文，对照原文与建议稿后确认写回。
-- **笔记关联** — 使用收藏、标签和反向引用整理文档，查看历史快照并恢复为草稿。
-- **选区翻译** — 配置 AI 模型后，选中文字即可在浮卡中查看译文。
+英文拼写检查默认关闭。在 Windows 和 macOS 上，可从状态栏手动开启「智能检查」或选择已安装的英语词典。中英文混排时只检查英文单词。右键点击波浪线标出的单词，可替换、忽略此处、在本文中全部忽略或添加到本机个人词典。可在编辑器设置中移除已保存的单词。
 
-## 主题
+在 **偏好设置 → AI 配置** 中接入模型后，可翻译选区、逐段审阅润色建议，或引用多篇文档。发送前可编辑引用片段。
 
-<p align="center">
-  <img src="docs/screenshots/logo-theme.png" alt="Vialo 六款内置主题" />
-</p>
+## 数据与隐私
+
+编辑、检索和版本恢复均在本地完成。使用 AI 功能时，指令、所选正文及引用片段会发送至你指定的服务商。API 密钥保存在系统钥匙串中。
+
+## 外观与语言
+
+![六套内置主题](docs/screenshots/logo-theme.png)
 
 - **浅色**　暖纸 · 素白 · 松墨
 - **深色**　暮色 · 深海 · 墨黑
 
-可分别设置浅色和深色主题，随系统自动切换。支持自定义 CSS、字体、行距和正文宽度。
+浅色与深色主题可独立设置，随系统切换。支持自定义字体、字号、行距、栏宽及 CSS，界面可缩放至 80%–150%。
 
-<a id="security--privacy"></a>
+内置简体中文、繁体中文、英语、日语和韩语界面，支持导入自定义语言包。
 
-## 隐私
+---
 
-文档以本地 Markdown 文件保存。AI 功能可选，发送请求时，指令和附带的正文会传给你配置的服务商。API 密钥保存在系统钥匙串中。
+## 本地开发
 
-## 开发
+桌面端基于 Tauri 2 和 Rust，前端使用 React 19、TypeScript、Vite 和 Zustand。编辑器基于 CodeMirror 6，Markdown 渲染使用 markdown-it。
 
-**技术栈** — Tauri 2, Rust, React 19, TypeScript, Vite, Zustand, CodeMirror 6, markdown-it
+- **通用**　[Node.js](https://nodejs.org/)（`^20.19.0 || >=22.12.0`）和 [Rust 稳定版](https://rustup.rs/)
+- **Windows**　WebView2、MSVC Build Tools
+- **macOS**　Xcode Command Line Tools
 
-### 环境要求
+在仓库根目录运行以下命令，启动桌面开发版。
 
-- [Node.js](https://nodejs.org/) `^20.19.0 || >=22.12.0` · [Rust](https://rustup.rs/) stable
-- Windows — WebView2, MSVC Build Tools
-- macOS — Xcode Command Line Tools
+```bash
+npm ci
+npm run tauri dev
+```
 
-| 操作 | 命令 |
-| --- | --- |
-| 安装依赖 | `npm ci` |
-| 启动桌面端 | `npm run tauri dev` |
-| 仅启动前端 | `npm run dev` |
-| 构建桌面端 | `npm run tauri build` |
+仅调试前端可运行 `npm run dev`。构建桌面安装包请运行 `npm run tauri build`。
 
-### 项目结构
+<details>
+<summary>项目结构</summary>
 
 | 路径 | 内容 |
 | --- | --- |
@@ -112,7 +114,9 @@
 | [src-tauri/src/](src-tauri/src/) | 文件操作、设置与系统集成 |
 | [website/](website/) | 官网 |
 
-### 参与贡献
+</details>
+
+## 参与贡献
 
 重大改动建议先通过 [Issue](https://github.com/Marimo-z/Vialo/issues) 讨论。提交 Pull Request 前请运行以下检查。
 
