@@ -2,16 +2,20 @@ import { useEffect, useRef, useState } from "react"
 import { api } from "../api"
 import { t } from "../i18n"
 import { documents } from "../docs"
-import { pathStartsWith, samePath } from "../lib/paths"
+import { pathStartsWith, joinUnder } from "../lib/paths"
 import { baseName } from "../lib/paths"
 import { searchRanges } from "../lib/search"
 import { useWorkspace } from "../store"
 import { openPathAtLine } from "../workspace"
 
-function snippet(text: string, query: string) {
+function snippet(text: string, query: string, sensitive: boolean, highlight?: [number, number] | null) {
+  if (highlight) {
+    const [start, length] = highlight
+    return <>{text.slice(0, start)}<mark>{text.slice(start, start + length)}</mark>{text.slice(start + length)}</>
+  }
   const parts = []
   let start = 0
-  for (const { from, to } of searchRanges(text, query)) {
+  for (const { from, to } of searchRanges(text, query, sensitive)) {
     parts.push(text.slice(start, from), <mark key={from}>{text.slice(from, to)}</mark>)
     start = to
   }
@@ -21,6 +25,11 @@ function snippet(text: string, query: string) {
 export function SearchPanel() {
   const root = useWorkspace((state) => state.root)
   const query = useWorkspace(state => state.searchQuery)
+  const options = useWorkspace(state => state.searchOptions)
+  const { sensitive, regex, directory } = options
+  const change = (patch: Partial<typeof options>) => useWorkspace.setState({
+    searchOptions: { ...options, ...patch }, searchCache: null, searchScroll: 0,
+  })
   const panel = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   const cache = useWorkspace(state => state.searchCache)
@@ -47,14 +56,20 @@ export function SearchPanel() {
     }
     setBusy(true)
     const timer = window.setTimeout(() => {
+      const scope = directory.trim() ? joinUnder(root, directory.trim()) : root
+      if (!scope || !pathStartsWith(scope, root)) {
+        setFailed(true)
+        setBusy(false)
+        return
+      }
+      const drafts = Object.fromEntries(useWorkspace.getState().tabs
+        .filter(tab => tab.path && pathStartsWith(tab.path, scope) && documents.isDirty(tab.id))
+        .map(tab => [tab.path!, documents.get(tab.id)!.text]))
       void api
-        .searchNotes(root, trimmed)
+        .searchNotes(scope, trimmed, { sensitive, regex, drafts })
         .then((result) => {
           if (token !== request.current) return
-          const edited = useWorkspace.getState().tabs.filter(tab => tab.path && pathStartsWith(tab.path,root) && documents.isDirty(tab.id))
-          const live = edited.flatMap(tab => (documents.get(tab.id)?.text ?? "").split("\n")
-            .flatMap((text,i) => text.toLowerCase().includes(trimmed.toLowerCase()) ? [{text,path:tab.path!,line:i+1}] : []))
-          const hits = [...live, ...result.filter(hit => !edited.some(tab => samePath(tab.path!,hit.path)))]
+          const hits = result
           useWorkspace.setState({ searchCache: { query, hits } })
           setBusy(false)
         })
@@ -69,7 +84,7 @@ export function SearchPanel() {
       ++request.current
       window.clearTimeout(timer)
     }
-  }, [query, root, revision])
+  }, [query, root, revision, options])
 
   useEffect(() => {
     if (panel.current && hits.length) panel.current.scrollTop = useWorkspace.getState().searchScroll
@@ -94,6 +109,11 @@ export function SearchPanel() {
         ref={input}
         value={query}
       />
+      <div className="search-options">
+        <button type="button" data-tip={t("matchCase")} aria-label={t("matchCase")} aria-pressed={sensitive} onClick={() => change({ sensitive: !sensitive })}>Aa</button>
+        <button type="button" data-tip={t("pattern")} aria-label={t("pattern")} aria-pressed={regex} onClick={() => change({ regex: !regex })}>.*</button>
+        <input className="search-input" aria-label={t("scopeDir")} placeholder={t("scopeDir")} value={directory} onChange={event => change({ directory: event.target.value })} />
+      </div>
       {searched && <small className="muted">{t("globalSearchPlaceholder")} · ≤ 2 MB</small>}
       {failed && <p role="alert" className="muted">{t("searchFailed")}</p>}
       {busy || searched ? (
@@ -105,7 +125,7 @@ export function SearchPanel() {
           <button
             className="search-hit"
             key={`${hit.path}:${hit.line}:${hit.text}`}
-            onClick={() => void openPathAtLine(hit.path, hit.line, query.trim())}
+            onClick={() => void openPathAtLine(hit.path, hit.line, query.trim(), sensitive, hit.column)}
             type="button"
           >
             <strong>
@@ -114,7 +134,7 @@ export function SearchPanel() {
                 {t("lineLabel")} {hit.line}
               </span>
             </strong>
-            <span className="search-snippet">{snippet(hit.text, query.trim())}</span>
+            <span className="search-snippet">{snippet(hit.text, query.trim(), sensitive, hit.highlight)}</span>
           </button>
         ))}
       </div>

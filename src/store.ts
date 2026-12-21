@@ -35,6 +35,7 @@ export type DialogAction = {
 
 export type DialogRequest = {
   title: string
+  comparison?: { mine: string; disk: string }
   body?: string
   value?: string
   placeholder?: string
@@ -96,6 +97,7 @@ type WorkspaceState = {
   shortcutsOpen: boolean
   aboutOpen: boolean
   searchCache: { query: string; hits: SearchHit[] } | null
+  searchOptions: { sensitive: boolean; regex: boolean; directory: string }
   searchQuery: string
   searchScroll: number
   root: string | null
@@ -224,6 +226,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   shortcutsOpen: false,
   aboutOpen: false,
   searchCache: null,
+  searchOptions: { sensitive: false, regex: false, directory: "" },
   searchQuery: "",
   searchScroll: 0,
   root: null,
@@ -289,7 +292,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
     set((state) => ({ paletteOpen, paletteMode: mode ?? state.paletteMode })),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),
-  setRoot: (root) => set(state => state.root === root ? state : { root, searchQuery: "", searchScroll: 0, searchCache: null }),
+  setRoot: (root) => set(state => state.root === root ? state : { root, searchOptions: { ...state.searchOptions, directory: "" }, searchQuery: "", searchScroll: 0, searchCache: null }),
   setRecent: (recentRoots) => set({ recentRoots }),
   setTree: (tree) => set({ tree }),
   setExpanded: (path, expanded) => set((state) => ({ expanded: { ...state.expanded, [path]: expanded } })),

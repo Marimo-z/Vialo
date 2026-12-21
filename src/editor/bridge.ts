@@ -8,6 +8,7 @@ export type EditorViewState = {
 }
 
 export type ContextMenuInfo = {
+  spelling?: ReturnType<typeof import("./spelling").spellingAt>
   x: number
   y: number
   fence: FenceInfo | null
@@ -31,7 +32,7 @@ export type EditorHandle = {
   }): void
   insert(text: string): void
   scrollTo(pos: number): void
-  scrollToDocument(id: string, pos: number): void
+  scrollToDocument(id: string, pos: number, scrollTop?: number): void
   getViewState(): EditorViewState
   undo(): void
   redo(): void

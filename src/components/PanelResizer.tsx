@@ -29,7 +29,7 @@ export function PanelResizer({ panel, width, max }: { panel: keyof typeof panelS
   return <div
     role="separator" aria-label={t(panel === "sidebar" ? "sidebar" : "aiPanel")} aria-orientation="vertical"
     aria-controls={`${panel}-panel`} aria-valuenow={width} aria-valuemin={min} aria-valuemax={max}
-    title={t("resizePanelHint")} tabIndex={0} className={panel === "sidebar" ? "sidebar-resizer" : "ai-panel-resizer"}
+    data-tip={t("resizePanelHint")} tabIndex={0} className={panel === "sidebar" ? "sidebar-resizer" : "ai-panel-resizer"}
     onPointerDown={(event) => {
       if (event.button !== 0 || drag.current) return
       event.preventDefault()

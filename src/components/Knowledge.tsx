@@ -147,21 +147,21 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
           if (panel === "favorites") void updateFavorites(root)
           else invalidateIndex([root])
         }}
-          aria-label={needsIndex ? t("refreshIndex") : t("refresh")} title={needsIndex ? t("refreshIndex") : t("refresh")}><IconRefresh width={16} height={16} /></button>}
+          aria-label={needsIndex ? t("refreshIndex") : t("refresh")} data-tip={needsIndex ? t("refreshIndex") : t("refresh")}><IconRefresh width={16} height={16} /></button>}
         {panel === "favorites" && active && <button type="button" className="knowledge-star" aria-pressed={!!starred}
           aria-label={t(starred ? "unstarCurrent" : "starCurrent")}
-          title={t(starred ? "unstarCurrent" : "starCurrent")}
+          data-tip={t(starred ? "unstarCurrent" : "starCurrent")}
           onClick={() => void toggleFavorite(root, active)}>
           <Star filled={!!starred} />
         </button>}
       </header>
-      {panel === "backlinks" && active && <div className="knowledge-target" title={active}>
+      {panel === "backlinks" && active && <div className="knowledge-target" data-tip={active}>
         {noteTitle(active, "")}
       </div>}
       {panel === "tags" && selected && <button className="knowledge-action knowledge-back" onClick={() => setTag("")}>
         <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M10 3 5 8l5 5"/></svg>
         <span>{t("allTags")}</span>
-        <span className="knowledge-selected-tag" title={tag}>#{tag}</span>
+        <span className="knowledge-selected-tag" data-tip-overflow="" data-tip={tag}>#{tag}</span>
       </button>}
       {searchable && <input className="knowledge-filter" type="search" value={filter}
         onChange={event => { tagScroll.current = 0; setFilter(event.target.value) }} placeholder={t("search")} aria-label={t("search") + " " + labels.tags} />}
@@ -170,7 +170,7 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
       }} ref={node => {
         if (node && panel === "tags" && !selected) node.scrollTop = tagScroll.current
       }} data-panel={panel} key={panel + tag + (panel === "backlinks" ? path : "")}>
-        {error && <p role="alert" title={error}>{panel === "favorites" ? t("favoriteFailed") : t("indexFailed")}</p>}
+        {error && <p role="alert" data-tip={error}>{panel === "favorites" ? t("favoriteFailed") : t("indexFailed")}</p>}
         {loading ? <p role="status">{t("loading")}…</p> :
           !count && !error && !searchable && <p>{panel === "favorites"
             ? t("emptyFavorites")
@@ -178,7 +178,7 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
             : t(active ? "emptyBacklinks" : "noWorkspaceNote")}</p>}
         {searchable && !shown.length && <p>{t("noMatches")}</p>}
         {panel === "tags" && !selected && shown.map(([name, notes]) =>
-          <button className="knowledge-tag" title={name} key={name} onClick={event => {
+          <button className="knowledge-tag" data-tip-overflow="" data-tip={name} key={name} onClick={event => {
             tagScroll.current = event.currentTarget.parentElement?.scrollTop ?? 0
             setTag(name)
           }}>
@@ -192,7 +192,7 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
           return <div className="knowledge-row" key={note.path} data-file={note.path}
             data-drop={moving ? (saved.indexOf(drag.from) < saved.indexOf(drag.to) ? "after" : "before") : undefined}>
             {favorite && saved.length > 1 && <button className="knowledge-grip"
-              title={t("favoriteOrder")} aria-label={t("favoriteOrder") + " " + relative}
+              data-tip={t("favoriteOrder")} aria-label={t("favoriteOrder") + " " + relative}
               onPointerDown={event => {
                 if (event.button !== 0) return
                 event.currentTarget.setPointerCapture(event.pointerId)
@@ -219,7 +219,7 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
                 {[3, 8, 13].map(y => <g key={y}><circle cx="4.5" cy={y} r="1.2" /><circle cx="9.5" cy={y} r="1.2" /></g>)}
               </svg>
             </button>}
-            <button className="knowledge-note" disabled={unavailable} title={note.snippet ? note.snippet.before + note.snippet.label + note.snippet.after : note.path}
+            <button className="knowledge-note" disabled={unavailable} data-tip={note.snippet ? note.snippet.before + note.snippet.label + note.snippet.after : note.path}
               aria-current={active && samePath(active, note.path) ? "page" : undefined}
               onClick={() => void (panel === "backlinks" && active ? openBacklink(note.path, active) : openPath(note.path))}>
               <span>{note.title}{note.count && note.count > 1 ? " × " + note.count : ""}</span>
@@ -228,16 +228,16 @@ export function Knowledge({ root, path }: { root: string; path: string | null })
               {(/[\\/]/.test(relative) || note.title !== noteTitle(note.path, "")) && <small>{relative}</small>}
             </button>
             {panel === "favorites" && <button className="knowledge-unstar" aria-label={t("removeFavorite") + " " + relative}
-              title={t("removeFavorite")} onClick={() => void toggleFavorite(root, note.path)}>
+              data-tip={t("removeFavorite")} onClick={() => void toggleFavorite(root, note.path)}>
               <Star filled />
             </button>}
           </div>
         })}
-        {needsIndex && !!index?.skipped.length && <p title={index.skipped.join("\n")}>{t("indexSkipped")} · {index.skipped.length}</p>}
+        {needsIndex && !!index?.skipped.length && <p data-tip={index.skipped.join("\n")}>{t("indexSkipped")} · {index.skipped.length}</p>}
       </div>
     </section>}
     <div className="knowledge-bar" ref={bar}>
-      {(Object.keys(icons) as Panel[]).map(name => <button key={name} title={labels[name]} aria-label={labels[name]}
+      {(Object.keys(icons) as Panel[]).map(name => <button key={name} aria-label={labels[name]}
         aria-expanded={panel === name} aria-controls={panel === name ? "knowledge-panel" : undefined}
         onClick={() => {
           tagScroll.current = 0

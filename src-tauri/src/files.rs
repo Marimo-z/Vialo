@@ -441,6 +441,8 @@ pub fn sanitize_file_name(name: &str) -> Result<String, String> {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHit {
+    pub column: usize,
+    pub highlight: Option<(usize, usize)>,
     pub path: String,
     pub line: u32,
     pub text: String,
@@ -463,19 +465,33 @@ fn should_skip_dir(name: &str) -> bool {
     ) || name.starts_with('.')
 }
 
-pub fn search_notes(
+#[derive(Default, serde::Deserialize)]
+pub struct SearchOptions {
+    pub sensitive: bool,
+    pub regex: bool,
+    pub drafts: std::collections::HashMap<String, String>,
+}
+
+#[cfg(test)]
+fn search_notes(root: &Path, query: &str, limit: usize, still_current: impl FnMut() -> bool) -> Result<Vec<SearchHit>, String> {
+    search_with_options(root, query, limit, SearchOptions::default(), still_current)
+}
+
+pub fn search_with_options(
     root: &Path,
     query: &str,
     limit: usize,
+    options: SearchOptions,
     mut still_current: impl FnMut() -> bool,
 ) -> Result<Vec<SearchHit>, String> {
     let needle = query.trim();
     if limit == 0 || needle.is_empty() {
         return Ok(Vec::new());
     }
-    let needle_lower = needle.to_ascii_lowercase();
-    let fold_ascii = needle.bytes().any(|byte| byte.is_ascii_alphabetic());
-    let mut scratch = String::new();
+    let pattern = if options.regex { needle.to_owned() } else { regex::escape(needle) };
+    let matcher = regex::RegexBuilder::new(&pattern)
+        .case_insensitive(!options.sensitive).size_limit(2_000_000)
+        .build().map_err(|_| "invalid-pattern")?;
     let mut hits = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     let mut checked = 0usize;
@@ -501,31 +517,23 @@ pub fn search_notes(
             if !file_type.is_file() || !is_markdown(&path) {
                 continue;
             }
-            let meta = entry.metadata().map_err(|error| error.to_string())?;
-            if meta.len() > 2 * 1024 * 1024 {
-                continue;
-            }
-            let Ok(bytes) = fs::read(&path) else {
-                continue;
-            };
-            let Ok(text) = decode_utf8(&bytes) else {
-                continue;
+            let bytes;
+            let text = if let Some(draft) = options.drafts.get(&path_string(&path)) {
+                draft.as_str()
+            } else {
+                if entry.metadata().map_or(true, |m| m.len() > 2 * 1024 * 1024) { continue; }
+                let Ok(data) = fs::read(&path) else { continue };
+                bytes = data;
+                let Ok(text) = decode_utf8(&bytes) else { continue };
+                text
             };
             let body = strip_bom(text);
             for (index, line) in body.lines().enumerate() {
                 if index.is_multiple_of(512) && !still_current() {
                     return Ok(Vec::new());
                 }
-                // Chinese-only queries can search the borrowed line directly.
-                let haystack = if fold_ascii {
-                    scratch.clear();
-                    scratch.push_str(line);
-                    scratch.make_ascii_lowercase();
-                    scratch.as_str()
-                } else {
-                    line
-                };
-                if let Some(offset) = haystack.find(&needle_lower) {
+                if let Some(found) = matcher.find(line) {
+                    let offset = found.start();
                     // Keep the first match visible even on long, unwrapped lines.
                     let start = line[..offset]
                         .char_indices()
@@ -533,10 +541,16 @@ pub fn search_notes(
                         .nth(11)
                         .map_or(0, |(i, _)| i);
                     let ellipsis = if start > 0 { "…" } else { "" };
-                    let end = offset + needle.len();
+                    let matched: String = found.as_str().chars().take(120).collect();
+                    let end = offset + matched.len();
                     let before = line[start..offset].trim_start();
                     let after: String = line[end..].chars().take(120).collect();
                     hits.push(SearchHit {
+                        column: line[..offset].encode_utf16().count(),
+                        highlight: options.regex.then(|| (
+                            ellipsis.encode_utf16().count() + before.encode_utf16().count(),
+                            matched.encode_utf16().count(),
+                        )),
                         path: path_string(&path),
                         line: (index + 1) as u32,
                         text: format!(
@@ -621,6 +635,21 @@ mod tests {
         }
         times.sort();
         println!("1000 notes, 100 searches, P95 {:?}", times[94]);
+    }
+
+    #[test]
+    fn search_drafts_with_regex_and_utf16_positions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.md");
+        fs::write(&path, "old").unwrap();
+        let options = SearchOptions {
+            sensitive: true, regex: true,
+            drafts: [(path_string(&path), "😀 foo Foo2".into())].into(),
+        };
+        let hits = search_with_options(dir.path(), r"Foo\d$", 10, options, || true).unwrap();
+        assert_eq!(hits[0].column, 7);
+        assert_eq!(hits[0].highlight, Some((7, 4)));
+        assert!(search_with_options(dir.path(), "[", 10, SearchOptions { regex: true, ..Default::default() }, || true).is_err());
     }
 
     #[test]

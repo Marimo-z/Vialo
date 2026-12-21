@@ -74,6 +74,9 @@ const GROUPS: ShortcutGroup[] = [
   {
     title: "menuView",
     rows: [
+      { label: "zoomIn", shortcut: "Ctrl+Alt++" },
+      { label: "zoomOut", shortcut: "Ctrl+Alt+-" },
+      { label: "zoomReset", shortcut: "Ctrl+Alt+0" },
       { label: "resetTextSize", shortcut: "Ctrl+Shift+0" },
       { label: "sidebar", shortcut: "Ctrl+Shift+B" },
       { label: "filesMode", shortcut: "Ctrl+Shift+1" },

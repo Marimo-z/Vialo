@@ -3,12 +3,14 @@ mod ai_config;
 mod commands;
 mod files;
 mod favorites;
+mod languages;
 mod history;
 mod open_files;
 mod resources;
 mod recovery;
 mod settings;
 mod state;
+mod spelling;
 mod watcher;
 
 use state::AppState;
@@ -31,6 +33,8 @@ pub fn run() {
         .manage(AppState::default())
         .manage(recovery::Recovery::default())
         .manage(open_files::PendingOpenFiles::default())
+        .manage(open_files::PendingDrop::default())
+        .on_window_event(open_files::handle_drop)
         .setup(|#[allow(unused_variables)] app| {
             #[cfg(any(windows, target_os = "linux"))]
             {
@@ -42,7 +46,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             recovery::checkpoint_draft,
             recovery::recover_drafts,
+            spelling::spell_languages,
+            spelling::spell_check,
             commands::pick_folder,
+            open_files::take_drop,
             commands::open_known_root,
             commands::pick_markdown_file,
             commands::open_external_note,
@@ -69,6 +76,9 @@ pub fn run() {
             commands::ai_cancel,
             commands::clear_recent_roots,
             commands::open_themes_folder,
+            languages::language_files,
+            languages::manage_language,
+            languages::language_dialog,
             commands::read_custom_theme,
             open_files::take_pending_open_files,
         ])

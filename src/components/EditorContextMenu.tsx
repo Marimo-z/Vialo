@@ -190,6 +190,17 @@ export function EditorContextMenu() {
         ref={root}
         style={{ left: box.left, top: box.top }}
       >
+        {!locked && menu.spelling?.suggestions.length ? <>
+          <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
+            {menu.spelling.suggestions.map(word => <button key={word} type="button" onClick={() => withView(current => {
+              const issue = menu.spelling
+              if (issue && current.state.doc === issue.doc && !current.state.readOnly) {
+                current.dispatch({ changes: { from: issue.from, to: issue.to, insert: word }, userEvent: "input.replace" })
+              }
+            })}>{word}</button>)}
+          </div>
+          <div className="ctx-sep" />
+        </> : null}
         <div className="ctx-icons" onMouseEnter={() => setSub(null)}>
           <TipButton
             disabled={locked}

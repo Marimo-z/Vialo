@@ -1,3 +1,4 @@
+import { dictionaryExtension, spellingAt, useDictionary } from "./spelling"
 import { noteCompletion } from "./noteCompletion"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
@@ -63,10 +64,11 @@ export function readOnlyExtension(on: boolean): Extension {
 }
 
 export function spellcheckExtension(on: boolean): Extension {
-  return EditorView.contentAttributes.of({
-    spellcheck: on ? "true" : "false",
+  const language = on && useDictionary.getState().language
+  return [EditorView.contentAttributes.of({
+    spellcheck: on && !language ? "true" : "false",
     autocapitalize: "off",
-  })
+  }), language ? dictionaryExtension(language) : on ? fenceSpellcheckOff() : []]
 }
 
 /** Keep fenced and indented code out of the spellchecker when prose checking is on. */
@@ -97,6 +99,10 @@ function fenceSpellcheckDecos(view: EditorView): DecorationSet {
       from,
       to,
       enter(node) {
+        if (["InlineCode", "URL", "Autolink", "HTMLTag"].includes(node.name) && node.to > node.from) {
+          decos.push(Decoration.mark({ attributes: { spellcheck: "false" } }).range(node.from, node.to))
+          return false
+        }
         if (node.name !== "FencedCode" && node.name !== "CodeBlock") return
         const doc = view.state.doc
         const start = doc.lineAt(node.from).number
@@ -110,6 +116,13 @@ function fenceSpellcheckDecos(view: EditorView): DecorationSet {
         return false
       },
     })
+  }
+  for (const { from, to } of view.visibleRanges) {
+    const text = view.state.sliceDoc(from, to)
+    for (const match of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>]+|\S+@\S+/gi)) {
+      const start = from + match.index
+      decos.push(Decoration.mark({ attributes: { spellcheck: "false" } }).range(start, start + match[0].length))
+    }
   }
   return Decoration.set(decos, true)
 }
@@ -241,7 +254,6 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
     previewOptionsCompartment.of(previewOptionsFacet.of(defaultPreviewOptions)),
     behaviorCompartment.of(behaviorExtensions(autoPairOn, smartPasteOn)),
     spellcheckCompartment.of(spellcheckExtension(useWorkspace.getState().spellcheck)),
-    fenceSpellcheckOff(),
     writingKeys,
     ...proseLanguage(initialText),
     fenceLangPicker,
@@ -313,6 +325,7 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
         return true
       },
       contextmenu(event, view) {
+        if (event.shiftKey && useWorkspace.getState().spellcheck) return false
         event.preventDefault()
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos != null) {
@@ -327,6 +340,7 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
           x: event.clientX,
           y: event.clientY,
           fence: fenceAt(view, head),
+          spelling: spellingAt(view, pos ?? head),
         })
         return true
       },

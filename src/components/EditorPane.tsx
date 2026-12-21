@@ -39,6 +39,7 @@ import {
 } from "../editor/format"
 import type { PreviewOptions } from "../editor/livePreview"
 import { tableEditEffect } from "../editor/tableOps"
+import { recordJump } from "../navigation"
 import { createState, editorExtensions, modeEffects, spellcheckCompartment, spellcheckExtension } from "../editor/setup"
 import { activeReadOnly, useWorkspace } from "../store"
 
@@ -62,7 +63,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
   const scrolls = new Map<string, number>()
   const snapshots = new Map<string, StateEffect<unknown>>()
   let currentId: string | null = null
-  let pendingJump: { id: string; pos: number } | null = null
+  let pendingJump: { id: string; pos: number; scrollTop?: number } | null = null
   let sourceMode = false
   let noteDir = ""
   let typewriter = false
@@ -136,7 +137,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
         view.dispatch({ effects, scrollIntoView: false })
       }
 
-      if (!snapshot) {
+      if (!snapshot && pendingJump?.id !== spec.id) {
         const top = spec.viewState?.scrollTop ?? scrolls.get(spec.id) ?? 0
         applyScrollTop(view, top)
         scrolls.set(spec.id, top)
@@ -144,7 +145,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
 
       // React may open the target tab after the link handler returns. Apply
       // its jump only after switching documents and restoring that tab's view.
-      if (pendingJump?.id === spec.id) this.scrollTo(pendingJump.pos)
+      if (pendingJump?.id === spec.id) this.scrollToDocument(spec.id, pendingJump.pos, pendingJump.scrollTop)
       pendingJump = null
       if (restoreFocus) view.focus()
     },
@@ -168,9 +169,17 @@ function createHandle(parent: HTMLElement): EditorHandle {
       })
       view.focus()
     },
-    scrollToDocument(id, pos) {
-      if (currentId === id) this.scrollTo(pos)
-      else pendingJump = { id, pos }
+    scrollToDocument(id, pos, scrollTop) {
+      if (currentId !== id) {
+        pendingJump = { id, pos, scrollTop }
+      } else if (scrollTop !== undefined) {
+        view.dispatch({ selection: { anchor: Math.min(pos, view.state.doc.length) } })
+        applyScrollTop(view, scrollTop)
+        view.focus()
+      } else {
+        if (!pendingJump) recordJump(id)
+        this.scrollTo(pos)
+      }
     },
     getViewState() {
       return {

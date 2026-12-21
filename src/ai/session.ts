@@ -109,7 +109,7 @@ function syncVendorSecrets(providers: AiProvider[], edited: AiProvider, previous
   })
 }
 
-function friendlyError(message: string): string {
+export function friendlyError(message: string): string {
   const lower = message.toLowerCase()
   if (lower.includes("401") || lower.includes("unauthorized") || lower.includes("invalid api key")) {
     return t("aiErrAuth")

@@ -1,3 +1,4 @@
+import { trackNavigation } from "./navigation"
 import { retargetFavorites } from "./favorites"
 import { references, indexNotes, invalidateIndex, updatedLinks } from "./knowledge"
 export { collectMarkdownFiles } from "./knowledge"
@@ -24,7 +25,7 @@ import {
 import { documents } from "./docs"
 import { editorBridge } from "./editor/bridge"
 import { decodeFragment, parseOutline } from "./editor/outline"
-import { bindLocaleReader, explainError, t } from "./i18n"
+import { bindLocaleReader, explainError, languageChoices, loadPacks, t } from "./i18n"
 import {
   baseName,
   bytesToBase64,
@@ -460,10 +461,26 @@ export async function openFile() {
 }
 
 /** Open a file handed over by the OS (Open With / double-click). */
-export async function openExternalPath(path: string) {
+export async function openDroppedItems() {
+  try {
+    const target = activeTab()?.id
+    const { folder, notes, skipped, images = [] } = await api.takeDrop()
+    for (const image of images) {
+      if (target !== activeTab()?.id) break
+      await insertImage(image)
+    }
+    if (folder) await showRoot(folder)
+    if (skipped) toast(t("dropSkipped"))
+    for (const path of notes) await openExternalPath(path, Boolean(folder))
+  } catch (error) {
+    toast(errorMessage(error) === "multiple-folders" ? t("dropOneFolder") : explain(error))
+  }
+}
+
+export async function openExternalPath(path: string, keepRoot = false) {
   try {
     const opened = await api.openExternalNote(path, useWorkspace.getState().root)
-    if (!useWorkspace.getState().root || opened.rootChanged) await showRoot(opened.root)
+    if (!useWorkspace.getState().root || (opened.rootChanged && !keepRoot)) await showRoot(opened.root)
     openTabFromNote(opened.path, opened, true)
   } catch (error) {
     toast(explain(error))
@@ -487,13 +504,14 @@ export async function openPath(path: string) {
   }
 }
 
-export function openPathAtLine(path: string, line: number, query = "") {
+export function openPathAtLine(path: string, line: number, query = "", sensitive = false, column?: number) {
   return openAtPosition(path, text => {
     const lines = text.split("\n")
     const target = Math.max(1, Math.min(line, lines.length))
     let pos = 0
     for (let index = 1; index < target; index += 1) pos += lines[index - 1].length + 1
-    return pos + (searchRanges(lines[target - 1], query)[0]?.from ?? 0)
+    if (column !== undefined) return pos + Math.min(column, lines[target - 1].length)
+    return pos + (searchRanges(lines[target - 1], query, sensitive)[0]?.from ?? 0)
   })
 }
 
@@ -769,6 +787,7 @@ export async function closeTab(id: string) {
   }
   const path = useWorkspace.getState().tabs.find(tab => tab.id === id)?.path
   if (path) closedFiles = [...closedFiles.filter(file => !samePath(file, path)), path].slice(-20)
+  if (id === useWorkspace.getState().activeId) useWorkspace.getState().setTabViews(captureActiveView())
   dropTab(id)
   const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
   useWorkspace.getState().setTabs(tabs)
@@ -810,8 +829,6 @@ export async function closeAllTabs() {
 
 export async function activateTab(id: string) {
   if (useWorkspace.getState().activeId === id) return
-  // Persist the leaving tab's viewport before React swaps the editor document.
-  useWorkspace.getState().setTabViews(captureActiveView())
   useWorkspace.getState().setActive(id)
   syncWindowTitle()
 }
@@ -1069,7 +1086,7 @@ export function cycleLineEnding() {
   if (useWorkspace.getState().autoSave && tab.path) scheduleSave(tab.id)
 }
 
-async function insertImage(file: File) {
+async function insertImage(file: File | { base64: string; mime: string }) {
   if (activeReadOnly(useWorkspace.getState())) return
   const tab = activeTab()
   if (!tab?.path) {
@@ -1083,9 +1100,9 @@ async function insertImage(file: File) {
       view.state.doc === original && !useWorkspace.getState().readOnlyMode &&
       activeTab()?.id === tab.id && activeTab()?.path === tab.path
     if (!canInsert()) return
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const encoded = "base64" in file ? file.base64 : bytesToBase64(new Uint8Array(await file.arrayBuffer()))
     if (!canInsert()) return
-    const relative = await api.writeImage(tab.path, bytesToBase64(bytes), extensionForMime(file.type))
+    const relative = await api.writeImage(tab.path, encoded, extensionForMime("mime" in file ? file.mime : file.type))
     const state = useWorkspace.getState()
     if (!canInsert()) return
     const src = formatImageSrc(relative, tab.path, {
@@ -1219,14 +1236,20 @@ export async function onFilesChanged(paths: string[]) {
       clearSaveTimer(tab.id)
       const choice = await askDialog({
         title: t("conflictTitle"),
+        comparison: { mine: text, disk: note.text },
         body: t("conflictBody"),
         dismissAction: "keep",
         actions: [
+          { id: "copy", label: t("saveAs"), tone: "ghost" },
           { id: "keep", label: t("keepMine"), tone: "ghost" },
           { id: "reload", label: t("reloadDisk"), tone: "primary" },
         ],
       })
       if (!current() || doc.text !== text || doc.lineEnding !== lineEnding) continue
+      if (choice.action === "copy") {
+        await documentWrites.run(tab.id, () => saveAs(tab.id))
+        continue
+      }
       if (choice.action !== "reload") {
         // The user explicitly kept this draft over the observed disk revision.
         // A subsequent external revision must still fail the write precondition.
@@ -1251,7 +1274,7 @@ export async function onFilesChanged(paths: string[]) {
 function captureActiveView() {
   const state = useWorkspace.getState()
   const tab = state.tabs.find((item) => item.id === state.activeId)
-  if (!tab?.path || !editorBridge.current) return state.tabViews
+  if (!tab?.path || !editorBridge.current || editorBridge.current.getDocument?.()?.id !== tab.id) return state.tabViews
   const view = editorBridge.current.getViewState()
   return { ...state.tabViews, [tab.path]: view }
 }
@@ -1378,7 +1401,7 @@ async function restoreDrafts(cancelled: () => boolean) {
 export function startWorkspace() {
   let cancelled = false
   let closing = false
-  const cleanups: Array<() => void> = []
+  const cleanups: Array<() => void> = [trackNavigation()]
   cleanups.push(documents.onContentChange(id => { if (id !== GUIDE_ID) checkpoints.changed(id) }))
 
   configureSessionPersist(() => {
@@ -1442,11 +1465,12 @@ export function startWorkspace() {
 
   void (async () => {
     try {
-      const settings = await api.loadSettings()
+      const [settings, packs] = await Promise.all([api.loadSettings(), api.languageFiles().catch(() => ({}))])
       if (cancelled) return
+      loadPacks(packs ?? {})
       useWorkspace.setState({ palettes: restorePalettes(settings.palettes) })
       useWorkspace.getState().setTheme(settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system")
-      useWorkspace.getState().setLocale(isLocaleChoice(settings.locale) ? settings.locale : "system")
+      useWorkspace.getState().setLocale(isLocaleChoice(settings.locale) && languageChoices().includes(settings.locale) ? settings.locale : "system")
       useWorkspace.getState().setSidebarCollapsed(settings.sidebarCollapsed)
       useWorkspace.getState().setSidebarWidth(settings.sidebarWidth || 260)
       useWorkspace.getState().setToolbarVisible(settings.toolbarVisible ?? true)

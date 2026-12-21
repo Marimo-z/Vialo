@@ -1,12 +1,17 @@
+import { IconRefresh } from "./icons"
+import { IconTipButton } from "./Tip"
+import { LanguageSettings } from "./LanguageSettings"
 import { CloseButton } from "./CloseButton"
 import { AiPane } from "./AiSettings"
 import { palettes } from "../themes"
 import { selectPalette } from "../prefs"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { LOCALE_CHOICES, type ContentWidth, type LineEndingChoice, type LocaleChoice, type ThemeChoice } from "../api"
-import { EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../appearance"
+import { type ContentWidth, type LineEndingChoice, type ThemeChoice } from "../api"
+import { SpellingPreference } from "./Spelling"
+import { setZoom, useZoom, zoomOptions } from "../zoom"
+import { applyCustomTheme, EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "../appearance"
 import { editorBridge } from "../editor/bridge"
-import { localeNativeLabel, t, type Key } from "../i18n"
+import { t, type Key } from "../i18n"
 import { useWorkspace } from "../store"
 import { useDialogFocus } from "./useDialogFocus"
 import {
@@ -29,7 +34,6 @@ import {
   setSpellcheck,
   setImageDotSlash,
   setInlineMath,
-  setLocale,
   setMermaidDiagrams,
   setOpenExportFolder,
   setPreferRelativeImages,
@@ -48,6 +52,17 @@ import {
 
 type Section = "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
 
+const sectionIcons: Record<Section, string> = {
+  file: "M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7m-7 4h5",
+  editor: "M4 5h9M4 10h6M4 15h3M10 20l1-4L20 7l3 3-9 9zM18 9l3 3",
+  image: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zM3 17l6-6 4 4 3-3 5 5M16 8a1 1 0 1 0 0 .1",
+  markdown: "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2zM6 15V9l3 4 3-4v6M17 9v6m-2-2 2 2 2-2",
+  export: "M12 15V3m-4 4 4-4 4 4M4 13v6q0 2 2 2h12q2 0 2-2v-6",
+  appearance: "M12 3a9 9 0 1 0 0 18c3 0-1-5 3-5h2a5 5 0 0 0 4-5c0-4-4-8-9-8zM7 12h.2M10 8h.2M15 8h.2M18 12h.2",
+  general: "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+  ai: "M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 2v6M16 5h6",
+}
+
 const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
     id: "file",
@@ -62,7 +77,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
       "lineEnding",
       "autoPair",
       "smartPaste",
-      "spellcheck",
+      "spellcheck", "spellLanguage",
       "toolbar",
       "focusMode",
       "typewriterMode",
@@ -92,6 +107,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
       "settingsAppearance",
       "menuTheme",
       ...[...palettes.light, ...palettes.dark].map(id => `palette_${id}` as const),
+      "zoom",
       "fontSize",
       "editorFont",
       "monoFont",
@@ -99,17 +115,18 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
       "contentWidth",
       "customTheme",
       "openThemesFolder",
+      "themeReload",
     ],
   },
   {
     id: "ai",
     label: "settingsAi",
-    terms: ["settingsAi", "aiModelList", "aiPrompts", "aiAddModel", "aiActiveProvider"],
+    terms: ["settingsAi", "defaultTranslation", "aiModelList", "aiPrompts", "aiAddModel", "aiActiveProvider"],
   },
   {
     id: "general",
     label: "settingsGeneral",
-    terms: ["settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "autoCheckUpdates"],
+    terms: ["settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
   },
 ]
 
@@ -203,6 +220,7 @@ function EditorPaneSettings() {
         }}
       />
       <ToggleRow checked={spellcheck} hint={t("spellcheckHint")} label={t("spellcheck")} onChange={(value) => void setSpellcheck(value)} />
+      {spellcheck && <SpellingPreference />}
       <ToggleRow
         checked={toolbarVisible}
         label={t("toolbar")}
@@ -320,7 +338,57 @@ const MONO_FONT_LABEL: Record<(typeof MONO_FONT_PRESETS)[number], Key> = {
   jetbrains: "fontJetBrains",
 }
 
+function CustomThemeRow({ enabled }: { enabled: boolean }) {
+  const [status, setStatus] = useState<"loaded" | "error" | null>(null)
+  useEffect(() => {
+    const refresh = () => {
+      if (!useWorkspace.getState().customTheme) return
+      void applyCustomTheme().then(result => {
+        if (result === "error") setStatus("error")
+        if (result === "loaded") setStatus(null)
+      })
+    }
+    refresh()
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
+  }, [])
+
+  useEffect(() => {
+    if (status !== "loaded") return
+    const timer = window.setTimeout(() => setStatus(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [status])
+
+  return <div className="custom-theme-setting">
+    <ToggleRow checked={enabled} label={t("customTheme")} onChange={on => {
+      setStatus(null)
+      void setCustomTheme(on).then(result => {
+        if (result === "error") setStatus("error")
+      })
+    }} />
+    <div className="custom-theme-actions">
+      <button type="button" className="theme-folder" data-tip={t("openThemesFolder")}
+        aria-label={t("openThemesFolder")} onClick={() => void openThemesFolder()}>
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+          strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 8h16" />
+        </svg>
+        {t("openThemesFolder")}
+      </button>
+      <code>custom.css</code>
+      {enabled && <IconTipButton tip={t("themeReload")} onClick={async () => {
+        const result = await applyCustomTheme()
+        if (result === "loaded" || result === "error") setStatus(result)
+      }}>
+        <IconRefresh width={15} height={15} />
+      </IconTipButton>}
+      {enabled && status && <small role="status">{t(status === "error" ? "themeReadError" : "themeReloaded")}</small>}
+    </div>
+  </div>
+}
+
 function AppearancePane() {
+  const zoom = useZoom(state => state.percent)
   const selected = useWorkspace(state => state.palettes)
   const theme = useWorkspace((state) => state.theme)
   const fontSize = useWorkspace((state) => state.fontSize)
@@ -361,6 +429,7 @@ function AppearancePane() {
           </div>
         )
       })}
+      <SelectRow label={t("zoom")} options={zoomOptions} value={zoom} onChange={(value) => void setZoom(value)} />
       <SliderRow label={t("fontSize")} max={32} min={14} onChange={(value) => void setFontSize(value)} value={fontSize} />
       <ChoiceRow
         label={t("editorFont")}
@@ -390,32 +459,17 @@ function AppearancePane() {
         ]}
         value={contentWidth}
       />
-      <ToggleRow checked={customTheme} label={t("customTheme")} onChange={(value) => void setCustomTheme(value)} />
-      <div className="settings-row">
-        <span className="settings-label" />
-        <div className="settings-actions">
-          <button onClick={() => void openThemesFolder()} type="button">
-            {t("openThemesFolder")}
-          </button>
-        </div>
-      </div>
+      <CustomThemeRow enabled={customTheme} />
     </>
   )
 }
 
 function GeneralPane() {
-  const locale = useWorkspace((state) => state.locale)
   const autoCheckUpdates = useWorkspace((state) => state.autoCheckUpdates)
   return (
     <>
       <h3>{t("settingsGeneral")}</h3>
-      <SelectRow
-        hint={t("localeHint")}
-        label={t("systemLanguage")}
-        onChange={(value) => void setLocale(value)}
-        options={LOCALE_CHOICES.map((id) => ({ id: id as LocaleChoice, label: localeNativeLabel(id) }))}
-        value={locale}
-      />
+      <LanguageSettings />
       <ToggleRow
         checked={autoCheckUpdates}
         label={t("autoCheckUpdates")}
@@ -475,15 +529,17 @@ export function SettingsPanel() {
     const term = query.trim().toLowerCase()
     if (!term) return
     const targets = [...node.querySelectorAll<HTMLElement>(
-      ".settings-label, .settings-ai-block-head button, .settings-row button, .settings-row label, .settings-row option",
+      ".settings-label, .custom-theme-actions button, .language-settings button, .settings-ai-block-head button, .settings-row button, .settings-row label, .settings-row option",
     )]
     const text = (el: HTMLElement) => (el.textContent || el.getAttribute("aria-label") || "").trim().toLowerCase()
     const hit = targets.find(el => text(el) === term) ?? targets.find(el => text(el).includes(term))
     if (!hit) return
     const row = hit.closest<HTMLElement>(".settings-row, .settings-ai-block") ?? hit
     matched.current = row
+    row.dataset.searchHit = "true"
     const anchor = hit.closest("select") ?? hit
     anchor.scrollIntoView({ block: "center" })
+    return () => { delete row.dataset.searchHit }
   }, [open, query, section, localeEpoch])
 
   useEffect(() => {
@@ -504,34 +560,42 @@ export function SettingsPanel() {
       <div className="dialog settings-dialog" role="dialog" aria-modal="true" aria-label={t("settings")} ref={dialog} tabIndex={-1}>
         <header className="settings-header">
           <h2>{t("settings")}</h2>
+          <div className="settings-search">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="10" cy="10" r="6.5" /><path d="m15 15 5 5" />
+            </svg>
+            <input
+              aria-label={t("settingsSearchPlaceholder")}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("settingsSearchPlaceholder")}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key !== "Enter") return
+                event.preventDefault()
+                const row = matched.current
+                const control = row?.matches("button:enabled") ? row : row?.querySelector<HTMLElement>("button.is-on:not(:disabled), input:checked:not(:disabled)")
+                  ?? row?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(.settings-help):not(:disabled)")
+                control?.focus()
+              }}
+              type="search"
+              value={query}
+            />
+          </div>
           <CloseButton className="settings-close" onClick={close} />
         </header>
-        <div className="settings-search">
-          <input
-            aria-label={t("settingsSearchPlaceholder")}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("settingsSearchPlaceholder")}
-            onKeyDown={event => {
-              if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key !== "Enter") return
-              event.preventDefault()
-              const row = matched.current
-              const control = row?.querySelector<HTMLElement>("button.is-on:not(:disabled), input:checked:not(:disabled)")
-                ?? row?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(.settings-help):not(:disabled)")
-              control?.focus()
-            }}
-            type="search"
-            value={query}
-          />
-        </div>
         <div className="settings-body">
           <nav className="settings-nav">
             {visibleSections.map((item) => (
               <button
                 className={section === item.id ? "is-on" : undefined}
                 key={item.id}
+                aria-current={section === item.id ? "page" : undefined}
                 onClick={() => useWorkspace.getState().setSettingsSection(item.id)}
                 type="button"
               >
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={sectionIcons[item.id]} />
+                </svg>
                 {t(item.label)}
               </button>
             ))}

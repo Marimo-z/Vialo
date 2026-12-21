@@ -3,6 +3,7 @@
 import { tipIsInstant, tipMarkHidden, placeBubble, tipShowDelayMs } from "./tipTiming"
 
 let bubble: HTMLSpanElement | null = null
+// Track the host during the delay as well as while the bubble is visible.
 let active: Element | null = null
 let delayTimer: number | null = null
 
@@ -25,16 +26,24 @@ function clearDelay() {
 
 function hide() {
   clearDelay()
-  if (active) tipMarkHidden()
+  if (bubble && bubble.style.display !== "none") tipMarkHidden()
+  active = null
   if (!bubble) return
   bubble.style.display = "none"
-  active = null
 }
 
 function paint(host: Element, text: string) {
+  if (!host.isConnected || host.getAttribute("data-tip")?.trim() !== text) return hide()
+  const selector = host.getAttribute("data-tip-overflow")
+  if (selector !== null) {
+    const label = selector ? host.querySelector(selector) : host
+    if (!label || label.scrollWidth <= label.clientWidth) return hide()
+  }
   const rect = host.getBoundingClientRect()
   const instant = tipIsInstant()
   const node = ensureBubble()
+  const layer = host.closest("dialog[open]") ?? document.body
+  if (node.parentElement !== layer) layer.appendChild(node)
   node.textContent = text
   node.className = ["tip-bubble", "tip-fixed", "tip-top", instant ? "is-instant" : null].filter(Boolean).join(" ")
   node.style.display = "block"
@@ -45,11 +54,11 @@ function paint(host: Element, text: string) {
   node.style.top = pos.top + "px"
   node.style.setProperty("--tip-shift", pos.shiftX + "px")
   node.style.transform = pos.bottom ? "" : "translateY(-100%)"
-  active = host
 }
 
 function show(host: Element, text: string) {
-  clearDelay()
+  hide()
+  active = host
   const delay = tipShowDelayMs()
   if (delay <= 0) {
     paint(host, text)
@@ -62,6 +71,7 @@ function show(host: Element, text: string) {
 }
 
 function onMove(event: Event) {
+  if ("pointerType" in event && event.pointerType === "touch") return
   if (event instanceof MouseEvent && event.buttons) return
   const target = event.target
   if (!(target instanceof Element)) {
@@ -69,6 +79,7 @@ function onMove(event: Event) {
     return
   }
   const host = target.closest("[data-tip]")
+  if (event.type === "focusin" && !target.matches(":focus-visible")) return
   if (!(host instanceof Element)) {
     if (active || delayTimer != null) hide()
     return
@@ -82,7 +93,8 @@ function onMove(event: Event) {
 }
 
 function onLeave(event: Event) {
-  const next = event instanceof MouseEvent ? event.relatedTarget : null
+  if (!active) return
+  const next = event instanceof MouseEvent || event instanceof FocusEvent ? event.relatedTarget : null
   if (next instanceof Node && active?.contains(next)) return
   if (next instanceof Element && next.closest("[data-tip]") === active) return
   hide()
@@ -96,6 +108,11 @@ export function bindDomTips() {
   bound = true
   document.addEventListener("pointerover", onMove)
   document.addEventListener("pointerout", onLeave)
+  document.addEventListener("focusin", onMove)
+  document.addEventListener("focusout", onLeave)
+  document.addEventListener("close", hide, true)
+  window.addEventListener("dragstart", hide)
+  window.addEventListener("pointercancel", hide)
   window.addEventListener("scroll", hide, true)
   window.addEventListener("blur", hide)
   window.addEventListener("resize", hide)

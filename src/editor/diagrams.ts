@@ -29,7 +29,8 @@ export function renderKatex(tex: string, displayMode: boolean): HTMLElement {
     host.innerHTML = katexToHtml(tex, displayMode)
     const error = host.querySelector(".katex-error")
     if (error) {
-      host.title = error.getAttribute("title") || tex
+      host.dataset.tip = error.getAttribute("title") || tex
+      error.removeAttribute("title")
       host.setAttribute("aria-invalid", "true")
     }
   }).catch(() => { /* Leave the original formula visible. */ })

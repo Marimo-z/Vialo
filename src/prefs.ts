@@ -261,8 +261,8 @@ export async function setSmartPaste(on: boolean) {
 
 export async function setCustomTheme(on: boolean) {
   useWorkspace.getState().setCustomTheme(on)
-  await applyCustomTheme(on)
   persistPreference()
+  return applyCustomTheme(on)
 }
 
 export async function setAutoCheckUpdates(on: boolean) {
@@ -273,7 +273,6 @@ export async function setAutoCheckUpdates(on: boolean) {
 export async function openThemesFolder() {
   try {
     await api.openThemesFolder()
-    if (useWorkspace.getState().customTheme) await applyCustomTheme(true)
   } catch (error) {
     toast(explain(error))
   }

@@ -1,5 +1,5 @@
-import type { LangCode, LocaleChoice } from "./api"
-import { isLangCode } from "./api"
+import type { CustomLocale, LangCode, LocaleChoice } from "./api"
+import { isLangCode, LOCALE_CHOICES } from "./api"
 import { ja } from "./locales/ja"
 import { ko } from "./locales/ko"
 import { zhTW } from "./locales/zh-TW"
@@ -273,6 +273,20 @@ const zh = {
   quote: "引用",
   horizontalRule: "水平分割线",
   hardBreak: "段内换行",
+  matchCase: "区分大小写",
+  pattern: "正则表达式",
+  scopeDir: "相对目录",
+  locateFile: "定位当前文档",
+  followFile: "自动跟随当前文档",
+  diskVersion: "磁盘版本",
+  dropHint: "松开以打开文档、文件夹或插入图片",
+  dropSkipped: "已跳过不支持的文件",
+  dropOneFolder: "一次只能拖入一个文件夹",
+  zoom: "界面缩放",
+  zoomIn: "放大界面",
+  zoomOut: "缩小界面",
+  zoomReset: "恢复 100%",
+  zoomFailed: "界面缩放失败",
   resetTextSize: "重置正文字号",
   fontSize: "正文字号",
   contentWidth: "行宽",
@@ -311,6 +325,8 @@ const zh = {
   refCount: "{n} 篇",
   refFailed: "无法读取文档",
   aiReferencesHint: "选择并核对参考内容",
+  defaultTranslation: "默认翻译语言",
+  manualTranslation: "每次手动输入",
   aiTranslate: "翻译",
   aiTranslateHint: "输入目标语言，如日语",
   aiSummary: "提炼摘要",
@@ -452,7 +468,7 @@ const zh = {
   aiEnabled: "使用中",
   aiDuplicateModel: "复制为新模型",
   aiCustomModel: "自定义模型 ID",
-  aiModelPlaceholder: "输入模型名称，如 deepseek-chat",
+  aiModelPlaceholder: "输入模型 ID",
   aiNeedsRoute: "需要路由",
   aiKeyOptional: "可选",
   aiPrompts: "默认提示词",
@@ -470,7 +486,10 @@ const zh = {
   autoPair: "自动成对符号",
   smartPaste: "智能粘贴",
   splitPreview: "分栏预览",
-  customTheme: "启用自定义主题 CSS",
+  customTheme: "自定义主题 CSS",
+  themeReload: "重新加载 CSS",
+  themeReloaded: "已重新加载",
+  themeReadError: "无法读取 custom.css",
   openThemesFolder: "打开主题文件夹",
   clearRecent: "清除最近打开",
   clearRecentDone: "已清除最近打开",
@@ -514,10 +533,27 @@ const zh = {
   autoSaveDelayFast: "300 毫秒",
   autoSaveDelayNormal: "900 毫秒",
   autoSaveDelaySlow: "2 秒",
+  spellLanguage: "检查语言",
+  spellSystem: "跟随系统",
+  spellOff: "关闭拼写检查",
+  spellNative: "Shift + 右键打开系统菜单",
   spellcheck: "拼写检查",
   spellcheckHint: "在正文中标出拼写问题，代码块除外",
   contentWidthHint: "限制正文行宽，便于长时间阅读",
   customThemeHint: "加载主题文件夹中的自定义 CSS",
+  packImport: "导入语言包",
+  packExport: "导出语言模板",
+  packReload: "重新加载",
+  packRemove: "移除",
+  packFolder: "打开语言包目录",
+  packInvalid: "请检查 JSON 格式、名称、语言代码和翻译内容",
+  packTokens: "占位符不匹配",
+  packError: "语言包操作失败，请检查文件和权限",
+  packReplace: "替换已有语言包？",
+  packDone: "已更新",
+  packDelete: "移除本地语言包？",
+  packHint: "在目录中编辑副本后，点击「重新加载」。",
+  packMismatch: "语言代码已更改，请重新导入",
   localeHint: "界面语言；跟随系统时随 OS 切换",
   showToolbar: "显示格式工具栏",
   commandPalette: "命令面板",
@@ -824,6 +860,20 @@ const en: { [K in keyof typeof zh]: string } = {
   quote: "Quote",
   horizontalRule: "Horizontal Line",
   hardBreak: "Markdown Line Break",
+  matchCase: "Match case",
+  pattern: "Regular expression",
+  scopeDir: "Relative folder",
+  locateFile: "Locate current file",
+  followFile: "Follow active file",
+  diskVersion: "Disk version",
+  dropHint: "Release to open notes, folders or insert images",
+  dropSkipped: "Unsupported files skipped",
+  dropOneFolder: "Drop one folder at a time",
+  zoom: "Zoom",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  zoomReset: "Reset to 100%",
+  zoomFailed: "Could not change zoom",
   resetTextSize: "Reset Text Size",
   fontSize: "Font Size",
   contentWidth: "Line Width",
@@ -862,6 +912,8 @@ const en: { [K in keyof typeof zh]: string } = {
   refCount: "Selected: {n}",
   refFailed: "Could not read documents",
   aiReferencesHint: "Review excerpts before sending",
+  defaultTranslation: "Default translation language",
+  manualTranslation: "Enter each time",
   aiTranslate: "Translate",
   aiTranslateHint: "Type a target language, e.g. Spanish",
   aiSummary: "Summarize",
@@ -1003,7 +1055,7 @@ const en: { [K in keyof typeof zh]: string } = {
   aiEnabled: "Active",
   aiDuplicateModel: "Duplicate Model",
   aiCustomModel: "Custom model id",
-  aiModelPlaceholder: "Model id, e.g. deepseek-chat",
+  aiModelPlaceholder: "Enter model ID",
   aiNeedsRoute: "Needs proxy",
   aiKeyOptional: "Optional",
   aiPrompts: "Default Prompts",
@@ -1021,7 +1073,10 @@ const en: { [K in keyof typeof zh]: string } = {
   autoPair: "Auto-pair symbols",
   smartPaste: "Smart paste",
   splitPreview: "Split Preview",
-  customTheme: "Enable custom theme CSS",
+  customTheme: "Custom theme CSS",
+  themeReload: "Reload CSS",
+  themeReloaded: "Reloaded",
+  themeReadError: "Could not read custom.css",
   openThemesFolder: "Open Themes Folder",
   clearRecent: "Clear Recent Folders",
   clearRecentDone: "Recent folders cleared",
@@ -1065,10 +1120,27 @@ const en: { [K in keyof typeof zh]: string } = {
   autoSaveDelayFast: "300 ms",
   autoSaveDelayNormal: "900 ms",
   autoSaveDelaySlow: "2 s",
+  spellLanguage: "Spelling language",
+  spellSystem: "Use system settings",
+  spellOff: "Disable spell check",
+  spellNative: "Shift + right-click for the system menu",
   spellcheck: "Spell Check",
   spellcheckHint: "Underline spelling in prose; code blocks stay unchecked",
   contentWidthHint: "Limit line length for comfortable reading",
   customThemeHint: "Load custom CSS from the themes folder",
+  packImport: "Import language pack",
+  packExport: "Export template",
+  packReload: "Reload",
+  packRemove: "Remove",
+  packFolder: "Open language folder",
+  packInvalid: "Check JSON, name, locale and translations",
+  packTokens: "Placeholder mismatch",
+  packError: "Check file access and permissions",
+  packReplace: "Replace existing language pack?",
+  packDone: "Updated",
+  packDelete: "Remove the local language pack?",
+  packHint: "Edit the local copy, then reload.",
+  packMismatch: "Locale changed. Import the file again.",
   localeHint: "UI language; System follows the OS setting",
   showToolbar: "Show format toolbar",
   commandPalette: "Command Palette",
@@ -1120,6 +1192,68 @@ const dictionaries: Record<LangCode, MessageDict> = {
 }
 
 /** Rotating welcome taglines — one literary line at a time on the empty editor. */
+export type LanguagePack = {
+  name: string
+  locale: string
+  fallback: LangCode
+  version?: string
+  translations: Partial<MessageDict>
+}
+
+export const languagePacks = new Map<LocaleChoice, LanguagePack>()
+export const languageChoices = () => [...LOCALE_CHOICES, ...languagePacks.keys()]
+export const packChoice = (pack: LanguagePack): CustomLocale => `custom:${pack.locale.toLowerCase()}`
+
+function tokens(text: string) {
+  return (text.match(/\{[a-zA-Z0-9_]+\}/g) ?? []).sort().join("|")
+}
+
+export function parsePack(raw: string): LanguagePack {
+  const invalid = new Error(t("packInvalid"))
+  let data
+  try { data = JSON.parse(raw.replace(/^\uFEFF/, "")) } catch { throw invalid }
+  if (!data || typeof data.name !== "string" || !data.name.trim() || data.name.length > 60 ||
+      typeof data.locale !== "string" || !/^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$/.test(data.locale) ||
+      data.locale.length > 64 || !isLangCode(data.fallback ?? "en") ||
+      !data.translations || typeof data.translations !== "object" || Array.isArray(data.translations) ||
+      (data.version !== undefined && typeof data.version !== "string")) throw invalid
+  try {
+    Intl.getCanonicalLocales(data.locale.replace(/-custom$/i, ""))
+  } catch { throw invalid }
+  const translations: Partial<MessageDict> = {}
+  for (const [key, value] of Object.entries(data.translations)) {
+    if (!Object.prototype.hasOwnProperty.call(zh, key)) continue
+    if (typeof value !== "string" || !value.trim()) throw new Error(t("packInvalid") + " · " + key)
+    const id = key as Key
+    if (tokens(value) !== tokens(zh[id])) throw new Error(t("packTokens") + " · " + key)
+    translations[id] = value
+  }
+  if (!Object.keys(translations).length) throw invalid
+  return { name: data.name.trim(), locale: data.locale, version: data.version, fallback: data.fallback ?? "en", translations }
+}
+
+export function loadPacks(files: Record<string, string>) {
+  languagePacks.clear()
+  for (const [id, text] of Object.entries(files)) {
+    try {
+      const pack = parsePack(text)
+      if (packChoice(pack) === "custom:" + id) languagePacks.set(packChoice(pack), pack)
+    } catch { /* One malformed file must not prevent startup. */ }
+  }
+}
+
+export function languageTemplate(version: string): LanguagePack {
+  const choice = readLocale()
+  const pack = languagePacks.get(choice)
+  const fallback = resolveLang(choice)
+  return {
+    name: pack?.name ?? localeNativeLabel(fallback) + " (Custom)",
+    locale: pack?.locale ?? htmlLang(fallback) + "-custom",
+    version, fallback,
+    translations: Object.fromEntries(Object.keys(zh).map(key => [key, t(key as Key)])),
+  }
+}
+
 const WELCOME_TAGLINES: Record<LangCode, string[]> = {
   zh: [
     "让思绪，自由成文。",
@@ -1182,12 +1316,13 @@ export function detectLang(): LangCode {
 
 export function resolveLang(choice: LocaleChoice = readLocale()): LangCode {
   if (isLangCode(choice)) return choice
-  return detectLang()
+  return languagePacks.get(choice)?.fallback ?? detectLang()
 }
 
 export function t(key: Key): string {
-  const lang = resolveLang()
-  return dictionaries[lang][key] ?? dictionaries.en[key] ?? dictionaries.zh[key]
+  const choice = readLocale()
+  const pack = languagePacks.get(choice)
+  return pack?.translations[key] ?? dictionaries[resolveLang(choice)][key] ?? dictionaries.en[key] ?? dictionaries.zh[key]
 }
 
 export function currentLang(): LangCode {
@@ -1208,10 +1343,17 @@ export function localeNativeLabel(choice: LocaleChoice): string {
       return t("localeJa")
     case "ko":
       return t("localeKo")
+    default:
+      return languagePacks.get(choice)?.name ?? t("localeSystem")
   }
 }
 
-export function htmlLang(lang: LangCode = resolveLang()): string {
+export function htmlLang(lang?: LangCode): string {
+  if (!lang) {
+    const pack = languagePacks.get(readLocale())
+    if (pack) return pack.locale.replace(/-custom$/i, "")
+    lang = resolveLang()
+  }
   switch (lang) {
     case "zh":
       return "zh-CN"

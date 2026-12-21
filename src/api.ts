@@ -10,7 +10,8 @@ export type Draft = { text: string; lineEnding: LineEnding; sourcePath: string |
 export type LineEndingChoice = "auto" | LineEnding
 export type ThemeChoice = "system" | "light" | "dark"
 export type LangCode = "zh" | "zh-TW" | "en" | "ja" | "ko"
-export type LocaleChoice = "system" | LangCode
+export type CustomLocale = `custom:${string}`
+export type LocaleChoice = "system" | LangCode | CustomLocale
 export const LANG_CODES: LangCode[] = ["zh", "zh-TW", "en", "ja", "ko"]
 export const LOCALE_CHOICES: LocaleChoice[] = ["system", ...LANG_CODES]
 
@@ -19,7 +20,7 @@ export function isLangCode(value: string): value is LangCode {
 }
 
 export function isLocaleChoice(value: string): value is LocaleChoice {
-  return value === "system" || isLangCode(value)
+  return value === "system" || isLangCode(value) || /^custom:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
 }
 
 export type DirEntry = {
@@ -131,6 +132,8 @@ export type FileBytes = {
 }
 
 export type SearchHit = {
+  column?: number
+  highlight?: [number, number] | null
   path: string
   line: number
   text: string
@@ -182,6 +185,11 @@ export type SessionPatch = {
 }
 
 export const api = {
+  languageFiles: () => invoke<Record<string, string>>("language_files"),
+  languageDialog: (title: string, template?: string) =>
+    invoke<string | null>("language_dialog", { title, template }),
+  manageLanguage: (id: string, action: "read" | "write" | "folder" | "remove", data?: string) =>
+    invoke<string | null>("manage_language", { id, action, data }),
   checkpointDraft: (id: string, draft: Draft | null) => invoke<void>("checkpoint_draft", { id, draft }),
   recoverDrafts: () => invoke<Array<Draft & { id: string }>>("recover_drafts"),
   pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
@@ -191,6 +199,9 @@ export const api = {
   openExternalNote: (path: string, currentRoot: string | null) =>
     invoke<OpenedNote>("open_external_note", { path, currentRoot }),
   takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
+  onWorkspaceDrop: (handler: (phase: "enter" | "leave" | "drop") => void) =>
+    listen<"enter" | "leave" | "drop">("workspace-drop", (event) => handler(event.payload)),
+  takeDrop: () => invoke<{ folder: string | null; notes: string[]; images?: { base64: string; mime: string }[]; skipped: number }>("take_drop"),
   onOpenFiles: (handler: (paths: string[]) => void) =>
     listen<string[]>("open-files", (event) => handler(event.payload)),
   listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
@@ -223,7 +234,8 @@ export const api = {
   }) => invoke<SavedNote | null>("save_note_as", { request }),
   exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[]) =>
     invoke<string | null>("export_html", { title, html, suggestedName, notePath, images }),
-  searchNotes: (root: string, query: string) => invoke<SearchHit[]>("search_notes", { root, query }),
+  searchNotes: (root: string, query: string, options?: { sensitive: boolean; regex: boolean; drafts: Record<string, string> }) =>
+    invoke<SearchHit[]>("search_notes", { root, query, options }),
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
   loadAiConfig: () => invoke<AiConfig>("load_ai_config"),

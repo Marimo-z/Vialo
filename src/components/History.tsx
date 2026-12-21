@@ -3,14 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { api } from "../api"
 import { compareDraft } from "../ai/diff"
-import { currentLang, t } from "../i18n"
+import { TipButton } from "./Tip"
+import { htmlLang, t } from "../i18n"
 import { restoreVersion } from "../workspace"
 import "./history.css"
 
 type Snapshot = Awaited<ReturnType<typeof api.history>>
 
 export function History({ path, current }: { path: string; current: string }) {
-  const lang = currentLang()
+  const lang = htmlLang()
   const title = t("historyTitle")
   const dialog = useRef<HTMLDialogElement>(null)
   const request = useRef(0)
@@ -55,13 +56,13 @@ export function History({ path, current }: { path: string; current: string }) {
   const times = data?.times ?? []
 
   return <>
-    <button className="status-chip history-trigger" title={title} aria-label={title} aria-haspopup="dialog"
+    <TipButton className="status-chip history-trigger" tip={title} aria-haspopup="dialog"
       onClick={() => { dialog.current?.showModal(); void load() }}>
       <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 4v4h4M3.3 8a7 7 0 1 1 .6 5.5M10 6v4l3 2"/>
       </svg>
       <span>{title}</span>
-    </button>
+    </TipButton>
     {createPortal(<dialog className="version-history" ref={dialog} aria-label={title} onCancel={event => {
       if (!settings) return
       event.preventDefault()
@@ -80,14 +81,14 @@ export function History({ path, current }: { path: string; current: string }) {
     }}>
       <header>
         <strong>{title}</strong>
-        <span title={path}>{path.split(/[\\/]/).pop()}</span>
+        <span data-tip={path}>{path.split(/[\\/]/).pop()}</span>
         <button disabled={!data || busy} aria-expanded={settings} onClick={() => {
           setSettings(!settings)
           setPending(undefined)
         }}>{settings ? (t("historyBack")) : (t("historyRetention"))}</button>
         <CloseButton className="history-close" onClick={() => dialog.current?.close()} />
       </header>
-      {error && <div role="alert" title={error}>
+      {error && <div role="alert" data-tip={error}>
         {error.includes("expired") ? (t("historyExpired")) : t("historyFailed")}
         <button onClick={() => void load()}>{t("historyReload")}</button>
       </div>}
@@ -127,7 +128,7 @@ export function History({ path, current }: { path: string; current: string }) {
             <strong>{t("historySnapshots")} · {times.length}</strong>
             {times.map((time, i) => <div key={time}>
               {(!i || day.format(time) !== day.format(times[i - 1])) && <div className="history-day">{day.format(time)}</div>}
-              <label title={new Date(time).toLocaleString(lang)}>
+              <label data-tip={new Date(time).toLocaleString(lang)}>
                 <input type="radio" name="snapshot" checked={selected === time} onChange={() => void load(time)}
                   aria-label={day.format(time) + " " + clock.format(time)} />
                 {clock.format(time)}

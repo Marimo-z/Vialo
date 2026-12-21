@@ -1,3 +1,5 @@
+import { navigate } from "./navigation"
+import { changeZoom } from "./zoom"
 import { stepFontSize } from "./appearance"
 import { editorBridge } from "./editor/bridge"
 import { activeReadOnly, useWorkspace } from "./store"
@@ -44,8 +46,20 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     return
   }
   const mod = event.ctrlKey || event.metaKey
+  if (!mod && event.altKey && !event.shiftKey && ["ArrowLeft", "ArrowRight"].includes(event.key)
+    && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
+    event.preventDefault()
+    navigate(event.key === "ArrowLeft")
+    return
+  }
   if (!mod) return
   const key = event.key.toLowerCase()
+  if (event.altKey && !event.getModifierState?.("AltGraph") && ["+", "=", "-", "0"].includes(key)) {
+    event.preventDefault()
+    event.stopPropagation()
+    void changeZoom(key === "0" ? 0 : key === "-" ? -1 : 1)
+    return
+  }
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
   if (key === "j" && !event.shiftKey && !event.altKey && !typing && editorBridge.current?.view?.hasFocus) {
     event.preventDefault()

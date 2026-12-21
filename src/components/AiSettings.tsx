@@ -1,4 +1,5 @@
 import { CloseButton } from "./CloseButton"
+import { saveTranslationLanguage, systemLanguage, translationPreference } from "../ai/translation"
 import { Select } from "./Select"
 import { useEffect, useState } from "react"
 import { startAiChat } from "../ai/client"
@@ -41,14 +42,20 @@ type ModelDraft = {
   temperature: number
 }
 
+function maskedKey(value: string) {
+  const key = value.trim()
+  if (!key) return ""
+  return key.length < 12 ? "********" : key.slice(0, 4) + "******" + key.slice(-3)
+}
+
 function blankDraft(existing: AiProvider[]): ModelDraft {
   const seed = createProvider("deepseek", undefined, existing)
   return {
     preset: seed.preset,
-    name: seed.name,
+    name: "",
     baseUrl: seed.baseUrl,
     apiKey: seed.apiKey,
-    model: seed.model,
+    model: "",
     temperature: seed.temperature ?? 0.7,
   }
 }
@@ -69,20 +76,20 @@ function draftToProvider(draft: ModelDraft, existing: AiProvider[]): AiProvider 
   if (draft.id) {
     return {
       id: draft.id,
-      name: draft.name || draft.model,
+      name: draft.name.trim() || draft.model.trim(),
       preset: draft.preset,
       baseUrl: draft.baseUrl,
       apiKey: draft.apiKey,
-      model: draft.model,
+      model: draft.model.trim(),
       temperature: draft.temperature,
     }
   }
   return {
     ...createProvider(draft.preset, draft.model, existing),
-    name: draft.name || draft.model,
+    name: draft.name.trim() || draft.model.trim(),
     baseUrl: draft.baseUrl,
     apiKey: draft.apiKey,
-    model: draft.model,
+    model: draft.model.trim(),
     temperature: draft.temperature,
   }
 }
@@ -128,6 +135,7 @@ function AiModelDialog({
 }) {
   const [testing, setTesting] = useState(false)
   const vendor = getVendor(draft.preset)
+  const incomplete = !draft.model.trim() || !draft.baseUrl.trim()
   const dialog = useDialogFocus<HTMLDivElement>(true, onClose)
 
   return (
@@ -156,20 +164,14 @@ function AiModelDialog({
                 onChange({
                   ...draft,
                   preset,
-                  name: next.defaultModel || next.label,
                   baseUrl: sibling?.baseUrl || next.baseUrl,
                   apiKey: sibling?.apiKey || (preset === draft.preset ? draft.apiKey : ""),
-                  model: next.defaultModel,
                 })
               }}
               value={draft.preset}
             >
               {AI_VENDORS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                  {item.site ? ` · ${item.site}` : ""}
-                  {item.needsRoute ? ` · ${t("aiNeedsRoute")}` : ""}
-                </option>
+                <option key={item.id} value={item.id}>{item.label}</option>
               ))}
             </Select>
           </label>
@@ -180,16 +182,16 @@ function AiModelDialog({
                 onChange({
                   ...draft,
                   model: event.target.value,
-                  name: event.target.value || draft.name,
+                  name: draft.name === draft.model ? "" : draft.name,
                 })
               }
-              placeholder={vendor.defaultModel || t("aiModelPlaceholder")}
+              placeholder={t("aiModelPlaceholder")}
               value={draft.model}
             />
           </label>
           <label>
             <span>{t("aiProviderName")}</span>
-            <input onChange={(event) => onChange({ ...draft, name: event.target.value })} value={draft.name} />
+            <input placeholder={draft.model || t("aiKeyOptional")} onChange={(event) => onChange({ ...draft, name: event.target.value })} value={draft.name} />
           </label>
           <label>
             <span>{t("aiProviderBaseUrl")}</span>
@@ -204,22 +206,18 @@ function AiModelDialog({
               value={draft.apiKey}
             />
           </label>
-          <label>
-            <span>{t("aiProviderTemperature")}</span>
-            <input
-              max={2}
-              min={0}
-              onChange={(event) => onChange({ ...draft, temperature: Number(event.target.value) })}
-              step={0.1}
-              type="number"
+          <div className="model-temperature">
+            <label htmlFor="model-temperature">{t("aiProviderTemperature")}</label>
+            <input id="model-temperature" type="range" min={0} max={2} step={0.1}
               value={draft.temperature}
-            />
-          </label>
+              onChange={event => onChange({ ...draft, temperature: event.currentTarget.valueAsNumber })} />
+            <output htmlFor="model-temperature">{draft.temperature}</output>
+          </div>
         </div>
         <footer>
           <button
             className="ghost"
-            disabled={testing}
+            disabled={testing || incomplete}
             onClick={() => {
               setTesting(true)
               testProvider(draftToProvider(draft, useAiSession.getState().config.providers), () => setTesting(false))
@@ -232,7 +230,7 @@ function AiModelDialog({
             <button className="ghost" onClick={onClose} type="button">
               {t("cancel")}
             </button>
-            <button className="primary" onClick={onSave} type="button">
+            <button className="primary" disabled={incomplete} onClick={onSave} type="button">
               {t("aiSaveModel")}
             </button>
           </div>
@@ -246,6 +244,7 @@ export function AiPane() {
   const config = useAiSession((state) => state.config)
   const loaded = useAiSession((state) => state.loaded)
   const [draft, setDraft] = useState<ModelDraft | null>(null)
+  const [language, setLanguage] = useState(translationPreference)
   const [promptKey, setPromptKey] = useState<AiPromptKey>("chat")
 
   useEffect(() => {
@@ -282,16 +281,21 @@ export function AiPane() {
           ) : (
             config.providers.map((provider) => {
               const active = provider.id === config.activeProviderId
+              const keyHint = maskedKey(provider.apiKey)
               const vendor = getVendor(provider.preset)
               return (
                 <div className={active ? "settings-ai-row is-active" : "settings-ai-row"} key={provider.id}>
                   <button
                     className="settings-ai-row-main"
+                    aria-pressed={active}
                     onClick={() => void useAiSession.getState().setActiveProvider(provider.id)}
                     type="button"
                   >
-                    <span className="settings-ai-vendor">{vendor.label}</span>
-                    <span className="settings-ai-model">{provider.model || provider.name}</span>
+                    <span className="settings-ai-vendor" data-tip-overflow="" data-tip={vendor.label}>{vendor.label}</span>
+                    <span className="settings-ai-identity">
+                      <span className="settings-ai-model" data-tip-overflow="" data-tip={provider.model || provider.name}>{provider.model || provider.name}</span>
+                      {keyHint && <span className="settings-ai-key">{keyHint}</span>}
+                    </span>
                   </button>
                   <div className="settings-ai-row-actions">
                     <IconTipButton
@@ -324,6 +328,22 @@ export function AiPane() {
               )
             })
           )}
+        </div>
+      </div>
+
+      <div className="settings-ai-block translation-setting">
+        <label className="settings-label" htmlFor="translation-language">{t("defaultTranslation")}</label>
+        <div className="translation-controls">
+          <input id="translation-language" maxLength={64} value={language ?? systemLanguage()}
+            placeholder={t("manualTranslation")} onFocus={event => event.currentTarget.select()}
+            onChange={event => {
+              setLanguage(event.target.value)
+              saveTranslationLanguage(event.target.value)
+            }} />
+          <button type="button" className="settings-ai-prompt-reset" disabled={language === null} onClick={() => {
+            saveTranslationLanguage(null)
+            setLanguage(null)
+          }}>{t("systemLanguage")}</button>
         </div>
       </div>
 

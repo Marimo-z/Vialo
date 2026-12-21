@@ -1,6 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useRef } from "react"
+import { compareDraft } from "../ai/diff"
+import { t } from "../i18n"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { useWorkspace } from "../store"
 import { useDialogFocus } from "./useDialogFocus"
+
+function ConflictDiff({ mine, disk }: { mine: string; disk: string }) {
+  const [expanded, setExpanded] = useState(false)
+  return <details className="conflict-diff" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>{t("historyCompare")} · {t("diskVersion")}</summary>
+    {expanded && <>
+      <small><del>{t("historyCurrentOnly")}</del> · <ins>{t("diskVersion")}</ins></small>
+      <pre>{compareDraft(mine, disk).map(({ before, after }, i) =>
+        before === after ? before : <span key={i}><del>{before}</del><ins>{after}</ins></span>)}</pre>
+    </>}
+  </details>
+}
 
 export function Prompt() {
   const dialog = useWorkspace((state) => state.dialog)
@@ -44,6 +58,7 @@ export function Prompt() {
       >
         <h2 id={titleId}>{dialog.title}</h2>
         {dialog.body ? <p id={bodyId}>{dialog.body}</p> : null}
+        {dialog.comparison && <ConflictDiff {...dialog.comparison} />}
         {dialog.value !== undefined ? (
           <input aria-labelledby={titleId} data-dialog-initial defaultValue={dialog.value} placeholder={dialog.placeholder} ref={input} />
         ) : null}

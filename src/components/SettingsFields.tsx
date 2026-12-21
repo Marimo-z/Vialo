@@ -78,18 +78,14 @@ export function ToggleRow({
   onChange: (value: boolean) => void
 }) {
   return (
-    <div className={`settings-row${disabled ? " is-disabled" : ""}`}>
-      <SettingsLabel label={label} />
-      <label className="settings-toggle">
-        <input
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.checked)}
-          type="checkbox"
-        />
-        {hint ? <span className="settings-hint">{hint}</span> : null}
-      </label>
-    </div>
+    <label className={`settings-row settings-toggle${disabled ? " is-disabled" : ""}`}>
+      <span className="settings-toggle-copy">
+        <SettingsLabel label={label} />
+        {hint && <span className="settings-hint">{hint}</span>}
+      </span>
+      <input type="checkbox" aria-label={label} checked={checked} disabled={disabled}
+        onChange={event => onChange(event.target.checked)} />
+    </label>
   )
 }
 

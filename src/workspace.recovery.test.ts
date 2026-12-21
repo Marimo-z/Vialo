@@ -1,9 +1,11 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { editorBridge } from "./editor/bridge"
+import { navigate, trackNavigation } from "./navigation"
 import { api } from "./api"
 import { documents } from "./docs"
 import { useWorkspace } from "./store"
-import { renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("./api", async importOriginal => {
   const actual = await importOriginal<typeof import("./api")>()
@@ -31,6 +33,32 @@ afterEach(() => {
 function named() {
   return openTabFromNote("C:\\notes\\readme.md", { text: "第一稿", lineEnding: "lf" })
 }
+
+it("tracks open tabs in both directions and restores the reading offset", () => {
+  const first = named()
+  const second = openTabFromNote("second.md", { text: "second", lineEnding: "lf" }, false)
+  const old = editorBridge.current
+  const scrollToDocument = vi.fn()
+  let id = first
+  editorBridge.current = {
+    getDocument: () => ({ id, generation: 0 }),
+    getViewState: () => ({ cursor: 2, scrollTop: id === first ? 400 : 200 }),
+    scrollToDocument,
+  } as unknown as typeof old
+  const stop = trackNavigation()
+  try {
+    useWorkspace.getState().setActive(second)
+    id = second
+    navigate(true)
+    expect(scrollToDocument).toHaveBeenCalledWith(first, 2, 400)
+    id = first
+    navigate(false)
+    expect(scrollToDocument).toHaveBeenCalledWith(second, 2, 200)
+  } finally {
+    stop()
+    editorBridge.current = old
+  }
+})
 
 async function choose(action: string, value = "") {
   await vi.waitFor(() => expect(useWorkspace.getState().dialog?.actions.some(a => a.id === action)).toBe(true))
@@ -260,5 +288,23 @@ it("renames only confirmed links and leaves conflicted unsaved drafts untouched"
   expect(documents.get(good)?.text).toBe("[标题](next.md#part)\n新段落")
   expect(documents.isDirty(good)).toBe(true)
   expect(documents.get(other)?.text).toBe(disk.text+"\n新段落")
+  expect(api.writeNote).not.toHaveBeenCalled()
+})
+
+it("keeps unsaved edits and the explicit workspace on a mixed drop", async () => {
+  const id = named()
+  documents.setText(id, "draft")
+  const folder = "C:\\project"
+  const notes = ["C:\\notes\\other.md", "C:\\notes\\readme.md"]
+  vi.spyOn(api, "takeDrop").mockResolvedValue({ folder, notes, skipped: 0 })
+  vi.spyOn(api, "openExternalNote").mockImplementation(async path => ({
+    path, root: "C:\\notes", rootChanged: true, text: "disk", lineEnding: "lf",
+  }))
+  await openDroppedItems()
+  const state = useWorkspace.getState()
+  expect(state.root).toBe(folder)
+  expect(state.tabs).toHaveLength(2)
+  expect(state.activeId).toBe(id)
+  expect(documents.get(id)?.text).toBe("draft")
   expect(api.writeNote).not.toHaveBeenCalled()
 })

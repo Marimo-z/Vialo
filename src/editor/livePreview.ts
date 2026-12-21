@@ -182,7 +182,7 @@ class HtmlWidget extends WidgetType {
     }
     // Inline beat CM's inherited pre-wrap so README badge/nav rows stay on one line.
     root.style.whiteSpace = "normal"
-    root.title = this.readOnly ? "" : "HTML"
+    if (!this.readOnly) root.dataset.tip = "HTML"
     const badge = document.createElement("span")
     badge.className = "vp-html-badge"
     badge.setAttribute("aria-hidden", "true")

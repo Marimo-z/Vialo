@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { TranslationCard } from "./TranslationCard"
 import { editorSnapshot } from "../ai/apply"
 import { useAiSession } from "../ai/session"
 import { IconBold, IconInlineCode, IconItalic, IconLink, IconStrike } from "./toolbarIcons"
@@ -19,13 +20,26 @@ export function SelectionAiBar() {
     return range && !range.empty ? range : null
   }, () => null)
   const [box, setBox] = useState<Box | null>(null)
+  const [card, setCard] = useState<{ range: typeof selection; text: string; id: typeof activeId } | null>(null)
+  const translating = !!card && card.range === selection && card.id === activeId
+  useEffect(() => {
+    if (!box || !translating) setCard(null)
+  }, [box, translating])
   const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!translating) return
+    const outside = (event: PointerEvent) => {
+      if (!bar.current?.contains(event.target as Node)) setBox(null)
+    }
+    document.addEventListener("pointerdown", outside, true)
+    return () => document.removeEventListener("pointerdown", outside, true)
+  }, [translating])
   const dragging = useRef(false)
   const dismissed = useRef<typeof selection>(null)
 
   useEffect(() => {
     const view = editorBridge.current?.view
-    if (!view || !activeId || readOnlyMode) {
+    if (!view || !activeId) {
       setBox(null)
       return
     }
@@ -102,12 +116,41 @@ export function SelectionAiBar() {
     const bounds = editorBridge.current?.view?.scrollDOM.getBoundingClientRect()
     if (!element || !bounds || !box) return
     element.style.maxWidth = Math.max(0, bounds.width - 10) + "px"
+    if (translating && selection) {
+      if (!element.contains(document.activeElement)) element.focus({ preventScroll: true })
+      const view = editorBridge.current?.view
+      const start = view?.coordsAtPos(selection.from)
+      const end = view?.coordsAtPos(selection.to)
+      const position = () => {
+        const height = element.offsetHeight
+        const top = start && start.top - height - 8 >= bounds.top
+          ? start.top - height - 8 : (end?.bottom ?? box.top) + 8
+        element.style.top = Math.max(bounds.top + 4, Math.min(top, bounds.bottom - height - 4)) + "px"
+      }
+      element.style.maxHeight = Math.max(0, bounds.height - 8) + "px"
+      position()
+      const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position)
+      observer?.observe(element)
+      element.style.left = Math.max(bounds.left + 4, Math.min(box.left, bounds.right - element.offsetWidth - 6)) + "px"
+      return () => observer?.disconnect()
+    }
     const left = Math.max(bounds.left + 4, Math.min(box.left, bounds.right - element.offsetWidth - 6))
     element.style.left = left + "px"
-  }, [box, busy])
+  }, [box, busy, translating, selection])
 
   const view = editorBridge.current?.view
-  if (!box || !view || readOnlyMode || !selection || selection.empty) return null
+  if (!box || !view || !selection || selection.empty) return null
+  if (translating) return <div ref={bar} className="selection-translation"
+    style={{ left: box.left, top: box.top }} tabIndex={-1}
+    onBlur={event => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setBox(null)
+    }}>
+    <TranslationCard text={card.text} close={() => {
+      dismissed.current = selection
+      setBox(null)
+      view.focus()
+    }} />
+  </div>
   const marks = activeMarks(view)
   const formats = [
     { key: "bold", icon: IconBold, label: t("bold"), active: marks.bold },
@@ -143,8 +186,8 @@ export function SelectionAiBar() {
       role="toolbar"
       style={{ left: box.left, top: box.top }}
     >
-      {formats.map(({ key, icon: Icon, label, active }) => (
-        <button key={key} type="button" title={label} aria-label={label} aria-pressed={active}
+      {!readOnlyMode && formats.map(({ key, icon: Icon, label, active }) => (
+        <button key={key} type="button" data-tip={label} aria-label={label} aria-pressed={active}
           onClick={() => {
             editorBridge.current?.[key]()
             view.focus()
@@ -152,9 +195,13 @@ export function SelectionAiBar() {
           <Icon />
         </button>
       ))}
-      {!busy && (
+      {!readOnlyMode && <span className="toolbar-sep" />}
+      <button type="button" onClick={() => {
+        const text = view.state.sliceDoc(selection.from, selection.to).trim()
+        if (text) setCard({ range: selection, text, id: activeId })
+      }}>{t("aiTranslate")}</button>
+      {!busy && !readOnlyMode && (
         <>
-          <span className="toolbar-sep" />
           <button onClick={() => polish("polish")} type="button">{t("aiPolish")}</button>
           <button onClick={() => polish("concise")} type="button">{t("aiPolishConcise")}</button>
           <button onClick={continueWriting} type="button">{t("aiBarContinue")}</button>

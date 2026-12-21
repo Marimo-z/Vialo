@@ -1,3 +1,4 @@
+import { changeZoom, maxZoom, minZoom, useZoom } from "../zoom"
 import { GUIDE_ID } from "../guide"
 import { selectPalette } from "../prefs"
 import { palettes, type PaletteId } from "../themes"
@@ -7,7 +8,7 @@ import { editorBridge, requiresEditing } from "../editor/bridge"
 import { exportActivePdf } from "../export/pdfAction"
 import { IconTipButton } from "./Tip"
 import { api } from "../api"
-import { currentLang, localeNativeLabel, t } from "../i18n"
+import { currentLang, languageChoices, localeNativeLabel, t } from "../i18n"
 import { LINKS } from "../links"
 import { activeReadOnly, useWorkspace } from "../store"
 import { checkForUpdates } from "../update"
@@ -51,6 +52,24 @@ type MenuItem = {
 function menuLabel(base: string, accelerator: string) {
   const lang = currentLang()
   return lang === "zh" || lang === "zh-TW" ? `${base}(${accelerator})` : base
+}
+
+function ZoomControls() {
+  const percent = useZoom(state => state.percent)
+  return <>
+    <div className="menu-zoom" role="group" aria-label={t("zoom")}>
+      <span>{t("zoom")}</span>
+      <button type="button" disabled={percent <= minZoom} aria-label={t("zoomOut")}
+        data-tip={t("zoomOut") + " (Ctrl+Alt+-)"} onClick={() => void changeZoom(-1)}>−</button>
+      <button type="button" className="zoom-value" aria-label={t("zoomReset") + " · " + percent + "%"}
+        data-tip={t("zoomReset") + " (Ctrl+Alt+0)"} onClick={() => void changeZoom(0)}>
+        <span aria-live="polite">{percent}%</span>
+      </button>
+      <button type="button" disabled={percent >= maxZoom} aria-label={t("zoomIn")}
+        data-tip={t("zoomIn") + " (Ctrl+Alt++)"} onClick={() => void changeZoom(1)}>+</button>
+    </div>
+    <div className="menubar-sep" />
+  </>
 }
 
 export function MenuBar() {
@@ -348,12 +367,9 @@ export function MenuBar() {
       id: "language",
       label: menuLabel(t("menuLanguage"), "L"),
       items: [
-        { id: "lang-system", label: localeNativeLabel("system"), checked: locale === "system", action: () => void setLocale("system") },
-        { id: "lang-zh", label: localeNativeLabel("zh"), checked: locale === "zh", action: () => void setLocale("zh") },
-        { id: "lang-zh-TW", label: localeNativeLabel("zh-TW"), checked: locale === "zh-TW", action: () => void setLocale("zh-TW") },
-        { id: "lang-en", label: localeNativeLabel("en"), checked: locale === "en", action: () => void setLocale("en") },
-        { id: "lang-ja", label: localeNativeLabel("ja"), checked: locale === "ja", action: () => void setLocale("ja") },
-        { id: "lang-ko", label: localeNativeLabel("ko"), checked: locale === "ko", action: () => void setLocale("ko") },
+        ...languageChoices().map(id => ({
+          id: "lang-" + id, label: localeNativeLabel(id), checked: locale === id, action: () => void setLocale(id),
+        })),
       ],
     },
     {
@@ -427,6 +443,7 @@ export function MenuBar() {
             </button>
             {open === menu.id ? (
               <div className="menubar-dropdown">
+                {menu.id === "view" && <ZoomControls />}
                 {menu.items.map((item) =>
                   item.sep ? (
                     <div className="menubar-sep" key={item.id} />

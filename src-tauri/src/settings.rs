@@ -344,7 +344,19 @@ impl Default for Settings {
     }
 }
 
+pub fn valid_pack_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id.split('-').all(|part| {
+            !part.is_empty()
+                && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
 fn sanitize_locale(value: &str) -> String {
+    if value.strip_prefix("custom:").is_some_and(valid_pack_id) {
+        return value.to_string();
+    }
     match value {
         "zh" | "zh-TW" | "en" | "ja" | "ko" | "system" => value.to_string(),
         _ => default_locale(),

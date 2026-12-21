@@ -18,6 +18,101 @@ pub fn is_markdown(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+#[derive(Default)]
+pub struct PendingDrop(Mutex<Vec<PathBuf>>);
+
+pub fn handle_drop(window: &tauri::Window, event: &tauri::WindowEvent) {
+    use tauri::{DragDropEvent, WindowEvent};
+    let phase = match event {
+        WindowEvent::DragDrop(DragDropEvent::Enter { .. }) => "enter",
+        WindowEvent::DragDrop(DragDropEvent::Leave) => "leave",
+        WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
+            if let Ok(mut pending) = window.state::<PendingDrop>().0.lock() {
+                pending.clone_from(paths);
+            }
+            "drop"
+        }
+        _ => return,
+    };
+    let _ = window.emit("workspace-drop", phase);
+}
+
+#[derive(Default, serde::Serialize)]
+pub struct DroppedItems {
+    folder: Option<String>,
+    notes: Vec<String>,
+    skipped: usize,
+    images: Vec<files::BytesDto>,
+}
+
+fn classify_drop(paths: Vec<PathBuf>) -> Result<DroppedItems, String> {
+    let mut items = DroppedItems::default();
+    let mut total = 0;
+    for path in paths {
+        if path.is_dir() {
+            if items.folder.is_some() {
+                return Err("multiple-folders".into());
+            }
+            items.folder = Some(files::path_string(&path));
+        } else if is_markdown(&path) && path.is_file() {
+            items.notes.push(files::path_string(&path));
+        } else if path.is_file()
+            && matches!(
+                files::mime_for(&path).as_str(),
+                "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/bmp"
+            )
+        {
+            total += path.metadata().map_err(|_| "bad-image")?.len();
+            if total > 20 * 1024 * 1024 {
+                return Err("too-large".into());
+            }
+            items.images.push(files::read_bytes_at(&path)?);
+        } else {
+            items.skipped += 1;
+        }
+    }
+    Ok(items)
+}
+
+// Only native drag events can supply a new workspace path.
+#[tauri::command]
+pub async fn take_drop(app: AppHandle) -> Result<DroppedItems, String> {
+    let paths = std::mem::take(&mut *app.state::<PendingDrop>().0.lock().map_err(|_| "lock")?);
+    let mut items = classify_drop(paths)?;
+    if let Some(folder) = &items.folder {
+        let root = crate::commands::authorize(&app, &app.state(), Path::new(folder))?;
+        items.folder = Some(files::path_string(&root));
+    }
+    Ok(items)
+}
+
+#[test]
+fn drop_handles_mixed_paths_and_rejects_ambiguous_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_owned();
+    let note = root.join("test.MD");
+    let other = root.join("other.markdown");
+    let folder = root.join("folder.md");
+    std::fs::create_dir(&folder).unwrap();
+    for file in [&note, &other, &root.join("image.png")] {
+        std::fs::write(file, "").unwrap();
+    }
+    let items = classify_drop(vec![
+        note.clone(),
+        folder.clone(),
+        root.join("image.png"),
+        other.clone(),
+    ])
+    .unwrap();
+    assert_eq!(
+        items.notes,
+        vec![files::path_string(&note), files::path_string(&other)]
+    );
+    assert_eq!(items.folder, Some(files::path_string(&folder)));
+    assert_eq!(items.images.len(), 1);
+    assert!(classify_drop(vec![folder, root]).is_err());
+}
+
 pub fn parse_open_arg(arg: &str) -> Option<PathBuf> {
     let trimmed = arg.trim().trim_matches('"');
     if trimmed.is_empty() || trimmed.starts_with('-') {

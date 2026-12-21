@@ -14,7 +14,7 @@
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
   <img alt="React" src="https://img.shields.io/badge/React-19-61dafb" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-informational" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-informational" />
 </p>
 
 <p align="center">

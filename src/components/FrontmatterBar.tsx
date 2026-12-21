@@ -59,7 +59,7 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
   return <>
     <div className="fm-chips" onClick={() => input.current?.focus()}>
       {tags.map((tag, i) => <span className="fm-chip" key={tag}>
-        <span title={tag}>{tag}</span>
+        <span data-tip-overflow="" data-tip={tag}>{tag}</span>
         <button type="button" aria-label={t("delete") + " " + tag}
           onMouseDown={event => event.preventDefault()} onClick={() => remove(i)}><IconClose width={13} height={13} /></button>
       </span>)}
@@ -104,7 +104,7 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
       <div className="fm-options" role="status">{t("indexFailed")}</div>}
     {matches.length > 0 && <div id="fm-options" className="fm-options" role="listbox" aria-label={t("fmTags")}>
       {matches.map((name, i) => <button type="button" role="option" tabIndex={-1}
-        id={"fm-option-" + i} key={name} title={name} aria-selected={cursor === i}
+        id={"fm-option-" + i} key={name} data-tip-overflow="" data-tip={name} aria-selected={cursor === i}
         onMouseDown={event => event.preventDefault()} onClick={() => add(name)}>#{name}</button>)}
     </div>}
     <button className="fm-end" type="button" aria-label={t("fmTagsPlaceholder")}
@@ -144,7 +144,7 @@ export function FrontmatterBar() {
     onSubmit={event => { event.preventDefault(); editorBridge.current?.view?.focus() }}>
     {fields.map(({ key, label, icon }) => {
       return <div key={key} className={"fm-field fm-field-" + key}>
-        <label htmlFor={"fm-" + key} title={t(label)}>
+        <label htmlFor={"fm-" + key}>
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeLinecap="round"
             strokeLinejoin="round" strokeWidth="1.6" aria-hidden="true"><path d={icon} /></svg>
           <span className="fm-label">{t(label)}</span>

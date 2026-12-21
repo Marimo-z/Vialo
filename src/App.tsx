@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core"
 import { InlineAi } from "./components/InlineAi"
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
 import { BackToTop } from "./components/BackToTop"
@@ -25,7 +26,8 @@ import { parentDir } from "./lib/paths"
 import { activeReadOnly, useWorkspace } from "./store"
 import { GUIDE_ID } from "./guide"
 import { t } from "./i18n"
-import { createPractice, refreshGuide, setSidebarMode, applyDocumentLang, applyTheme, applyTypography, startWorkspace, syncWindowTitle } from "./workspace"
+import { api } from "./api"
+import { openDroppedItems, createPractice, refreshGuide, setSidebarMode, applyDocumentLang, applyTheme, applyTypography, startWorkspace, syncWindowTitle } from "./workspace"
 
 const SettingsPanel = lazy(() => import("./components/SettingsPanel").then(module => ({ default: module.SettingsPanel })))
 
@@ -62,6 +64,22 @@ export function App() {
   const panels = panelLayout(viewport, collapsed ? null : width, aiPanelOpen ? aiWidth : null)
 
   useEffect(() => startWorkspace(), [])
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    if (!ready || !isTauri()) return
+    let active = true
+    const subscription = api.onWorkspaceDrop((phase) => {
+      if (!active) return
+      const { dialog, settingsOpen } = useWorkspace.getState()
+      const blocked = Boolean(dialog || settingsOpen)
+      setDragging(!blocked && phase === "enter")
+      if (!blocked && phase === "drop") void openDroppedItems()
+    }).catch((error) => console.error("Workspace drop listener", error))
+    return () => {
+      active = false
+      void subscription.then((unlisten) => unlisten?.())
+    }
+  }, [ready])
   useEffect(() => { setOutlineJump(null) }, [active?.id, splitPreview])
   useLayoutEffect(() => { if (ready) return dismissLaunchScreen() }, [ready])
   useEffect(() => { if (ready) applyTheme(theme) }, [ready, theme])
@@ -98,6 +116,7 @@ export function App() {
 
   return (
     <div className={shellClass}>
+      {dragging && <div className="workspace-drop"><span>{t("dropHint")}</span></div>}
       <MenuBar />
       <div className="shell-body">
         {collapsed ? null : (

@@ -123,18 +123,26 @@ export function applyTypography(
   root.setProperty("--editor-line-height", String(lineHeight))
 }
 
-/** Inject or clear the user theme CSS from the app config folder. */
+let themeRequest = 0
+
+/** A delayed read must never undo a newer reload or re-enable a disabled theme. */
 export async function applyCustomTheme(enabled = useWorkspace.getState().customTheme) {
-  const style = document.getElementById("vialo-custom-theme") ?? document.createElement("style")
-  style.id = "vialo-custom-theme"
-  if (!style.parentElement) document.head.appendChild(style)
+  const request = ++themeRequest
+  const id = "vialo-custom-theme"
+  const previous = document.getElementById(id)
   if (!enabled) {
-    style.textContent = ""
-    return
+    previous?.remove()
+    return "off"
   }
   try {
-    style.textContent = await api.readCustomTheme()
+    const css = await api.readCustomTheme()
+    if (request !== themeRequest) return "stale"
+    const style = previous ?? document.createElement("style")
+    style.id = id
+    if (style.textContent !== css) style.textContent = css
+    if (!style.isConnected) document.head.appendChild(style)
+    return "loaded"
   } catch {
-    style.textContent = ""
+    return request === themeRequest ? "error" : "stale"
   }
 }

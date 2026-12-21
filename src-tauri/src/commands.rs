@@ -42,7 +42,7 @@ fn file_path(file: FilePath) -> Result<PathBuf, String> {
 
 /// Run a native file dialog without blocking the UI / async runtime.
 /// `blocking_*` dialogs can freeze the webview on Windows after Cancel.
-async fn await_dialog_path<F>(enqueue: F) -> Result<Option<PathBuf>, String>
+pub(crate) async fn await_dialog_path<F>(enqueue: F) -> Result<Option<PathBuf>, String>
 where
     F: FnOnce(mpsc::Sender<Option<FilePath>>) + Send + 'static,
 {
@@ -73,7 +73,7 @@ fn owning_root(state: &AppState, path: &Path) -> Result<Option<PathBuf>, String>
         .cloned())
 }
 
-fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Result<PathBuf, String> {
     let canonical = dunce::canonicalize(root).map_err(|error| error.to_string())?;
     if !canonical.is_dir() {
         return Err("not-folder".into());
@@ -565,6 +565,7 @@ pub fn search_notes(
     state: State<AppState>,
     root: String,
     query: String,
+    options: Option<files::SearchOptions>,
 ) -> Result<Vec<files::SearchHit>, String> {
     use std::sync::atomic::Ordering;
 
@@ -576,7 +577,7 @@ pub fn search_notes(
     let generation = state.search_generation.fetch_add(1, Ordering::SeqCst) + 1;
     let path = path.clone();
     drop(roots);
-    files::search_notes(&path, &query, 200, || {
+    files::search_with_options(&path, &query, 200, options.unwrap_or_default(), || {
         state.search_generation.load(Ordering::SeqCst) == generation
     })
 }

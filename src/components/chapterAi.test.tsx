@@ -8,9 +8,12 @@ import { cycleLineEnding } from "../workspace"
 import { api } from "../api"
 import { App } from "../App"
 import { editorSnapshot } from "../ai/apply"
+import { saveTranslationLanguage, systemLanguage, translationTarget } from "../ai/translation"
+import { TranslationCard } from "./TranslationCard"
 import { useAiSession } from "../ai/session"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
+import { useDictionary } from "../editor/spelling"
 import { t } from "../i18n"
 import { useWorkspace } from "../store"
 
@@ -111,6 +114,31 @@ function button(key: Parameters<typeof t>[0]) {
     .find((item) => item.textContent === t(key))!
 }
 
+it("selects an installed dictionary, corrects a marked word and undoes it", async () => {
+  const view = editorBridge.current!.view!
+  const start = source.indexOf("First")
+  vi.stubGlobal("__TAURI_INTERNALS__", { invoke: vi.fn(async (command: string) =>
+    command === "spell_check" ? [[start, start + 5, ["Firsts"]]] : undefined) })
+  try {
+    flushSync(() => useDictionary.setState({ language: "", languages: ["en-US"] }))
+    flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-toggle")!.click())
+    flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-popup button:has(small)")!.click())
+    expect(useWorkspace.getState().spellcheck).toBe(true)
+    await vi.waitFor(() => expect(host.querySelector(".cm-spelling")?.textContent).toBe("First"), { timeout: 2500 })
+    vi.spyOn(view, "posAtCoords").mockReturnValue(start + 1)
+    flushSync(() => view.contentDOM.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))
+    const suggestion = [...host.querySelectorAll<HTMLButtonElement>(".ctx-stack button")].find(item => item.textContent === "Firsts")
+    expect(suggestion).toBeTruthy()
+    flushSync(() => suggestion!.click())
+    expect(view.state.doc.toString()).toBe(source.replace("First", "Firsts"))
+    flushSync(() => editorBridge.current!.undo())
+    expect(view.state.doc.toString()).toBe(source)
+  } finally {
+    useDictionary.setState({ language: "", languages: [] })
+    localStorage.removeItem("vialo.spelling.language")
+  }
+})
+
 function stageSecondSection() {
   const outline = host.querySelectorAll<HTMLButtonElement>(".outline-item")
   flushSync(() => outline[1].click())
@@ -135,7 +163,7 @@ function generate(result = "Improved **second**") {
 it("locates a duplicate in the split view, stages its own body, compares Markdown, and undoes one confirmed edit", async () => {
   stageSecondSection()
   await vi.waitFor(() => expect(scrolled).toContain("same-1"))
-  expect(host.querySelector(".ai-chapter")?.textContent).toContain("first")
+  await vi.waitFor(() => expect(host.querySelector(".ai-chapter")?.textContent).toContain("first"))
   expect(host.querySelector(".ai-context-hint")?.textContent).toContain("8–8")
   expect(document.activeElement).toBe(button("aiPolishDefault"))
   expect(stream.start).not.toHaveBeenCalled()
@@ -252,8 +280,8 @@ it("explains unavailable section actions for empty and oversized bodies", () => 
     useWorkspace.getState().bumpDoc(firstId)
   })
   const actions = host.querySelectorAll<HTMLButtonElement>(".outline-ai")
-  expect(actions[0].title).toBe(t("aiSectionEmpty"))
-  expect(actions[1].title).toBe(t("aiSectionTooLong"))
+  expect(actions[0].dataset.tip).toBe(t("aiSectionEmpty"))
+  expect(actions[1].dataset.tip).toBe(t("aiSectionTooLong"))
   actions[1].click()
   expect(useAiSession.getState().chapter).toBeNull()
   expect(stream.start).not.toHaveBeenCalled()
@@ -606,7 +634,8 @@ it("navigates slash commands without sending or stealing IME keys", async () => 
   type("/" + t("aiTranslate"))
   press("Enter")
   expect(host.querySelector(".translation-tag")).toBeTruthy()
-  expect(box.value).toBe("")
+  expect(box.value).toBeTruthy()
+  type("")
   press("Enter")
   type("ไทย")
   press("Enter", true)
@@ -626,4 +655,58 @@ it("uses only confirmed references for the request without attaching the open dr
   expect(sent[1].content).toContain("Confirmed excerpt")
   expect(sent[1].content).not.toContain("Child body")
   expect(sent[1].content).not.toContain(source)
+})
+
+it("translates only selected text without touching the AI conversation", async () => {
+  try {
+    expect(translationTarget()).toBe(systemLanguage())
+    saveTranslationLanguage("日本語")
+    flushSync(() => root.render(createElement(TranslationCard, { text: "quiet", close: vi.fn() })))
+    await vi.waitFor(() => expect(stream.start).toHaveBeenCalledTimes(1))
+    const messages = stream.start.mock.calls[0][0]
+    expect(messages[0].content).toContain("日本語")
+    expect(messages[1].content).toBe("quiet")
+    flushSync(() => { handlers[0].onChunk("静かな"); handlers[0].onDone() })
+    expect(host.querySelector(".translation-result")?.textContent).toBe("静かな")
+    expect(useAiSession.getState().messages).toHaveLength(0)
+    saveTranslationLanguage("")
+    expect(translationTarget()).toBe("")
+  } finally {
+    saveTranslationLanguage(null)
+  }
+})
+
+it("opens the selection card, edits a temporary target and dismisses with Escape", async () => {
+  const view = editorBridge.current!.view!
+  vi.spyOn(view.scrollDOM, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 700, 500))
+  vi.spyOn(view, "coordsAtPos").mockReturnValue(new DOMRect(80, 200, 10, 20))
+  saveTranslationLanguage("")
+  try {
+    flushSync(() => {
+      view.focus()
+      view.dispatch({ selection: { anchor: 2, head: 6 } })
+    })
+    const translate = () => [...host.querySelectorAll<HTMLButtonElement>(".selection-ai-bar button")]
+      .find(item => item.textContent === t("aiTranslate"))
+    await vi.waitFor(() => expect(translate()).toBeTruthy())
+    flushSync(() => translate()!.click())
+    await vi.waitFor(() => expect(host.querySelector(".translation-card input")).toBeTruthy())
+    const field = host.querySelector<HTMLInputElement>(".translation-card input")!
+    expect(field.value).toBe("")
+    expect(stream.start).not.toHaveBeenCalled()
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Español")
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
+    await vi.waitFor(() => expect(stream.start).toHaveBeenCalledTimes(1))
+    expect(stream.start.mock.calls[0][0][1].content).toBe("Same")
+    expect(stream.start.mock.calls[0][0][0].content).toContain("Español")
+    expect(translationTarget()).toBe("")
+    flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })))
+    expect(host.querySelector(".translation-card")).toBeNull()
+    expect(stream.cancel).toHaveBeenCalled()
+  } finally {
+    saveTranslationLanguage(null)
+  }
 })

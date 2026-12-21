@@ -1,10 +1,11 @@
+import { SpellingButton } from "./Spelling"
 import { History } from "./History"
 import { GUIDE_ID } from "../guide"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { documents } from "../docs"
 import { editorBridge } from "../editor/bridge"
 import { countText } from "../editor/words"
-import { currentLang, t } from "../i18n"
+import { htmlLang, t } from "../i18n"
 import { activeReadOnly, useWorkspace } from "../store"
 import {
   cycleLineEnding,
@@ -20,9 +21,10 @@ import { IconTipButton, TipButton } from "./Tip"
 
 function IconSidebar({ collapsed }: { collapsed: boolean }) {
   return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.7" viewBox="0 0 16 16">
-      <rect height="11" rx="1.2" width="10" x="3" y="2.5" />
-      <path d={collapsed ? "M6.2 2.5v11" : "M7.8 2.5v11"} />
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 16 16">
+      <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5" />
+      <path d="M5.75 2.5v11" />
+      {!collapsed && <path fill="currentColor" stroke="none" d="M2.25 3h3.5v10h-3.5z" />}
     </svg>
   )
 }
@@ -38,9 +40,9 @@ function IconSource() {
 
 function IconSplit() {
   return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 16 16">
-      <path d="M3 2.5h10v11H3z" />
-      <path d="M8 2.5v11" />
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 16 16">
+      <rect x="1.25" y="2.5" width="5" height="11" rx="1" />
+      <rect x="9.75" y="2.5" width="5" height="11" rx="1" />
     </svg>
   )
 }
@@ -127,7 +129,7 @@ export function StatusBar() {
     return range && !range.empty && handle?.getDocument()?.id === activeId ? range : null
   }, () => null)
   const counts = useCounts(selection ? text.slice(selection.from, selection.to) : text)
-  const lang = currentLang()
+  const lang = htmlLang()
   const format = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const cursorCol =
     activeId && cursorLine > 0
@@ -155,7 +157,8 @@ export function StatusBar() {
         <IconTipButton disabled={activeId === GUIDE_ID} aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
           <IconReadOnly />
         </IconTipButton>
-        {status && activeId !== GUIDE_ID ? <span className="status-note" role="status" title={status}>{status}</span> : null}
+        <SpellingButton />
+        {status && activeId !== GUIDE_ID ? <span className="status-note" role="status" data-tip-overflow="" data-tip={status}>{status}</span> : null}
       </div>
       <div className="status-right">
         <div className="status-group">
@@ -168,7 +171,7 @@ export function StatusBar() {
           </TipButton>}
         </div>
         {cursorLine > 0 ? (
-          <span className="status-meta status-cursor" title={t("cursorPosition")}>
+          <span className="status-meta status-cursor" data-tip={t("cursorPosition")}>
             {cursorLine}:{cursorCol}
           </span>
         ) : null}

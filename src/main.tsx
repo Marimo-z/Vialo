@@ -1,3 +1,4 @@
+import { restoreZoom } from "./zoom"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App"
@@ -8,6 +9,7 @@ import "./styles.css"
 
 bindLocaleReader(() => useWorkspace.getState().locale)
 bindDomTips()
+restoreZoom()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

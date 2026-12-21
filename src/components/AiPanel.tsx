@@ -1,3 +1,4 @@
+import { translationTarget } from "../ai/translation"
 import { AiControls } from "./AiControls"
 import { Select } from "./Select"
 import { createPortal } from "react-dom"
@@ -224,8 +225,9 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
     if (key === "aiTranslate") {
       if (toolMenu === "filter") session.setInput("")
       session.setContextMode(snapshot.selection.trim() ? "selection" : "document")
-      setTarget("")
+      setTarget(translationTarget())
       composer.current?.focus()
+      requestAnimationFrame(() => composer.current?.select())
       return
     }
     if (key === "aiReferences") {
@@ -272,7 +274,6 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
             <Select
               aria-label={t("aiActiveProvider")}
               className="ai-provider-select"
-              title={provider ? providerLabel(provider) : undefined}
               disabled={busy || !config.providers.length}
               onChange={(event) => void useAiSession.getState().setActiveProvider(event.target.value)}
               value={provider?.id ?? ""}
@@ -498,7 +499,7 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
               />
               <div className="ai-composer-actions">
                 {mode === "write" && <div className="ai-tools">
-                  <button className="ai-tool-trigger" type="button" disabled={busy} title={t("aiContinue")}
+                  <button className="ai-tool-trigger" type="button" disabled={busy}
                     onClick={() => void useAiSession.getState().continueWriting(editorSnapshot())}>
                     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none"
                       stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

@@ -118,7 +118,7 @@ export function References({searchRequest,items,change,pending,setPending,focusC
           {matches.map((name,i)=>{
             const checked = items.some(f=>f.name===name)
             return <button type="button" className={"ref-result"+(cursor===i?" active":"")} key={name}
-              aria-pressed={checked} disabled={pending} title={name}
+              aria-pressed={checked} disabled={pending} data-tip={name}
               onMouseDown={e=>e.preventDefault()} onClick={()=>void toggle(name)}>
               <span>{name}</span><b aria-hidden="true">{checked?"✓":"+"}</b>
             </button>
@@ -129,7 +129,7 @@ export function References({searchRequest,items,change,pending,setPending,focusC
           <textarea aria-label={item.name} value={item.text} onChange={e=>change(items.map((f,n)=>n===i?{...f,text:e.target.value,edited:true}:f))}/>
         </label>)}
       </div>}
-      {error && <p role="alert" title={error}>{error === t("refEmpty") ? error : t("refFailed")}</p>}
+      {error && <p role="alert" data-tip={error}>{error === t("refEmpty") ? error : t("refFailed")}</p>}
       <footer><span>{t("refCount").replace("{n}", String(items.length))} · {size.toLocaleString()} / {CONTEXT_CHAR_LIMIT.toLocaleString()}</span>
         <button type="button" disabled={!items.length || pending} onClick={finish}>{t("refPrompt")}<kbd aria-hidden="true">⇥</kbd></button>
       </footer>
@@ -150,7 +150,7 @@ export function References({searchRequest,items,change,pending,setPending,focusC
     </div>
     {items.length > 0 && <div className="ref-tags">
       {items.map(item=><button type="button" key={item.name} disabled={pending} className="ref-chip"
-        title={item.name} aria-label={t("refRemove").replace("{name}", () => item.name)} onClick={()=>remove(item.name)}>
+        data-tip={item.name} aria-label={t("refRemove").replace("{name}", () => item.name)} onClick={()=>remove(item.name)}>
         <span>{item.name}</span> <IconClose width={13} height={13} /></button>)}
     </div>}
     {items.length>0 && <button type="button" className="ref-review" disabled={pending}

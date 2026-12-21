@@ -1,4 +1,5 @@
 import { GUIDE_ID } from "../guide"
+import { pathStartsWith } from "../lib/paths"
 import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
 import { documents } from "../docs"
 import { editorSnapshot } from "../ai/apply"
@@ -293,7 +294,7 @@ function OutlinePanel({
                 aria-label={reason ? `${actionLabel}. ${reason}` : actionLabel}
                 aria-disabled={Boolean(reason)}
                 className="outline-ai"
-                title={reason ?? actionLabel}
+                data-tip={reason ?? actionLabel}
                 type="button"
                 onClick={() => {
                   if (reason || !range || useAiSession.getState().busy) return
@@ -351,12 +352,6 @@ function navigateFiles(event: ReactKeyboardEvent<HTMLDivElement>) {
   target?.scrollIntoView({ block: "nearest" })
 }
 
-function showFullPath(event: ReactMouseEvent<HTMLButtonElement>) {
-  const button = event.currentTarget
-  const name = button.querySelector<HTMLElement>(".tree-name")
-  if (name && name.scrollWidth > name.clientWidth) button.title = button.dataset.path ?? ""
-  else button.removeAttribute("title")
-}
 
 const RECENT_FOLDER_LIMIT = 5
 
@@ -377,6 +372,9 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     [tabs, dirty],
   )
   const [menu, setMenu] = useState<NodeMenu | null>(null)
+  const [follow, setFollow] = useState(() => localStorage.getItem("vialo.follow") !== "off")
+  const [locate, setLocate] = useState(0)
+  const pendingLocate = useRef(false)
   const [footerOpen, setFooterOpen] = useState(false)
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
   const [listBusy, setListBusy] = useState(false)
@@ -392,7 +390,10 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     let cancelled = false
     let frame = 0
     let positioned = false
-    if (saved && saved.path === path && saved.root === root && saved.kind === filesView) {
+    const manual = pendingLocate.current
+    pendingLocate.current = false
+    if (!manual && !follow) return
+    if (!manual && saved && saved.path === path && saved.root === root && saved.kind === filesView) {
       container.scrollTop = saved.scroll
       positioned = true
     } else if (path) {
@@ -409,7 +410,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
       cancelAnimationFrame(frame)
       lastView.current = positioned || !path ? { path, root, kind: filesView, scroll: container.scrollTop } : null
     }
-  }, [root, path, filesView, mode, treeReady, listBusy])
+  }, [root, path, filesView, mode, treeReady, listBusy, follow, locate])
 
   useEffect(() => {
     if (!footerOpen) return
@@ -513,7 +514,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                       style={{ paddingLeft: 10 }}
                     >
                       <div className={activeNote ? "tree-item is-active" : "tree-item"}>
-                        <button className="tree-main" data-path={note.path} onMouseEnter={showFullPath} onClick={() => void openPath(note.path)} type="button">
+                        <button className="tree-main" data-path={note.path} data-tip={note.path} data-tip-overflow=".tree-name" onClick={() => void openPath(note.path)} type="button">
                           <FileIcon />
                           <span className="tree-name">{noteTitle(note.path, note.name)}</span>
                           {starred.has(note.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
@@ -820,6 +821,17 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
 
             <div className="menu-sep" />
 
+            <button type="button" disabled={!path || !root || !pathStartsWith(path, root)} onClick={() => {
+              setFooterOpen(false)
+              setSidebarMode("files")
+              pendingLocate.current = true
+              setLocate(n => n + 1)
+            }}>{t("locateFile")}</button>
+            <button type="button" aria-pressed={follow} className={follow ? "is-checked" : undefined} onClick={() => {
+              setFollow(!follow)
+              localStorage.setItem("vialo.follow", follow ? "off" : "on")
+            }}>{follow ? "✓ " : ""}{t("followFile")}</button>
+            <div className="menu-sep" />
             <div className="folder-panel-sort">
               <span>{t("folderPanelSort")}</span>
               <div className="folder-panel-sort-icons">
@@ -935,10 +947,10 @@ function TreeRow({
           )}
           <button
             className="tree-main"
-            data-path={node.path}
+            data-path={node.path} data-tip={node.path}
             data-directory={node.isDir}
             aria-expanded={canExpand ? !!expanded : undefined}
-            onMouseEnter={showFullPath}
+            data-tip-overflow=".tree-name"
             onClick={() => (node.isDir ? (canExpand ? void toggleDirectory(node) : undefined) : void openPath(node.path))}
             type="button"
           >
