@@ -186,7 +186,7 @@ fn english_tags_only() {
     assert!(!is_english("zh-CN") && !is_english("english"));
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 #[test]
 fn installed_dictionaries() {
     let tags = native::languages().unwrap();

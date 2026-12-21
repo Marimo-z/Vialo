@@ -21,10 +21,10 @@
 
 **macOS 1.3.0 修订版**　修复了分隔线或 HTML 区块后的长段落换行时文字重叠的问题。
 
-本次更新加入选区翻译、Windows 英文拼写检查和编辑位置导航，并改进文件冲突处理与工作区搜索。
+本次更新加入选区翻译、Windows 和 macOS 英文拼写检查和编辑位置导航，并改进文件冲突处理与工作区搜索。
 
 - **选区翻译**：选中单词或句子，点击「翻译」即可在浮卡中阅读结果。需要配置 AI 模型。默认目标语言跟随系统，可在「偏好设置 → AI 配置」修改。
-- **Windows 修订版**：优化框选、HTML 和图片源码编辑，减少预览切换时的页面跳动。统一五种警告框的线性图标，调整偏好设置布局。
+- **Windows 和 macOS 修订版**：优化框选、HTML 和图片源码编辑，减少预览切换时的页面跳动。统一五种警告框的线性图标，调整偏好设置布局。
 - **英文拼写检查**：默认关闭，可在状态栏或偏好设置中开启。中英文混排时只检查英文单词，支持右键纠错、忽略和个人词典。
 - **阅读与导航**：使用 Alt + ← / → 在已打开文档的编辑位置之间跳转。文件树支持定位当前文档和自动跟随。
 - **工作区**：支持拖入 Markdown 文件、文件夹和图片。全局搜索支持区分大小写、正则表达式和限定目录，也会检查未保存的修改。
@@ -86,7 +86,7 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
-| [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `3e96b053f4e6b13378c6202874beb446a5a1c23703425caac978e4ee4aa10754` |
+| [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |
 | [Vialo_1.3.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | `ac505d36db350c575f86e1ae95ca588accb775a15d962c032ad5ceaa543c3295` |
 | [Vialo_1.2.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) | `973a6a706dde3412e22ce562a4a9b232f309639a734d3ac2a74161eec5827f70` |
 | [Vialo_1.2.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_x64-setup.exe) | `2dc32e5d360ab519f0f4167bc377d3635d8ea495ffc43ef54ea1e00e2dc31f50` |

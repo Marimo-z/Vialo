@@ -22,7 +22,7 @@ Dates refer to the original GitHub releases. Each section includes subsequent bu
 **macOS 1.3.0 rebuild** — Fixed overlapping lines in paragraphs following horizontal rules or HTML blocks.
 
 - Translate a selection in a floating card using your configured AI model. Set a default target language or change it for one translation.
-- **Windows rebuild** — Improved drag selection, HTML and image editing, and scroll stability when switching previews. Updated the five alert icons and reorganized preferences.
+- **Windows and macOS rebuild** — Improved drag selection, HTML and image editing, and scroll stability when switching previews. Updated the five alert icons and reorganized preferences.
 - English spell checking is off by default. Enable it from the status bar or preferences. Right-click a marked word to correct it, ignore it or add it to your personal dictionary.
 - Navigate between editing positions with Alt + Left / Right and reveal the active note in the file tree. The file tree can follow the active document automatically.
 - Drop notes, folders or images into Vialo. Search by folder, case or regular expression, including unsaved edits.
@@ -84,7 +84,7 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
-| [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `3e96b053f4e6b13378c6202874beb446a5a1c23703425caac978e4ee4aa10754` |
+| [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |
 | [Vialo_1.3.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | `ac505d36db350c575f86e1ae95ca588accb775a15d962c032ad5ceaa543c3295` |
 | [Vialo_1.2.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) | `973a6a706dde3412e22ce562a4a9b232f309639a734d3ac2a74161eec5827f70` |
 | [Vialo_1.2.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_x64-setup.exe) | `2dc32e5d360ab519f0f4167bc377d3635d8ea495ffc43ef54ea1e00e2dc31f50` |
