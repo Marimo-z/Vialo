@@ -107,9 +107,11 @@ Run `npm run dev` for the frontend alone or `npm run tauri build` to build a des
 
 | Path | Contents |
 | --- | --- |
-| [src/components/](src/components/) | UI components |
-| [src/editor/](src/editor/) | Editor and live rendering |
-| [src/export/](src/export/) | HTML and PDF export |
+| [src/app/](src/app/) | Application startup and shell |
+| [src/features/](src/features/) | Feature modules with their UI, logic and tests |
+| [src/shared/ui/](src/shared/ui/) | Shared UI components |
+| [src/features/editor/](src/features/editor/) | Editor and live rendering |
+| [src/features/export/](src/features/export/) | HTML and PDF export |
 | [src/themes/](src/themes/) | Palette registry and styles |
 | [src-tauri/src/](src-tauri/src/) | File operations, settings, and native integration |
 | [website/](website/) | Website |

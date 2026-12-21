@@ -448,14 +448,10 @@ pub struct SearchHit {
     pub text: String,
 }
 
-fn is_markdown(path: &Path) -> bool {
+pub(crate) fn is_markdown(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .map(|ext| {
-            let lower = ext.to_ascii_lowercase();
-            lower == "md" || lower == "markdown"
-        })
-        .unwrap_or(false)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
 }
 
 fn should_skip_dir(name: &str) -> bool {
@@ -573,6 +569,14 @@ pub fn search_with_options(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn recognizes_only_markdown_extensions() {
+        assert!(is_markdown(Path::new("draft.MD")));
+        assert!(is_markdown(Path::new("draft.Markdown")));
+        assert!(!is_markdown(Path::new("draft.md.bak")));
+        assert!(!is_markdown(Path::new("draft")));
+    }
 
     #[test]
     fn rejects_paths_that_escape_the_root() {

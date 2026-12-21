@@ -1,0 +1,265 @@
+import type { ThemePalettes } from "../themes"
+import { convertFileSrc, invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+import { getCurrentWindow } from "@tauri-apps/api/window"
+import { openUrl } from "@tauri-apps/plugin-opener"
+import type { ImageEdit } from "./lib/noteResources"
+
+export type LineEnding = "lf" | "crlf"
+export type Draft = { text: string; lineEnding: LineEnding; sourcePath: string | null }
+export type LineEndingChoice = "auto" | LineEnding
+export type ThemeChoice = "system" | "light" | "dark"
+export type LangCode = "zh" | "zh-TW" | "en" | "ja" | "ko"
+export type CustomLocale = `custom:${string}`
+export type LocaleChoice = "system" | LangCode | CustomLocale
+export const LANG_CODES: LangCode[] = ["zh", "zh-TW", "en", "ja", "ko"]
+export const LOCALE_CHOICES: LocaleChoice[] = ["system", ...LANG_CODES]
+
+export function isLangCode(value: string): value is LangCode {
+  return (LANG_CODES as string[]).includes(value)
+}
+
+export function isLocaleChoice(value: string): value is LocaleChoice {
+  return value === "system" || isLangCode(value) || /^custom:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+}
+
+export type DirEntry = {
+  name: string
+  path: string
+  isDir: boolean
+  hasChildren?: boolean
+}
+
+export type NoteFile = {
+  text: string
+  lineEnding: LineEnding
+}
+
+export type ContentWidth = "narrow" | "normal" | "wide"
+
+export type Settings = {
+  theme: ThemeChoice
+  palettes?: ThemePalettes
+  locale: LocaleChoice
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  toolbarVisible: boolean
+  focusMode: boolean
+  typewriterMode: boolean
+  readOnlyMode: boolean
+  autoSave: boolean
+  autoSaveDelayMs: number
+  fontSize: number
+  editorFont: string
+  monoFont: string
+  lineHeight: number
+  spellcheck: boolean
+  contentWidth: ContentWidth
+  inlineMath: boolean
+  blockMath: boolean
+  mermaidDiagrams: boolean
+  preferRelativeImages: boolean
+  imageDotSlash: boolean
+  defaultLineEnding: LineEndingChoice
+  openExportFolder: boolean
+  exportBareHtml: boolean
+  autoPair: boolean
+  smartPaste: boolean
+  showBackToTop: boolean
+  splitPreview: boolean
+  customTheme: boolean
+  autoCheckUpdates: boolean
+  sidebarMode?: "files" | "outline" | "search"
+  filesView?: "tree" | "list"
+  foldersFirst?: boolean
+  fileSortKey?: "name" | "title"
+  fileSortReverse?: boolean
+  tabViews: Record<string, { cursor: number; scrollTop: number }>
+  aiPanelOpen?: boolean
+  aiPanelWidth?: number
+  recentRoots: string[]
+  lastRoot: string | null
+  openTabs: string[]
+  activeTab: string | null
+}
+
+export type AiPreset = string
+
+export type AiProvider = {
+  id: string
+  name: string
+  preset: AiPreset
+  baseUrl: string
+  apiKey: string
+  model: string
+  temperature?: number
+}
+
+export type AiPromptKey = "chat" | "write" | "polish" | "concise" | "formal" | "expand" | "fix"
+
+export type AiPrompts = Partial<Record<AiPromptKey, string>>
+
+export type AiConfig = {
+  providers: AiProvider[]
+  activeProviderId: string | null
+  prompts?: AiPrompts
+}
+
+export type AiChatMessage = {
+  role: string
+  content: string
+}
+
+export type OpenedNote = {
+  path: string
+  root: string
+  rootChanged: boolean
+  text: string
+  lineEnding: LineEnding
+}
+
+export type SavedNote = {
+  path: string
+  root: string
+  rootChanged: boolean
+  imagePaths?: string[]
+}
+
+export type FileBytes = {
+  base64: string
+  mime: string
+  bytes: number
+}
+
+export type SearchHit = {
+  column?: number
+  highlight?: [number, number] | null
+  path: string
+  line: number
+  text: string
+}
+
+export type SessionPatch = {
+  theme: ThemeChoice
+  palettes?: ThemePalettes
+  locale: LocaleChoice
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  toolbarVisible: boolean
+  focusMode: boolean
+  typewriterMode: boolean
+  readOnlyMode: boolean
+  autoSave: boolean
+  autoSaveDelayMs: number
+  fontSize: number
+  editorFont: string
+  monoFont: string
+  lineHeight: number
+  spellcheck: boolean
+  contentWidth: ContentWidth
+  inlineMath: boolean
+  blockMath: boolean
+  mermaidDiagrams: boolean
+  preferRelativeImages: boolean
+  imageDotSlash: boolean
+  defaultLineEnding: LineEndingChoice
+  openExportFolder: boolean
+  exportBareHtml: boolean
+  autoPair: boolean
+  smartPaste: boolean
+  showBackToTop: boolean
+  splitPreview: boolean
+  customTheme: boolean
+  autoCheckUpdates: boolean
+  sidebarMode: "files" | "outline" | "search"
+  filesView: "tree" | "list"
+  foldersFirst: boolean
+  fileSortKey: "name" | "title"
+  fileSortReverse: boolean
+  tabViews: Record<string, { cursor: number; scrollTop: number }>
+  aiPanelOpen: boolean
+  aiPanelWidth: number
+  lastRoot: string | null
+  openTabs: string[]
+  activeTab: string | null
+}
+
+export const api = {
+  availableUpdate: () => invoke<string | null>("available_update"),
+  languageFiles: () => invoke<Record<string, string>>("language_files"),
+  languageDialog: (title: string, template?: string) =>
+    invoke<string | null>("language_dialog", { title, template }),
+  manageLanguage: (id: string, action: "read" | "write" | "folder" | "remove", data?: string) =>
+    invoke<string | null>("manage_language", { id, action, data }),
+  checkpointDraft: (id: string, draft: Draft | null) => invoke<void>("checkpoint_draft", { id, draft }),
+  recoverDrafts: () => invoke<Array<Draft & { id: string }>>("recover_drafts"),
+  pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
+  openKnownRoot: (path: string) => invoke<string>("open_known_root", { path }),
+  pickMarkdownFile: (title: string, currentRoot: string | null) =>
+    invoke<OpenedNote | null>("pick_markdown_file", { title, currentRoot }),
+  openExternalNote: (path: string, currentRoot: string | null) =>
+    invoke<OpenedNote>("open_external_note", { path, currentRoot }),
+  takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
+  onWorkspaceDrop: (handler: (phase: "enter" | "leave" | "drop") => void) =>
+    listen<"enter" | "leave" | "drop">("workspace-drop", (event) => handler(event.payload)),
+  takeDrop: () => invoke<{ folder: string | null; notes: string[]; images?: { base64: string; mime: string }[]; skipped: number }>("take_drop"),
+  onOpenFiles: (handler: (paths: string[]) => void) =>
+    listen<string[]>("open-files", (event) => handler(event.payload)),
+  listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
+  readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
+  writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false) =>
+    invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory }),
+  workspaceFavorites: (root: string, paths?: string[]) =>
+    invoke<{ paths: string[] | null; missing: string[] }>("workspace_favorites", { root, paths }),
+  previewRetention: (path: string, preview: { days: number; count: number; mb: number }) =>
+    invoke<number>("note_history", { path, preview }),
+  history: (path: string, time?: number, settings?: { days: number; count: number; mb: number }) =>
+    invoke<{ times: number[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
+  createEntry: (parent: string, name: string, isDir: boolean) =>
+    invoke<string>("create_entry", { parent, name, isDir }),
+  renamePath: (path: string, newName: string) => invoke<string>("rename_path", { path, newName }),
+  deletePath: (path: string) => invoke<void>("delete_path", { path }),
+  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  writeImage: (notePath: string, bytesB64: string, ext: string) =>
+    invoke<string>("write_image", { notePath, bytesB64, ext }),
+  exposeImage: (path: string) => invoke<string>("expose_image", { path }),
+  readBytes: (path: string) => invoke<FileBytes>("read_bytes", { path }),
+  saveNoteAs: (request: {
+    title: string
+    text: string
+    lineEnding: LineEnding
+    suggestedName: string
+    currentRoot: string | null
+    notePath: string | null
+    images: ImageEdit[]
+  }) => invoke<SavedNote | null>("save_note_as", { request }),
+  exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[]) =>
+    invoke<string | null>("export_html", { title, html, suggestedName, notePath, images }),
+  searchNotes: (root: string, query: string, options?: { sensitive: boolean; regex: boolean; drafts: Record<string, string> }) =>
+    invoke<SearchHit[]>("search_notes", { root, query, options }),
+  loadSettings: () => invoke<Settings>("load_settings"),
+  saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
+  loadAiConfig: () => invoke<AiConfig>("load_ai_config"),
+  saveAiConfig: (config: AiConfig) => invoke<void>("save_ai_config", { config }),
+  aiChatStream: (request: { messages: AiChatMessage[]; provider?: AiProvider }) =>
+    invoke<number>("ai_chat_stream", { request }),
+  aiCancel: (requestId: number) => invoke<void>("ai_cancel", { requestId }),
+  clearRecentRoots: () => invoke<void>("clear_recent_roots"),
+  openThemesFolder: () => invoke<void>("open_themes_folder"),
+  readCustomTheme: () => invoke<string>("read_custom_theme"),
+  imageSrc: (path: string) => convertFileSrc(path),
+  openExternal: (url: string) => openUrl(url),
+  onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),
+  isAlwaysOnTop: () => getCurrentWindow().isAlwaysOnTop(),
+  setAlwaysOnTop: (enabled: boolean) => getCurrentWindow().setAlwaysOnTop(enabled),
+  setTitle: (title: string) => getCurrentWindow().setTitle(title),
+  onCloseRequested: (handler: (event: { preventDefault: () => void }) => void | Promise<void>) =>
+    getCurrentWindow().onCloseRequested(handler),
+  destroyWindow: () => getCurrentWindow().destroy(),
+}
+
+export function errorMessage(error: unknown): string {
+  if (typeof error === "string") return error
+  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message)
+  return String(error)
+}

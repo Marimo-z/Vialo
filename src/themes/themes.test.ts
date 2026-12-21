@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, expect, it, vi } from "vitest"
-import { applyTheme } from "../appearance"
-import { selectPalette } from "../prefs"
-import { buildSessionPatch } from "../session"
-import { useWorkspace } from "../store"
+import { applyTheme } from "../features/settings/appearance"
+import { selectPalette } from "../features/settings/prefs"
+import { buildSessionPatch } from "../features/workspace/session"
+import { useWorkspace } from "../features/workspace/store"
 import { restorePalettes } from "./index"
 
 afterEach(() => {

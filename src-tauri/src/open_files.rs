@@ -8,16 +8,6 @@ use crate::files;
 #[derive(Default)]
 pub struct PendingOpenFiles(pub Mutex<Vec<String>>);
 
-pub fn is_markdown(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .map(|ext| {
-            let lower = ext.to_ascii_lowercase();
-            lower == "md" || lower == "markdown"
-        })
-        .unwrap_or(false)
-}
-
 #[derive(Default)]
 pub struct PendingDrop(Mutex<Vec<PathBuf>>);
 
@@ -54,7 +44,7 @@ fn classify_drop(paths: Vec<PathBuf>) -> Result<DroppedItems, String> {
                 return Err("multiple-folders".into());
             }
             items.folder = Some(files::path_string(&path));
-        } else if is_markdown(&path) && path.is_file() {
+        } else if files::is_markdown(&path) && path.is_file() {
             items.notes.push(files::path_string(&path));
         } else if path.is_file()
             && matches!(
@@ -135,7 +125,7 @@ where
 {
     args.into_iter()
         .filter_map(|arg| parse_open_arg(arg.as_ref()))
-        .filter(|path| is_markdown(path))
+        .filter(|path| files::is_markdown(path))
         .collect()
 }
 

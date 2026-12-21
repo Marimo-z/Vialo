@@ -6,3 +6,10 @@ src-tauri/gen
 .cursor/
 .DS_Store
 *.log
+
+# Local promotional film and production assets
+/promo/
+
+# Python verification scripts
+__pycache__/
+*.pyc

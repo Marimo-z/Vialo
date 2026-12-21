@@ -1,0 +1,667 @@
+/** @vitest-environment jsdom */
+import { undo, redo } from "@codemirror/commands"
+import { EditorState } from "@codemirror/state"
+import { EditorView } from "@codemirror/view"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { resolveCodeLanguage } from "./codeHighlight"
+import { editorBridge } from "./bridge"
+import { htmlEditField } from "./htmlEdit"
+import { findTableAt, parseTableSource, tableEditField } from "./tableOps"
+import { previewOptionsFacet } from "./livePreview"
+import { editorExtensions, modeEffects, previewOptionsCompartment } from "./setup"
+
+let view: EditorView | null = null
+
+afterEach(() => {
+  view?.destroy()
+  view = null
+  document.body.innerHTML = ""
+})
+
+function mount(doc: string) {
+  const parent = document.createElement("div")
+  document.body.append(parent)
+  view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc,
+      extensions: editorExtensions(EditorView.updateListener.of(() => undefined)),
+    }),
+  })
+  return view
+}
+
+describe("live preview", () => {
+  it("renders document properties without losing custom metadata or changing the source", () => {
+    const source = "---\ntitle: Sample\ndate: 2026-11-12\ntags: [one, two]\nauthor: Ada\n---\n\nBody"
+    const editor = mount(source)
+    editor.dispatch({ selection: { anchor: source.length } })
+    expect(editor.dom.querySelector(".vp-fm-title")?.textContent).toBe("Sample")
+    expect(editor.dom.querySelectorAll(".vp-fm-tag")).toHaveLength(2)
+    expect(editor.dom.querySelector(".vp-fm-extra")?.textContent).toBe("author: Ada")
+    editor.dispatch({ selection: { anchor: 5 } })
+    expect(editor.dom.querySelector(".vp-frontmatter")).toBeNull()
+    expect(editor.state.doc.toString()).toBe(source)
+  })
+
+  it("keeps tasks and tables aligned after edits in preceding prose", () => {
+    const editor = mount("Hello\n\n- [ ] pending\n\n| A | B |\n| --- | --- |\n| a | b |")
+    editor.dispatch({ changes: { from: 0, insert: "New " }, selection: { anchor: 4 } })
+    editor.dispatch({ changes: { from: 1, to: 3 }, selection: { anchor: 1 } })
+    const text = editor.state.doc.toString()
+    expect(editor.dom.querySelector<HTMLElement>("[data-table-from]")?.dataset.tableFrom).toBe(String(text.indexOf("|")))
+    editor.dom.querySelector<HTMLInputElement>(".vp-task")!.click()
+    expect(editor.state.doc.toString()).toBe(text.replace("[ ]", "[x]"))
+  })
+
+  it("renders a live nested TOC, refreshes edited headings and jumps to a duplicate", () => {
+    const doc = "[TOC]\n\n# 安装\n### 安装\n\n```md\n[TOC]\n# 围栏\n```\n"
+    const editor = mount(doc)
+    const list = () => [...editor.dom.querySelectorAll<HTMLAnchorElement>(".vp-toc a")]
+    expect(editor.dom.querySelectorAll(".vp-toc")).toHaveLength(1)
+    expect(list().map((a) => a.hash)).toEqual(["#" + encodeURIComponent("安装"), "#" + encodeURIComponent("安装-1")])
+    expect(editor.dom.querySelector(".vp-toc li ul a")?.textContent).toBe("安装")
+    list()[1].click()
+    expect(editor.state.selection.main.head).toBe(doc.indexOf("### 安装"))
+    editor.dispatch({ changes: { from: doc.indexOf("### 安装") + 4, to: doc.indexOf("### 安装") + 6, insert: "配置" } })
+    expect(list().map((a) => a.textContent)).toEqual(["安装", "配置"])
+    editor.dispatch({ selection: { anchor: 2 } })
+    expect(editor.dom.querySelector(".vp-toc")).toBeNull()
+    expect(editor.dom.textContent).toContain("[TOC]")
+  })
+
+  it("resolves TOC offsets after incremental edits above the destination", () => {
+    const editor = mount("[TOC]\n\n普通段落\n\n## 结尾")
+    editor.dispatch({ selection: { anchor: 9 } })
+    editor.dispatch(editor.state.replaceSelection("新内容"))
+    editor.dom.querySelector<HTMLAnchorElement>(".vp-toc a")!.click()
+    expect(editor.state.selection.main.head).toBe(editor.state.doc.line(5).from)
+  })
+
+  it("moves the active line across prose and rebuilds when structure changes", () => {
+    const editor = mount("普通段落\n\n下一行\n\n## 标题")
+    editor.dispatch({ selection: { anchor: 7 } })
+    expect([...editor.dom.querySelectorAll(".vp-active")].map(node => node.textContent)).toEqual(["下一行"])
+    editor.dispatch(editor.state.replaceSelection("一段"))
+    expect(editor.dom.querySelector(".vp-active")?.textContent).toBe("下一段一行")
+    editor.dispatch({ changes: { from: 6, insert: "### " }, selection: { anchor: 10 } })
+    expect(editor.dom.querySelector(".vp-h3")?.textContent).toBe("下一段一行")
+    expect(editor.dom.querySelector(".vp-h2")?.textContent).toBe("标题")
+  })
+
+  it("routes an ordinary click on rendered note fragments without opening a browser URL", () => {
+    const editor = mount("正文\n\n[页内](#安装) 和 [跨页](指南.md#安装)\n\n## 安装")
+    const open = vi.spyOn(editorBridge, "onLink").mockImplementation(() => undefined)
+    try {
+      for (const link of editor.dom.querySelectorAll<HTMLAnchorElement>("a[data-note-link]")) link.click()
+      expect(open.mock.calls).toEqual([["#安装"], ["指南.md#安装"]])
+    } finally { open.mockRestore() }
+  })
+
+  it("marks list and quote lines for reading chrome", () => {
+    const editor = mount("- alpha\n  - nested\n\n> quote line\n\n## Section\n\nbody\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".cm-line.vp-list")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-list-d1")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-quote")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-before-heading")).toBeTruthy()
+    expect(editor.dom.querySelector(".cm-line.vp-h2 .vp-heading-face")?.textContent).toContain("Section")
+  })
+
+  it("shares heading gaps without adding source lines or spacing above the first heading", () => {
+    const doc = "# Title\n## Next\n\n### Child\nBody\n\n\nLast\n----\n\nEnd"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length } })
+    const content = editor.contentDOM
+    expect(content.firstElementChild?.classList.contains("vp-h1")).toBe(true)
+    expect(content.querySelectorAll(".vp-heading-gap")).toHaveLength(2)
+    expect(content.querySelector(".vp-heading-gap.vp-after-h1.vp-before-h2")).toBeTruthy()
+    expect(content.querySelector(".cm-line.vp-after-h2.vp-before-h3")).toBeTruthy()
+    expect(content.querySelector(".vp-h2 + .cm-line.vp-after-h2 + .cm-line:last-child")?.textContent).toBe("End")
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
+  it("keeps alert titles rendered in read-only even when the caret sits on the marker", () => {
+    const editor = mount("> [!NOTE]\n> body\n")
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: 3 },
+    })
+    expect(editor.dom.querySelector(".vp-alert-title")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-alert-title")?.textContent).toContain("Note")
+    expect(editor.dom.querySelector(".vp-link")).toBeNull()
+    expect(editor.dom.textContent).not.toContain("[!NOTE]")
+  })
+
+  it("keeps inline marks, links, and headings rendered in read-only under the caret", () => {
+    const doc = "see **bold** and *italics* plus [jump](#title)\n\n# Title\n"
+    const editor = mount(doc)
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: doc.indexOf("bold") },
+    })
+    expect(editor.dom.querySelector(".vp-strong")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("**")
+    expect(editor.dom.querySelector(".vp-syntax")).toBeNull()
+
+    editor.dispatch({ selection: { anchor: doc.indexOf("italics") } })
+    expect(editor.dom.querySelector(".vp-em")).toBeTruthy()
+    expect(editor.dom.textContent).not.toMatch(/\*italics\*/)
+
+    editor.dispatch({ selection: { anchor: doc.indexOf("jump") } })
+    expect(editor.dom.querySelector(".vp-link")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("](")
+    expect(editor.dom.textContent).not.toContain("[jump]")
+
+    editor.dispatch({ selection: { anchor: doc.indexOf("Title") } })
+    expect(editor.dom.querySelector(".vp-heading-face")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("#")
+  })
+
+  it.each(["select.pointer", "select"])("keeps the caret after an image closing parenthesis editable (%s)", userEvent => {
+    const image = "![六套内置主题](docs/screenshots/logo-theme.png)"
+    const editor = mount(image + "\nnext")
+    const figure = () => editor.dom.querySelector(".vp-figure")
+    expect(figure()).toBeTruthy()
+    editor.dispatch({ selection: { anchor: image.length - 1 } })
+    expect(figure()).toBeNull()
+    editor.dispatch({ selection: { anchor: image.length }, userEvent })
+    expect(figure()).toBeNull()
+    expect(editor.dom.textContent).toContain(image)
+    editor.dispatch(editor.state.replaceSelection("!"))
+    expect(editor.state.doc.line(1).text).toBe(image + "!")
+    expect(figure()).toBeTruthy()
+  })
+
+  it("keeps images rendered in read-only when the caret sits on them", () => {
+    const doc = "before\n\n![shot](pic.png)\n\nafter\n"
+    const editor = mount(doc)
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: doc.indexOf("shot") },
+    })
+    expect(editor.dom.querySelector(".vp-figure")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("![")
+    expect(editor.dom.textContent).not.toContain("](")
+  })
+
+  it("keeps list markers rendered in read-only when the caret sits on them", () => {
+    const editor = mount("- alpha\n1. beta\n")
+    editor.dispatch({
+      effects: modeEffects(false, "", false, undefined, true, true, true),
+      selection: { anchor: 0 },
+    })
+    expect(editor.dom.querySelector(".vp-bullet")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-bullet-source")).toBeNull()
+    editor.dispatch({ selection: { anchor: editor.state.doc.toString().indexOf("1.") } })
+    expect(editor.dom.querySelector(".vp-number")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-number-source")).toBeNull()
+  })
+
+  it("renders ordered list markers as compact number widgets", () => {
+    const editor = mount("1. first\n2. second\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const numbers = [...editor.dom.querySelectorAll(".vp-number")].map((node) => node.textContent)
+    expect(numbers).toEqual(["1.", "2."])
+    expect(editor.dom.querySelectorAll(".cm-line.vp-list-ol")).toHaveLength(2)
+  })
+
+  it("keeps ordered list mark styling when the caret sits on the number", () => {
+    const editor = mount("1. first\n2. second\n")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.querySelector(".vp-number-source")).toBeTruthy()
+    expect(editor.dom.textContent).toContain("1.")
+    expect(editor.dom.querySelectorAll(".vp-number").length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("styles a revealed quote mark without dropping the quote line class", () => {
+    const editor = mount("> quoted\n")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.querySelector(".cm-line.vp-quote")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-quote-mark")).toBeTruthy()
+    expect(editor.dom.textContent).toContain(">")
+  })
+
+  it("expands vp-active across a fenced code block for focus-mode brightness", () => {
+    const editor = mount("intro\n\n```js\nconst a = 1\nconst b = 2\n```\n\nafter\n")
+    const body = editor.state.doc.toString().indexOf("const b")
+    editor.dispatch({ selection: { anchor: body } })
+    const activeCode = [...editor.dom.querySelectorAll(".cm-line.vp-code-line.vp-active")]
+    expect(activeCode.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("tags mermaid and HTML media widgets with source ranges", () => {
+    const editor = mount("before\n\n```mermaid\ngraph TD\nA-->B\n```\n\n<div>hi</div>\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const mermaid = editor.dom.querySelector(".vp-mermaid") as HTMLElement | null
+    expect(mermaid).toBeTruthy()
+    expect(Number(mermaid?.dataset.mediaFrom ?? -1)).toBeGreaterThan(0)
+    expect(Number(mermaid?.dataset.mediaTo ?? -1)).toBeGreaterThan(Number(mermaid?.dataset.mediaFrom ?? 0))
+    const html = editor.dom.querySelector(".vp-html[data-media-from]") as HTMLElement | null
+    expect(html).toBeTruthy()
+    editor.dispatch({ selection: { anchor: Number(html!.dataset.mediaFrom) } })
+    // HTML stays rendered until click-to-edit; caret on the block lights media focus.
+    const lit = editor.dom.querySelector(".vp-html.is-media-on")
+    expect(lit).toBeTruthy()
+  })
+
+  it("styles a heading, emphasis, task, and table without throwing", () => {
+    const editor = mount("# Title\n\n**bold** text\n\n- [ ] task\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-h1")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-strong")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-task")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("# Title")
+  })
+
+  it("reveals a mark only when the caret intersects it", () => {
+    const editor = mount("hello **bold** tail")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.textContent).not.toContain("**")
+    const inside = editor.state.doc.toString().indexOf("**") + 2
+    editor.dispatch({ selection: { anchor: inside } })
+    expect(editor.dom.textContent).toContain("**")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.textContent).not.toContain("**")
+  })
+
+  it.each([1, 2, 6])("shows a new h%i prefix until leaving the line", (level) => {
+    const editor = mount("\n正文")
+    const type = (text: string) => editor.dispatch(editor.state.replaceSelection(text))
+    const prefix = "#".repeat(level)
+    for (const char of prefix + " ") {
+      type(char)
+      expect(editor.dom.querySelector(".vp-h1")).toBeNull()
+      expect(editor.contentDOM.querySelector(".cm-line")?.textContent).toBe(editor.state.doc.line(1).text)
+    }
+    type("测试")
+    const heading = () => editor.dom.querySelector(".vp-h" + level)
+    expect(heading()).toBeNull()
+    expect(editor.contentDOM.querySelector(".cm-line")?.textContent).toBe(prefix + " 测试")
+    if (level === 1) type("\n")
+    else editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(heading()?.textContent).toBe("测试")
+    editor.dispatch({ selection: { anchor: editor.state.doc.line(1).to } })
+    type("中")
+    expect(heading()?.textContent).toBe("测试中")
+  })
+
+  it("keeps existing headings rendered across caret and selection changes", () => {
+    const editor = mount("### Title\n## Next\n正文")
+    for (const anchor of [0, 5, 9]) {
+      editor.dispatch({ selection: { anchor } })
+      expect(editor.dom.querySelector(".vp-h3.vp-active")?.textContent).toBe("Title")
+      expect(editor.dom.querySelector(".vp-h2")?.textContent).toBe("Next")
+    }
+    editor.dispatch({ selection: { anchor: 4, head: 9 } })
+    expect(editor.dom.querySelector(".vp-h3.vp-active")?.textContent).toBe("Title")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-h3.vp-active")).toBeNull()
+    expect(editor.dom.querySelector(".vp-h3")?.textContent).toBe("Title")
+  })
+
+  it("scales heading text with a face mark so the line box stays clickable", () => {
+    const editor = mount("## Why Vialo · 为什么做 Vialo\n\n**中文**  \n同一份\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".cm-line.vp-h2 .vp-heading-face")?.textContent).toContain("Why Vialo")
+    const para = editor.state.doc.toString().indexOf("同一份")
+    editor.dispatch({ selection: { anchor: para + 1 } })
+    expect(editor.dom.querySelector(".vp-active")?.textContent).toContain("同一份")
+    editor.dispatch({ changes: { from: para, insert: "可" }, selection: { anchor: para + 1 } })
+    expect(editor.state.doc.sliceString(para, para + 3)).toBe("可同一")
+  })
+
+  it("keeps inline math rendered until the caret enters it", () => {
+    const editor = mount("before $x$ after")
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.dom.querySelector(".vp-math")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("$")
+    const inside = editor.state.doc.toString().indexOf("$") + 1
+    editor.dispatch({ selection: { anchor: inside } })
+    expect(editor.dom.querySelector(".vp-math")).toBeFalsy()
+    expect(editor.dom.textContent).toContain("$x$")
+  })
+
+  it("keeps live marks hidden while dragging a range selection", () => {
+    const editor = mount("# Title\n\n**bold** text\n\nmore\n")
+    const from = editor.state.doc.line(1).from
+    const to = editor.state.doc.line(5).to
+    editor.dispatch({ selection: { anchor: from, head: to } })
+    expect(editor.dom.textContent).not.toContain("# Title")
+    expect(editor.dom.textContent).not.toContain("**")
+    expect(editor.dom.querySelector(".vp-h1")).toBeTruthy()
+  })
+
+  it("keeps distant media widgets when a word selection is elsewhere", () => {
+    const editor = mount("![logo](a.png)\n\nhello world here\n\n```mermaid\nflowchart LR\nA-->B\n```\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-figure")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    // Double-click equivalent: select the word "world" far from the widgets.
+    const start = editor.state.doc.toString().indexOf("world")
+    editor.dispatch({ selection: { anchor: start, head: start + 5 } })
+    expect(editor.dom.querySelector(".vp-figure")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+  })
+
+  it("keeps the diagram mounted when a range crosses its source", () => {
+    const editor = mount("before\n\n```mermaid\nflowchart LR\nA-->B\n```\n\nafter word\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    const from = editor.state.doc.toString().indexOf("```mermaid")
+    const to = editor.state.doc.toString().indexOf("after")
+    editor.dispatch({ selection: { anchor: from, head: to } })
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("```mermaid")
+  })
+
+  it("renders math and mermaid fences when inactive", () => {
+    const editor = mount("$$E=mc^2$$\n\n```math\nx^2\n```\n\n```mermaid\nflowchart LR\nA-->B\n```\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-math")).toBeTruthy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("```math")
+  })
+
+  it("skips math and mermaid widgets when preview options are off", () => {
+    const editor = mount("$$E=mc^2$$\n\n```mermaid\nflowchart LR\nA-->B\n```\n\n")
+    editor.dispatch({
+      selection: { anchor: editor.state.doc.length },
+      effects: previewOptionsCompartment.reconfigure(
+        previewOptionsFacet.of({ inlineMath: false, blockMath: false, mermaidDiagrams: false }),
+      ),
+    })
+    expect(editor.dom.querySelector(".vp-math")).toBeFalsy()
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeFalsy()
+  })
+
+  it("renders raw HTML images as figures", async () => {
+    const editor = mount('<p align="center">\n  <img src="logo.svg" alt="Vialo" width="72" />\n</p>\n\n# next\n')
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const image = editor.dom.querySelector(".vp-html img") as HTMLImageElement | null
+    expect(image).toBeTruthy()
+    // Src is assigned only after resolve — never leave the raw relative path on the node first.
+    expect(image?.hasAttribute("src")).toBe(false)
+    await vi.waitFor(() => expect(image?.getAttribute("src")).toBe("logo.svg"))
+    expect(image?.getAttribute("alt")).toBe("Vialo")
+    expect(image?.getAttribute("width")).toBe("72")
+    expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("<img")
+  })
+
+  it("keeps leading HTML rendered when the caret opens at the top of the note", () => {
+    const editor = mount('<p align="center">\n  <img src="logo.svg" alt="Vialo" width="96" />\n</p>\n\n# next\n')
+    // Default caret is 0 — previously this revealed the first HTML block as source.
+    expect(editor.state.selection.main.head).toBe(0)
+    expect(editor.dom.querySelector(".vp-html img")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("<p align")
+    expect(editor.dom.textContent).not.toContain("<img")
+  })
+
+  it("enters HTML source edit on click and leaves when the caret moves away", () => {
+    const editor = mount('<p align="center">\n  <strong>标题</strong>\n</p>\n\n# next\n')
+    const preview = editor.dom.querySelector(".vp-html") as HTMLElement | null
+    expect(preview).toBeTruthy()
+    expect(preview?.hasAttribute("data-tip")).toBe(false)
+    expect(preview?.querySelector(".vp-html-badge")?.textContent).toBe("HTML")
+    preview?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+    expect(editor.dom.querySelector(".vp-html")).toBe(preview)
+    preview?.click()
+    expect(editor.state.field(htmlEditField)).toEqual({ from: 0, to: expect.any(Number) })
+    expect(editor.dom.querySelector(".vp-html")).toBeNull()
+    expect(editor.dom.querySelector(".cm-line.vp-html-source")).toBeTruthy()
+    expect(editor.dom.textContent).toContain("<strong>标题</strong>")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.state.field(htmlEditField)).toBeNull()
+    expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
+  })
+
+  it("keeps HTML stable during selection and closes on outside press", () => {
+    const editor = mount("<div>hello</div>\n\nnext")
+    const preview = editor.dom.querySelector<HTMLElement>(".vp-html")!
+    preview.dispatchEvent(new MouseEvent("mousedown", { clientX: 5 }))
+    preview.dispatchEvent(new MouseEvent("click", { clientX: 50 }))
+    editor.dispatch({ selection: { anchor: 0, head: 8 } })
+    expect(editor.dom.querySelector(".vp-html")).toBe(preview)
+    preview.click()
+    const source = editor.dom.querySelector(".vp-html-source")
+    expect(source).toBeTruthy()
+    editor.dispatch({ selection: { anchor: 2, head: 9 } })
+    expect(editor.dom.querySelector(".vp-html-source")).toBe(source)
+    editor.dispatch({ selection: { anchor: 2, head: editor.state.doc.length } })
+    expect(editor.state.field(htmlEditField)).toBeTruthy()
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
+  })
+
+  it("restores HTML preview on focus loss", async () => {
+    const editor = mount("<div>hello</div>")
+    editor.dom.querySelector<HTMLElement>(".vp-html")!.click()
+    editor.contentDOM.blur()
+    await vi.waitFor(() => expect(editor.dom.querySelector(".vp-html")).toBeTruthy())
+  })
+
+  it.each([
+    ["![alt](a.png)", ".vp-figure"],
+    ["$x$", ".vp-math"],
+    ["$$x$$", ".vp-math-block"],
+    ["```mermaid\ngraph TD\nA-->B\n```", ".vp-mermaid"],
+    ["```math\nx+y\n```", ".vp-math-block"],
+    ["---", ".vp-hr"],
+    ["> [!NOTE]\n> body", ".vp-alert-title"],
+  ])("keeps %s stable during selection and restores it on Escape", (source, selector) => {
+    const editor = mount("before\n\n" + source + "\n\nafter")
+    const preview = () => editor.dom.querySelector<HTMLElement>(selector)
+    const initial = preview()
+    expect(initial).toBeTruthy()
+    editor.dispatch({ selection: { anchor: 1, head: editor.state.doc.length } })
+    expect(preview()).toBe(initial)
+    initial!.click()
+    expect(preview()).toBeNull()
+    const anchor = editor.state.selection.main.head
+    editor.dispatch({ selection: { anchor, head: editor.state.doc.length } })
+    expect(preview()).toBeNull()
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(preview()).toBeTruthy()
+    preview()!.click()
+    expect(preview()).toBeNull()
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    expect(preview()).toBeTruthy()
+  })
+
+  it("keeps read-only math rendered on click, caret movement and select all", () => {
+    const editor = mount("a $x$ b")
+    editor.dispatch({ effects: modeEffects(false, "", false, undefined, true, true, true), selection: { anchor: 3 } })
+    const math = editor.dom.querySelector<HTMLElement>(".vp-math")!
+    math.click()
+    editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-math")).toBe(math)
+  })
+
+  it("compacts only empty separators between HTML blocks and targets clicked text", () => {
+    const doc = "<div>first</div>\n\n<p><strong>second</strong></p>\n\nplain"
+    const editor = mount(doc)
+    expect(editor.dom.querySelectorAll(".vp-html-gap")).toHaveLength(1)
+    editor.dom.querySelector<HTMLElement>(".vp-html strong")!.click()
+    expect(editor.state.selection.main.head).toBe(doc.indexOf("second"))
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
+  it("preserves HTML editing through composition, undo and redo", async () => {
+    const doc = "<div>hello</div>"
+    const editor = mount(doc)
+    editor.dom.querySelector<HTMLElement>(".vp-html")!.click()
+    const line = editor.dom.querySelector(".vp-html-source")
+    editor.dispatch({ changes: { from: 5, insert: "中" }, selection: { anchor: 6 }, userEvent: "input.type.compose" })
+    expect(editor.dom.querySelector(".vp-html-source")).toBe(line)
+    editor.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }))
+    await Promise.resolve()
+    expect(editor.state.field(htmlEditField)?.to).toBe(doc.length + 1)
+    expect(undo(editor)).toBe(true)
+    expect(editor.state.doc.toString()).toBe(doc)
+    expect(redo(editor)).toBe(true)
+    expect(editor.dom.querySelector(".vp-html-source")?.textContent).toContain("中hello")
+    editor.dispatch({ changes: { from: doc.length + 1, insert: " " } })
+    expect(editor.state.field(htmlEditField)?.to).toBe(doc.length + 2)
+  })
+
+  it("renders README-style HTML titles, badge rows, and nav links", async () => {
+    const doc = `<p align="center">
+  <img src="logo.svg" alt="Vialo" width="96" />
+</p>
+
+<h1 align="center">Vialo</h1>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-2c2c2c" />
+  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-e0620d" />
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#stack">Stack</a>
+</p>
+
+## Why Vialo
+`
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelectorAll(".vp-html").length).toBeGreaterThanOrEqual(3)
+    expect(editor.dom.querySelectorAll(".vp-html img")).toHaveLength(3)
+    expect(editor.dom.querySelector(".vp-html h1")?.textContent).toBe("Vialo")
+    expect([...editor.dom.querySelectorAll(".vp-html a")].map((a) => a.getAttribute("href"))).toEqual([
+      "#features",
+      "#stack",
+    ])
+    expect(editor.dom.textContent).not.toContain("<p align")
+    expect(editor.dom.textContent).not.toContain("<h1")
+    expect(editor.dom.querySelector(".vp-h2")).toBeTruthy()
+    const badgeRow = [...editor.dom.querySelectorAll(".vp-html")].find((node) => node.querySelectorAll("img").length >= 2)
+    const nav = [...editor.dom.querySelectorAll(".vp-html")].find((node) => node.querySelector("a"))
+    expect(badgeRow).toBeTruthy()
+    expect((badgeRow as HTMLElement).style.whiteSpace).toBe("normal")
+    expect((nav as HTMLElement).style.whiteSpace).toBe("normal")
+    expect(nav?.textContent?.replace(/\s+/g, " ").trim()).toContain("Features · Stack")
+  })
+
+  it("highlights javascript fences by token kind", async () => {
+    await resolveCodeLanguage("js")?.load()
+    const editor = mount("```js\nfunction greet() {\n  const n = 1\n}\n```\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".tok-keyword")).toBeTruthy()
+    expect(editor.dom.querySelector(".tok-function")).toBeTruthy()
+    expect(editor.dom.querySelector(".tok-number")).toBeTruthy()
+  })
+
+  it("styles every body line of an xml fence including the header", async () => {
+    await resolveCodeLanguage("xml")?.load()
+    const editor = mount(
+      "```xml\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project>\n  <modelVersion>4.0.0</modelVersion>\n</project>\n```\n",
+    )
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const codeLines = [...editor.dom.querySelectorAll(".cm-line.vp-code-line")]
+    expect(codeLines.length).toBeGreaterThanOrEqual(4)
+    expect(codeLines[0]?.textContent).toContain("<?xml")
+    expect(codeLines[0]?.classList.contains("vp-code-start")).toBe(true)
+    expect(editor.dom.textContent).not.toContain("```xml")
+  })
+
+  it("edits a table cell without revealing markdown", () => {
+    const editor = mount("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
+    const cell = editor.dom.querySelector(".vp-table-wrap td") as HTMLTableCellElement | null
+    expect(cell).toBeTruthy()
+    cell?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    expect(editor.state.field(tableEditField)).toEqual({ from: expect.any(Number), row: 1, col: 0 })
+    const editing = editor.dom.querySelector(".vp-table-wrap td.is-editing") as HTMLTableCellElement | null
+    expect(editing?.getAttribute("contenteditable")).toBe("true")
+    expect(editor.dom.textContent).not.toContain("| ---")
+    editing!.textContent = "one"
+    editing!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(parseTableSource(editor.state.doc.toString())?.rows[0]?.[0]).toBe("one")
+    expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("| ---")
+  })
+
+  it("keeps the same table DOM node when entering cell edit", () => {
+    const editor = mount("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    const before = editor.dom.querySelector(".vp-table-wrap")
+    expect(before).toBeTruthy()
+    const cell = before!.querySelector("td") as HTMLTableCellElement
+    const top = editor.scrollDOM.scrollTop
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    const after = editor.dom.querySelector(".vp-table-wrap")
+    expect(after).toBe(before)
+    expect(after?.querySelector("td.is-editing")).toBeTruthy()
+    expect(Math.abs(editor.scrollDOM.scrollTop - top)).toBeLessThan(2)
+  })
+
+  it("renders bold and code markup inside live tables", () => {
+    const editor = mount("| 名称 | 说明 |\n| --- | --- |\n| **加粗** | 用 `code` |\n\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-table-wrap strong")?.textContent).toBe("加粗")
+    expect(editor.dom.querySelector(".vp-table-wrap code")?.textContent).toBe("code")
+    expect(editor.dom.textContent).not.toContain("**加粗**")
+  })
+
+  it("keeps formatted cells rendered on selection and restores them after switching or cancelling", () => {
+    const doc = "| A | B |\n| --- | --- |\n| **中文** | **English** |\n\n"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length } })
+    const [left, right] = editor.dom.querySelectorAll<HTMLTableCellElement>(".vp-table-wrap td")
+    const click = (cell: HTMLElement) => cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    click(left)
+    expect(left.querySelector("strong")?.textContent).toBe("中文")
+    click(left)
+    expect(left.textContent).toBe("**中文**")
+    click(right)
+    expect(left.querySelector("strong")?.textContent).toBe("中文")
+    click(right)
+    right.textContent = "discard"
+    right.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(right.querySelector("strong")?.textContent).toBe("English")
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
+  it("keeps the visual table when the caret is inside it", () => {
+    const editor = mount("| Left | Mid | Right |\n| :--- | :---: | ---: |\n| a | b | c |\n\n")
+    const inside = editor.state.doc.line(3).from + 2
+    editor.dispatch({ selection: { anchor: inside } })
+    const wrap = editor.dom.querySelector(".vp-table-wrap") as HTMLElement | null
+    expect(wrap).toBeTruthy()
+    expect(wrap?.classList.contains("is-active")).toBe(false)
+    expect(editor.dom.querySelector(".vp-table-wrap .is-cell-on")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("| :---")
+    const cells = [...editor.dom.querySelectorAll(".vp-table-wrap th, .vp-table-wrap td")] as HTMLElement[]
+    expect(cells.map((cell) => cell.style.textAlign)).toEqual(["left", "center", "right", "left", "center", "right"])
+  })
+
+  it("anchors the table toolbar to the focused table, not the first one", () => {
+    const doc = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\ntext\n\n| C | D |\n| --- | --- |\n| 3 | 4 |\n\n"
+    const editor = mount(doc)
+    const wraps = [...editor.dom.querySelectorAll(".vp-table-wrap")] as HTMLElement[]
+    expect(wraps).toHaveLength(2)
+    const firstFrom = wraps[0].dataset.tableFrom
+    const secondFrom = wraps[1].dataset.tableFrom
+    expect(firstFrom).not.toBe(secondFrom)
+
+    const secondCell = wraps[1].querySelector("td") as HTMLTableCellElement
+    secondCell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    const focused = findTableAt(editor.state.doc, editor.state.selection.main.head)
+    expect(focused?.from).toBe(Number(secondFrom))
+    expect(focused?.from).not.toBe(Number(firstFrom))
+    const matched = editor.dom.querySelector(`.vp-table-wrap[data-table-from="${focused!.from}"]`) as HTMLElement
+    expect(matched?.dataset.tableFrom).toBe(secondFrom)
+    expect(matched?.textContent).toContain("3")
+  })
+
+  it("keeps the visual table while dragging a range selection", () => {
+    const editor = mount("before\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nafter\n")
+    editor.dispatch({
+      selection: { anchor: 0, head: editor.state.doc.length },
+    })
+    expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("| ---")
+  })
+})

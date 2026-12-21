@@ -107,9 +107,11 @@ npm run tauri dev
 
 | 路径 | 内容 |
 | --- | --- |
-| [src/components/](src/components/) | 界面组件 |
-| [src/editor/](src/editor/) | 编辑器与即时渲染 |
-| [src/export/](src/export/) | HTML 与 PDF 导出 |
+| [src/app/](src/app/) | 应用启动与主界面 |
+| [src/features/](src/features/) | 按功能组织的界面、逻辑与测试 |
+| [src/shared/ui/](src/shared/ui/) | 共享界面组件 |
+| [src/features/editor/](src/features/editor/) | 编辑器与即时渲染 |
+| [src/features/export/](src/features/export/) | HTML 与 PDF 导出 |
 | [src/themes/](src/themes/) | 主题注册与样式 |
 | [src-tauri/src/](src-tauri/src/) | 文件操作、设置与系统集成 |
 | [website/](website/) | 官网 |

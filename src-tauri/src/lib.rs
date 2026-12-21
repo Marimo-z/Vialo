@@ -11,6 +11,7 @@ mod recovery;
 mod settings;
 mod state;
 mod spelling;
+mod update;
 mod watcher;
 
 use state::AppState;
@@ -44,6 +45,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            update::available_update,
             recovery::checkpoint_draft,
             recovery::recover_drafts,
             spelling::spell_languages,
@@ -91,7 +93,7 @@ pub fn run() {
             let files = urls
                 .into_iter()
                 .filter_map(|url| url.to_file_path().ok())
-                .filter(|path| open_files::is_markdown(path))
+                .filter(|path| files::is_markdown(path))
                 .collect();
             open_files::deliver(&app_handle, files);
         }

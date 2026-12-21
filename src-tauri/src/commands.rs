@@ -218,7 +218,7 @@ pub fn open_external_note(
     if !candidate.exists() {
         return Err("missing-file".into());
     }
-    if !crate::open_files::is_markdown(&candidate) {
+    if !files::is_markdown(&candidate) {
         return Err("not-markdown".into());
     }
     let (path, root) = place_note(&app, &state, &candidate)?;
@@ -479,14 +479,7 @@ pub async fn save_note_as(
     let Some(picked) = picked else {
         return Ok(None);
     };
-    let picked = if picked
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(|extension| {
-            extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown")
-        })
-        .unwrap_or(false)
-    {
+    let picked = if files::is_markdown(&picked) {
         picked
     } else {
         let name = picked
