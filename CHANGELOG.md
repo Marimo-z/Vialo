@@ -19,6 +19,8 @@ Dates refer to the original GitHub releases. Each section includes subsequent bu
 
 ## Vialo 1.3.0 · Windows x64 / macOS Universal
 
+**macOS 1.3.0 rebuild** — Fixed overlapping lines in paragraphs following horizontal rules or HTML blocks.
+
 - Translate a selection in a floating card using your configured AI model. Set a default target language or change it for one translation.
 - On Windows, choose an installed dictionary from the status bar. Right-click a flagged word to apply a correction, which you can undo. Checks skip code, URLs and email addresses. macOS uses system spell checking.
 - Navigate between editing positions with Alt + Left / Right and reveal the active note in the file tree. The file tree can follow the active document automatically.
@@ -81,7 +83,7 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
-| [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `a198afa7a624a88bc8d908f808f704d34fdd17115000fdb78288173ef6bc0804` |
+| [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `3e96b053f4e6b13378c6202874beb446a5a1c23703425caac978e4ee4aa10754` |
 | [Vialo_1.3.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | `f09aaa05b847cd93ffbc2c62bd53ac79794216e83cc912d90ca3ba5ee078b025` |
 | [Vialo_1.2.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) | `973a6a706dde3412e22ce562a4a9b232f309639a734d3ac2a74161eec5827f70` |
 | [Vialo_1.2.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_x64-setup.exe) | `2dc32e5d360ab519f0f4167bc377d3635d8ea495ffc43ef54ea1e00e2dc31f50` |
