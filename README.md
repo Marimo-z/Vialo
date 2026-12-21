@@ -5,8 +5,11 @@
 <h1 align="center">Vialo</h1>
 
 <p align="center">
-  <strong>轻量、专注的 Markdown 写作与编辑体验</strong><br />
-  <em>A lightweight Markdown editor designed for focused writing.</em>
+  <strong>A lightweight Markdown editor for focused writing.</strong>
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
 </p>
 
 <p align="center">
@@ -18,120 +21,100 @@
 </p>
 
 <p align="center">
-  <a href="https://vialo.marimo.top">官网 · Website</a> ·
-  <a href="https://github.com/Marimo-z/Vialo/releases">下载 · Download</a> ·
-  <a href="CHANGELOG.md">更新日志 · Changelog</a> ·
-  <a href="https://github.com/Marimo-z/Vialo/issues">反馈 · Issues</a> ·
+  <a href="https://vialo.marimo.top/en/">Website</a> ·
+  <a href="https://github.com/Marimo-z/Vialo/releases/latest">Download</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/Marimo-z/Vialo/issues">Issues</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
 
 ---
 
-## 概览 · Overview
+Open a folder on Windows or macOS and start writing. Vialo keeps your notes as plain Markdown files on your computer. As you write, the syntax appears near the cursor while the rest of the page stays formatted.
 
-文字是思绪的落脚处，也是时间留下的痕迹。Vialo 为写作留一方安静的空间，让零散的灵感渐渐成篇，让值得记录的事物，拥有长久的归处。
+## Installation
 
-Words give our thoughts a place to rest and bear the traces of time. Vialo offers a quiet space to write, where scattered ideas gradually come together and the things worth remembering find a lasting home.
+| Platform | Download 1.3.0 | Instructions |
+| --- | --- | --- |
+| Windows x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | Run the installer, choose a language and follow the prompts. |
+| macOS · Apple Silicon / Intel | [DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | Open the disk image and drag Vialo into Applications. |
 
-## 界面截图 · Screenshots
+<a id="macos"></a>
+
+> **First launch on macOS** — This build is not notarized by Apple. If macOS blocks it, check the [installer checksum](CHANGELOG.md#downloads). If you trust the source, find Vialo in **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+The interface is available in Simplified Chinese, Traditional Chinese, English, Japanese and Korean.
+
+## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/product-light.png" alt="Vialo 浅色界面 · Vialo in light mode" />
+  <img src="docs/screenshots/product-light.png" alt="Vialo in light mode" />
 </p>
 
 <p align="center">
-  <em>浅色界面 · Light interface</em>
+  <img src="docs/screenshots/product-dark.png" alt="Vialo in dark mode" />
 </p>
+
+## Features
+
+- **Editing and reading** — Live rendering, source editing, and split preview, each with a read-only mode.
+- **Workspace** — File tree, tabs, document outline, and full-text search with highlighted matches.
+- **Writing tools** — Find and replace, word count, focus mode, and typewriter mode.
+- **Markdown** — Tables, task lists, syntax highlighting, KaTeX math, and Mermaid diagrams.
+- **Saving and recovery** — Optional autosave and crash recovery to separate drafts.
+- **Export** — Save as HTML or use the system print dialog to create a searchable PDF.
+- **AI assistance** — Revise a selection or section and review changes before applying them.
+- **Linked notes** — Organize notes with favorites, tags and backlinks. Compare local snapshots and restore a draft.
+- **Translation** — Configure an AI model to translate selected text in a floating card.
+
+## Themes
 
 <p align="center">
-  <img src="docs/screenshots/product-dark.png" alt="Vialo 深色界面 · Vialo in dark mode" />
+  <img src="docs/screenshots/logo-theme.png" alt="Six built-in Vialo themes" />
 </p>
 
-<p align="center">
-  <em>深色界面 · Dark interface</em>
-</p>
-
-
-## 功能 · Features
-
-| 中文 | English |
-| --- | --- |
-| **编辑与阅读** — 即时渲染、源码编辑、分栏预览，均支持只读模式。 | **Editing and reading** — Live rendering, source editing, and split preview, each with a read-only mode. |
-| **工作区** — 文件树、多标签页、章节大纲、跨文档搜索与高亮。 | **Workspace** — File tree, tabs, document outline, and full-text search with highlighted matches. |
-| **写作工具** — 查找替换、字数统计、专注模式和打字机模式。 | **Writing tools** — Find and replace, word count, focus mode, and typewriter mode. |
-| **Markdown** — 表格、任务列表、代码高亮、KaTeX 公式和 Mermaid 图表。 | **Markdown** — Tables, task lists, syntax highlighting, KaTeX math, and Mermaid diagrams. |
-| **保存与恢复** — 可选自动保存，异常退出后可将未保存内容恢复为独立草稿。 | **Saving and recovery** — Optional autosave and crash recovery to separate drafts. |
-| **导出** — 支持 HTML 和 PDF。PDF 通过系统打印导出，保留可搜索文本。 | **Export** — Save as HTML or use the system print dialog to create a searchable PDF. |
-| **AI 辅助** — 修改选区或章节正文，对照原文与建议稿后确认写回。 | **AI assistance** — Revise a selection or section and review changes before applying them. |
-
-## 主题 · Themes
-
-<p align="center">
-  <img src="docs/screenshots/logo-theme.png" alt="Vialo 六款内置主题 · Six built-in Vialo themes" />
-</p>
-
-<p align="center">
-  <strong>浅色 · Light</strong>　暖纸 Paper　·　素白 Pure　·　松墨 Sage<br />
-  <strong>深色 · Dark</strong>　暮色 Dusk　·　深海 Ocean　·　墨黑 Ink
-</p>
-
-可分别设置浅色和深色主题，随系统自动切换。支持自定义 CSS、字体、行距和正文宽度。
+- **Light** — Paper · Pure · Sage
+- **Dark** — Dusk · Ocean · Ink
 
 Choose separate light and dark palettes that switch with your system. Customize fonts, line spacing, text width, or CSS.
 
-## 安装 · Installation
+<a id="security--privacy"></a>
 
-从 [GitHub Releases](https://github.com/Marimo-z/Vialo/releases) 下载对应安装包。<br />
-Download the installer for your platform from GitHub Releases.
-
-| 平台 · Platform | 中文 | English |
-| --- | --- | --- |
-| Windows x64 | 运行 `-setup.exe` 安装程序。 | Run the installer ending in `-setup.exe`. |
-| [macOS Universal 1.3.0](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | 打开 `.dmg`，将 Vialo 拖入「应用程序」。 | Open the `.dmg` and drag Vialo into Applications. |
-
-> **macOS** — 当前版本未经 Apple 公证。若首次启动被拦截，请先确认下载来源，再到「系统设置 → 隐私与安全性」选择「仍要打开」。<br />
-> The build is not notarized by Apple. If macOS blocks the first launch, verify the download source before choosing **Open Anyway** in **System Settings → Privacy & Security**.
-
-界面语言 · Interface languages: 简体中文、繁體中文、English、日本語、한국어
-
-## 隐私 · Privacy
-
-文档以本地 Markdown 文件保存。AI 功能可选，发送请求时，指令和附带的正文会传给你配置的服务商。API 密钥保存在系统钥匙串中。
+## Privacy
 
 Documents are stored locally as Markdown files. Optional AI requests send your prompt and attached text to the provider you configure. API keys are stored in the system keychain.
 
-## 开发 · Development
+## Development
 
-**技术栈 · Stack** — Tauri 2, Rust, React 19, TypeScript, Vite, Zustand, CodeMirror 6, markdown-it
+**Stack** — Tauri 2, Rust, React 19, TypeScript, Vite, Zustand, CodeMirror 6, markdown-it
 
-**环境要求 · Prerequisites**
+### Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+ · [Rust](https://rustup.rs/) stable
+- [Node.js](https://nodejs.org/) `^20.19.0 || >=22.12.0` · [Rust](https://rustup.rs/) stable
 - Windows — WebView2, MSVC Build Tools
 - macOS — Xcode Command Line Tools
 
-| 操作 · Task | 命令 · Command |
+| Task | Command |
 | --- | --- |
-| 安装依赖 · Install dependencies | `npm ci` |
-| 启动桌面端 · Run desktop app | `npm run tauri dev` |
-| 仅启动前端 · Run frontend only | `npm run dev` |
-| 构建桌面端 · Build desktop app | `npm run tauri build` |
+| Install dependencies | `npm ci` |
+| Run desktop app | `npm run tauri dev` |
+| Run frontend only | `npm run dev` |
+| Build desktop app | `npm run tauri build` |
 
-### 项目结构 · Project structure
+### Project structure
 
-| 路径 · Path | 内容 · Contents |
+| Path | Contents |
 | --- | --- |
-| [src/components/](src/components/) | 界面组件 · UI components |
-| [src/editor/](src/editor/) | 编辑器与即时渲染 · Editor and live rendering |
-| [src/export/](src/export/) | HTML 与 PDF 导出 · HTML and PDF export |
-| [src/themes/](src/themes/) | 主题注册与样式 · Palette registry and styles |
-| [src-tauri/src/](src-tauri/src/) | 文件操作、设置与系统集成 · File operations, settings, and native integration |
-| [website/](website/) | 官网 · Website |
+| [src/components/](src/components/) | UI components |
+| [src/editor/](src/editor/) | Editor and live rendering |
+| [src/export/](src/export/) | HTML and PDF export |
+| [src/themes/](src/themes/) | Palette registry and styles |
+| [src-tauri/src/](src-tauri/src/) | File operations, settings, and native integration |
+| [website/](website/) | Website |
 
-### 参与贡献 · Contributing
+### Contributing
 
-重大改动建议先通过 [Issue](https://github.com/Marimo-z/Vialo/issues) 讨论。提交 Pull Request 前请运行以下检查。<br />
-For substantial changes, open an issue first. Run these checks before submitting a pull request.
+For substantial changes, open an [issue](https://github.com/Marimo-z/Vialo/issues) first. Run these checks before submitting a pull request.
 
 ```bash
 npx tsc --noEmit
@@ -139,6 +122,6 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-## 许可证 · License
+## License
 
-Vialo is licensed under the [MIT](LICENSE).
+Vialo is licensed under the [MIT License](LICENSE).
