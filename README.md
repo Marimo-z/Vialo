@@ -20,6 +20,7 @@
 <p align="center">
   <a href="https://vialo.marimo.top">官网 · Website</a> ·
   <a href="https://github.com/Marimo-z/Vialo/releases">下载 · Download</a> ·
+  <a href="CHANGELOG.md">更新日志 · Changelog</a> ·
   <a href="https://github.com/Marimo-z/Vialo/issues">反馈 · Issues</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
