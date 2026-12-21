@@ -1,20 +1,16 @@
-import { dictionaryExtension, spellingAt, useDictionary } from "./spelling"
+import { dictionaryExtension, spellingAt, selectedDictionary, spellingExceptions } from "./spelling"
 import { noteCompletion } from "./noteCompletion"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language"
-import { Compartment, EditorState, type Extension, type Range } from "@codemirror/state"
+import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import {
-  Decoration,
   EditorView,
   tooltips,
   highlightActiveLine,
   keymap,
   lineNumbers,
   placeholder,
-  ViewPlugin,
-  type DecorationSet,
-  type ViewUpdate,
 } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { codeHighlighter, preloadFenceLanguages, resolveCodeLanguage } from "./codeHighlight"
@@ -64,67 +60,11 @@ export function readOnlyExtension(on: boolean): Extension {
 }
 
 export function spellcheckExtension(on: boolean): Extension {
-  const language = on && useDictionary.getState().language
-  return [EditorView.contentAttributes.of({
-    spellcheck: on && !language ? "true" : "false",
-    autocapitalize: "off",
-  }), language ? dictionaryExtension(language) : on ? fenceSpellcheckOff() : []]
-}
-
-/** Keep fenced and indented code out of the spellchecker when prose checking is on. */
-function fenceSpellcheckOff() {
-  return ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet
-      constructor(view: EditorView) {
-        this.decorations = fenceSpellcheckDecos(view)
-      }
-      update(update: ViewUpdate) {
-        const treeChanged = syntaxTree(update.state) !== syntaxTree(update.startState)
-        if (update.docChanged || update.viewportChanged || treeChanged) {
-          this.decorations = fenceSpellcheckDecos(update.view)
-        }
-      }
-    },
-    { decorations: (value) => value.decorations },
-  )
-}
-
-function fenceSpellcheckDecos(view: EditorView): DecorationSet {
-  const decos: Range<Decoration>[] = []
-  const seen = new Set<number>()
-  const tree = syntaxTree(view.state)
-  for (const { from, to } of view.visibleRanges) {
-    tree.iterate({
-      from,
-      to,
-      enter(node) {
-        if (["InlineCode", "URL", "Autolink", "HTMLTag"].includes(node.name) && node.to > node.from) {
-          decos.push(Decoration.mark({ attributes: { spellcheck: "false" } }).range(node.from, node.to))
-          return false
-        }
-        if (node.name !== "FencedCode" && node.name !== "CodeBlock") return
-        const doc = view.state.doc
-        const start = doc.lineAt(node.from).number
-        const end = doc.lineAt(Math.max(node.from, node.to - 1)).number
-        for (let line = start; line <= end; line += 1) {
-          const pos = doc.line(line).from
-          if (seen.has(pos)) continue
-          seen.add(pos)
-          decos.push(Decoration.line({ attributes: { spellcheck: "false" } }).range(pos))
-        }
-        return false
-      },
-    })
-  }
-  for (const { from, to } of view.visibleRanges) {
-    const text = view.state.sliceDoc(from, to)
-    for (const match of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>]+|\S+@\S+/gi)) {
-      const start = from + match.index
-      decos.push(Decoration.mark({ attributes: { spellcheck: "false" } }).range(start, start + match[0].length))
-    }
-  }
-  return Decoration.set(decos, true)
+  const language = on && selectedDictionary()
+  return [
+    EditorView.contentAttributes.of({ spellcheck: "false", autocapitalize: "off" }),
+    language ? dictionaryExtension(language) : [],
+  ]
 }
 
 export function imageResolver(noteDir: string) {
@@ -253,6 +193,7 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
     readOnlyCompartment.of(readOnlyExtension(useWorkspace.getState().readOnlyMode)),
     previewOptionsCompartment.of(previewOptionsFacet.of(defaultPreviewOptions)),
     behaviorCompartment.of(behaviorExtensions(autoPairOn, smartPasteOn)),
+    spellingExceptions,
     spellcheckCompartment.of(spellcheckExtension(useWorkspace.getState().spellcheck)),
     writingKeys,
     ...proseLanguage(initialText),
@@ -325,7 +266,6 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
         return true
       },
       contextmenu(event, view) {
-        if (event.shiftKey && useWorkspace.getState().spellcheck) return false
         event.preventDefault()
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos != null) {

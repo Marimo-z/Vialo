@@ -585,7 +585,7 @@ function renderInactiveCell(cell: HTMLTableCellElement, source: string) {
 function syncTableEditing(
   wrap: HTMLElement,
   view: EditorView,
-  spec: { from: number; source: string; editing: { row: number; col: number } | null; spellcheck: boolean; readOnly: boolean },
+  spec: { from: number; source: string; editing: { row: number; col: number } | null; readOnly: boolean },
 ) {
   const parsed = parseTableSource(spec.source)
   if (!parsed) return null
@@ -604,7 +604,7 @@ function syncTableEditing(
         element.textContent = raw
         element.classList.add("is-editing")
         element.setAttribute("contenteditable", "true")
-        element.spellcheck = spec.spellcheck
+        element.spellcheck = false
         focusCell = element
       }
     } else if (wasEditing || element.classList.contains("is-editing")) {
@@ -619,7 +619,6 @@ class TableWidget extends WidgetType {
     readonly source: string,
     readonly from: number,
     readonly editing: { row: number; col: number } | null = null,
-    readonly spellcheck = false,
     readonly readOnly = false,
   ) {
     super()
@@ -630,7 +629,6 @@ class TableWidget extends WidgetType {
       other.from === this.from &&
       other.editing?.row === this.editing?.row &&
       other.editing?.col === this.editing?.col &&
-      other.spellcheck === this.spellcheck &&
       other.readOnly === this.readOnly
     )
   }
@@ -1062,7 +1060,6 @@ function paintTableFocus(view: EditorView) {
       from,
       source,
       editing: edit && edit.from === from ? { row: edit.row, col: edit.col } : null,
-      spellcheck: useWorkspace.getState().spellcheck,
       readOnly: view.state.readOnly || useWorkspace.getState().readOnlyMode,
     })
     if (focusCell && document.activeElement !== focusCell) {
@@ -1470,7 +1467,6 @@ function build(state: EditorState): DecorationSet {
               doc.sliceString(node.from, node.to),
               node.from,
               null,
-              useWorkspace.getState().spellcheck,
               readingOnly,
             ),
             block: true,
@@ -1533,7 +1529,7 @@ function build(state: EditorState): DecorationSet {
 // need new instances when a preceding plain paragraph changes length.
 function shiftWidget(w: WidgetType, d: number): WidgetType {
   if (w instanceof TaskWidget) return new TaskWidget(w.checked, w.from + d, w.readOnly)
-  if (w instanceof TableWidget) return new TableWidget(w.source, w.from + d, w.editing, w.spellcheck, w.readOnly)
+  if (w instanceof TableWidget) return new TableWidget(w.source, w.from + d, w.editing, w.readOnly)
   if (w instanceof MathWidget) return new MathWidget(w.tex, w.display, w.from + d, w.to + d)
   if (w instanceof MermaidWidget) return new MermaidWidget(w.source, w.from + d, w.to + d)
   if (w instanceof FrontWidget) return new FrontWidget(w.text, w.from + d, w.to + d)
