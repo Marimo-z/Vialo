@@ -2,21 +2,57 @@ const header = document.querySelector("[data-header]")
 const menuToggle = document.querySelector("[data-menu-toggle]")
 const siteNav = document.querySelector("#site-nav")
 
+const openLabel = menuToggle?.getAttribute("aria-label")
+const closeLabel = document.documentElement.lang === "en" ? "Close navigation" : "收起导航"
+
+// Accumulate small trackpad movements and clamp overscroll at both edges.
+let lastY = window.scrollY
+let travel = 0
+let headerFrame = 0
+const motion = matchMedia("(prefers-reduced-motion: reduce)")
+const navSections = [...siteNav.querySelectorAll('a[href^="#"]')]
+  .map(link => ({ link, section: document.querySelector(link.hash) }))
+  .filter(item => item.section)
+
 function syncHeader() {
-  header?.classList.toggle("is-scrolled", window.scrollY > 24)
+  headerFrame = 0
+  const limit = Math.max(0, document.documentElement.scrollHeight - innerHeight)
+  const y = Math.max(0, Math.min(window.scrollY, limit))
+  const delta = y - lastY
+  lastY = y
+  if (delta * travel < 0) travel = 0
+  travel += delta
+  const pinned = y < 100 || motion.matches || siteNav.classList.contains("is-open") ||
+    header.querySelector(":focus-visible")
+  if (pinned || travel < -10) header.classList.remove("is-hidden")
+  else if (travel > 32) header.classList.add("is-hidden")
+  if (pinned) travel = 0
+  if (y > 36 || y < 12) header.classList.toggle("is-scrolled", y > 36)
+
+  const line = Math.min(innerHeight * .34, 260)
+  for (const { link, section } of navSections) {
+    const rect = section.getBoundingClientRect()
+    const current = rect.top <= line && rect.bottom > line
+    if (current && !link.hasAttribute("aria-current")) link.setAttribute("aria-current", "location")
+    else if (!current) link.removeAttribute("aria-current")
+  }
+}
+
+function scheduleHeader() {
+  if (!headerFrame) headerFrame = requestAnimationFrame(syncHeader)
 }
 
 function closeMenu() {
   siteNav?.classList.remove("is-open")
   menuToggle?.setAttribute("aria-expanded", "false")
-  menuToggle?.setAttribute("aria-label", "展开导航")
+  menuToggle?.setAttribute("aria-label", openLabel)
 }
 
 menuToggle?.addEventListener("click", () => {
   const open = menuToggle.getAttribute("aria-expanded") !== "true"
   siteNav?.classList.toggle("is-open", open)
   menuToggle.setAttribute("aria-expanded", String(open))
-  menuToggle.setAttribute("aria-label", open ? "收起导航" : "展开导航")
+  menuToggle.setAttribute("aria-label", open ? closeLabel : openLabel)
 })
 
 siteNav?.querySelectorAll("a").forEach(link => {
@@ -30,10 +66,17 @@ document.addEventListener("click", event => {
 })
 
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape") closeMenu()
+  if (event.key === "Escape" && siteNav.classList.contains("is-open")) {
+    closeMenu()
+    menuToggle.focus({ preventScroll: true })
+  }
 })
 
-window.addEventListener("scroll", syncHeader, { passive: true })
+window.addEventListener("scroll", scheduleHeader, { passive: true })
+window.addEventListener("resize", scheduleHeader)
+header.addEventListener("focusin", () => header.classList.remove("is-hidden"))
+watchMedia(motion, scheduleHeader)
+watchMedia(matchMedia("(max-width: 760px)"), closeMenu)
 syncHeader()
 
 const revealItems = document.querySelectorAll("[data-reveal]")
@@ -74,10 +117,11 @@ function activateDemo(name, focus = false) {
 demoTabs.forEach((tab, index) => {
   tab.addEventListener("click", () => activateDemo(tab.dataset.demoTab))
   tab.addEventListener("keydown", event => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
     event.preventDefault()
     const offset = event.key === "ArrowRight" ? 1 : -1
-    const next = demoTabs[(index + offset + demoTabs.length) % demoTabs.length]
+    const next = event.key === "Home" ? demoTabs[0] : event.key === "End" ? demoTabs[demoTabs.length - 1]
+      : demoTabs[(index + offset + demoTabs.length) % demoTabs.length]
     activateDemo(next.dataset.demoTab, true)
   })
 })
@@ -96,20 +140,105 @@ document.querySelectorAll("[data-lang]").forEach(link => {
   })
 })
 
-const switcher = document.querySelector(".preview-switch")
+const root = document.documentElement
+const themeButton = document.querySelector(".theme-toggle")
 const preview = document.querySelector(".product img")
-if (switcher && preview) {
-  switcher.hidden = false
-  const buttons = switcher.querySelectorAll("button")
-  buttons.forEach(button => {
-    button.addEventListener("click", () => {
-      preview.src = "../assets/" + document.documentElement.lang.split("-")[0] + "-" + button.dataset.look + ".png"
-      buttons.forEach(item => item.setAttribute("aria-pressed", String(item === button)))
-    })
-  })
+const previewLink = document.querySelector(".preview-link")
+const previewDialog = document.querySelector(".preview-dialog")
+const previewScroll = previewDialog.querySelector(".preview-scroll")
+previewLink.addEventListener("click", event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !previewDialog.showModal) return
+  event.preventDefault()
+  previewScroll.replaceChildren(preview.cloneNode())
+  previewDialog.showModal()
+  previewScroll.scrollTo(0, 0)
+})
+previewDialog.addEventListener("click", event => {
+  if (event.target === previewDialog) previewDialog.close()
+})
+previewDialog.addEventListener("close", () => previewScroll.replaceChildren())
+
+const systemTheme = matchMedia("(prefers-color-scheme: dark)")
+let preference
+try {
+  preference = localStorage.getItem("vialo-theme")
+} catch { /* Use the system appearance when storage is disabled. */ }
+
+function applyTheme() {
+  const dark = preference ? preference === "dark" : systemTheme.matches
+  const theme = dark ? "dark" : "light"
+  root.dataset.theme = theme
+  const labels = root.lang === "en" ? ["Switch to dark mode", "Switch to light mode"] : ["切换至深色模式", "切换至浅色模式"]
+  themeButton.title = labels[Number(dark)]
+  themeButton.setAttribute("aria-label", themeButton.title)
+  themeButton.hidden = false
+  preview.src = "../assets/" + root.lang.split("-")[0] + "-" + theme + ".png"
+  previewLink.href = preview.src
+  if (previewDialog.open) previewScroll.firstElementChild.src = preview.src
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--paper").trim()
 }
 
-const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
+applyTheme()
+
+function watchMedia(query, listener) {
+  if (query.addEventListener) query.addEventListener("change", listener)
+  else query.addListener(listener)
+}
+watchMedia(systemTheme, applyTheme)
+
+function toggleTheme() {
+  preference = root.dataset.theme === "light" ? "dark" : "light"
+  applyTheme()
+  try {
+    localStorage.setItem("vialo-theme", preference)
+  } catch { /* The selected theme still applies to this page. */ }
+}
+
+let activeTransition
+themeButton.addEventListener("click", async event => {
+  if (activeTransition) return
+  if (motion.matches || !document.startViewTransition || !root.animate ||
+      !window.CSS || !CSS.supports("clip-path", "circle(1px at 0 0)") ||
+      !window.KeyframeEffect || !("pseudoElement" in KeyframeEffect.prototype)) {
+    toggleTheme()
+    return
+  }
+
+  const rect = themeButton.getBoundingClientRect()
+  const x = event.detail ? event.clientX : rect.left + rect.width / 2
+  const y = event.detail ? event.clientY : rect.top + rect.height / 2
+  const radius = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)))
+  let updated = false
+  function updateOnce() {
+    if (updated) return
+    updated = true
+    toggleTheme()
+  }
+
+  try {
+    activeTransition = document.startViewTransition(updateOnce)
+    await activeTransition.ready
+    if (!motion.matches) {
+      root.animate({
+        clipPath: [0, radius].map(r => `circle(${r}px at ${x}px ${y}px)`)
+      }, {
+        duration: 540,
+        easing: "cubic-bezier(.22,.65,.3,1)",
+        pseudoElement: "::view-transition-new(root)"
+      })
+    }
+    await activeTransition.finished
+  } catch {
+    activeTransition?.skipTransition()
+    updateOnce()
+  } finally {
+    activeTransition = null
+  }
+})
+watchMedia(motion, () => {
+  if (motion.matches) activeTransition?.skipTransition()
+})
+
 
 function collectSegments(element) {
   const segments = []
@@ -175,7 +304,7 @@ function typeSegments(element, segments, speed, done, caretClass) {
 }
 
 const liveDemo = document.querySelector("[data-live-demo]")
-if (liveDemo && !reduceMotionQuery.matches) {
+if (liveDemo && !motion.matches) {
   const sources = Array.from(liveDemo.querySelectorAll("[data-live-src]"))
   const outputs = Array.from(liveDemo.querySelectorAll("[data-live-out]"))
   const sourceSegments = sources.map(collectSegments)
@@ -240,3 +369,134 @@ if (liveDemo && !reduceMotionQuery.matches) {
     playLiveDemo()
   }
 }
+
+const intro = document.querySelector(".hero-lead [aria-hidden]")
+const taglines = root.lang === "en"
+  ? ["Let thoughts take shape.", "Back to the words.", "Less noise. More ideas.",
+     "A place for every idea.", "Write simply. Think freely."]
+  : ["让思绪，自由成文。", "回归文字本身。", "少一些打扰，多一些表达。",
+     "让灵感有处安放。", "简单记录，自由表达。"]
+
+let taglineTimer
+function syncTaglines() {
+  clearTimeout(taglineTimer)
+  intro.classList.toggle("typing", !motion.matches)
+  if (motion.matches) {
+    intro.textContent = taglines[0]
+    return
+  }
+  if (document.hidden) return
+
+  let index = 0
+  let length = 0
+  let deleting = false
+  function tick() {
+    const line = taglines[index]
+    length += deleting ? -1 : 1
+    intro.textContent = line.slice(0, length)
+    let delay = (deleting ? 460 : 1450) / line.length
+    if (length === line.length) {
+      deleting = true
+      delay = 2300
+    } else if (!length) {
+      deleting = false
+      index = (index + 1) % taglines.length
+      delay = 260
+    }
+    taglineTimer = setTimeout(tick, delay)
+  }
+  tick()
+}
+watchMedia(motion, syncTaglines)
+document.addEventListener("visibilitychange", syncTaglines)
+syncTaglines()
+
+// Sample the paths from vialo-mark.svg in a 100-unit coordinate system.
+function animateMark(canvas) {
+  const ctx = canvas.getContext("2d")
+  const outline = new Path2D("M53 24 66 8M86 24 73 40M62 5l28 22M53 24A35 35 0 1 0 73 40")
+  const ink = new Path2D("M18 51Q30 50 42 62Q54 50 66 51A24.5 24.5 0 1 1 18 51Z")
+  ink.moveTo(48, 41)
+  ink.arc(43, 41, 5, 0, Math.PI * 2)
+  ctx.lineWidth = 8
+  ctx.lineCap = ctx.lineJoin = "round"
+  const dots = []
+  for (let y = 0; y < 100; y += 1.08) {
+    for (let x = 0; x < 100; x += 1.08) {
+      const edge = ctx.isPointInStroke(outline, x, y)
+      if (!edge && !ctx.isPointInPath(ink, x, y)) continue
+      const scatter = Math.random() < .09 ? 12 : .55
+      dots.push({
+        x: x + (Math.random() - .5) * scatter,
+        y: y + (Math.random() - .5) * scatter,
+        dx: 0, dy: 0, phase: Math.random() * 6.28,
+        radius: .21 + Math.random() * .39,
+        color: edge ? (x > y ? "#ea722a" : "#cd501d") : (y > 66 ? "#ee8823" : "#f5aa34")
+      })
+    }
+  }
+
+  canvas.width = 1120
+  canvas.height = 1000
+  ctx.setTransform(7.4, 0, 0, 7.4, 190, 154)
+  let pointer = null
+  let frame
+  let visible = true
+  let last = -100
+  function draw(now) {
+    if (now - last < 25 && !motion.matches) {
+      frame = requestAnimationFrame(draw)
+      return
+    }
+    last = now
+    ctx.clearRect(-30, -30, 170, 170)
+    const still = motion.matches
+    const t = now / 1000
+    for (const dot of dots) {
+      let tx = 0, ty = 0
+      if (pointer && !still) {
+        const x = dot.x - pointer.x
+        const y = dot.y - pointer.y
+        const distance = Math.hypot(x, y)
+        const force = Math.max(0, 18 - distance) / Math.max(.2, distance)
+        tx = x * force
+        ty = y * force
+      }
+      dot.dx = still ? 0 : dot.dx + (tx - dot.dx) * (pointer ? .24 : .095)
+      dot.dy = still ? 0 : dot.dy + (ty - dot.dy) * (pointer ? .24 : .095)
+      const drift = still ? 0 : Math.sin(t * 1.6 + dot.phase)
+      const lift = still ? 0 : Math.sin(t + dot.x / 35)
+      ctx.beginPath()
+      ctx.fillStyle = dot.color
+      ctx.arc(dot.x + dot.dx + drift * .33, dot.y + dot.dy + lift + drift * .24, dot.radius, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    if (!still && visible) frame = requestAnimationFrame(draw)
+  }
+  function sync() {
+    cancelAnimationFrame(frame)
+    last = -100
+    if (visible) draw(performance.now())
+  }
+  function track(event) {
+    pointer = {
+      x: (event.offsetX / canvas.clientWidth * 1120 - 190) / 7.4,
+      y: (event.offsetY / canvas.clientHeight * 1000 - 154) / 7.4
+    }
+  }
+  canvas.addEventListener("pointermove", track)
+  canvas.addEventListener("pointerdown", track)
+  for (const event of ["pointerleave", "pointercancel", "pointerup"]) {
+    canvas.addEventListener(event, () => { pointer = null })
+  }
+  watchMedia(motion, sync)
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      sync()
+    }).observe(canvas)
+  }
+  sync()
+}
+
+animateMark(document.querySelector("#particles"))
