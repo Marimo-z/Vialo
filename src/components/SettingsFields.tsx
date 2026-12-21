@@ -1,15 +1,9 @@
 import { Select } from "./Select"
-import { useId, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { IconHelp } from "./icons"
 import { IconTipButton } from "./Tip"
 
 type ChoiceOption<T extends string | number> = { id: T; label: string }
-
-type RadioOption<T extends string | number> = {
-  id: T
-  label: string
-  description?: string
-}
 
 type SelectOption<T extends string | number> = { id: T; label: string }
 
@@ -50,6 +44,7 @@ export function ChoiceRow<T extends string | number>({
         <div className="settings-choices">
           {options.map((option) => (
             <button
+              aria-pressed={option.id === value}
               className={option.id === value ? "is-on" : undefined}
               key={String(option.id)}
               onClick={() => onChange(option.id)}
@@ -94,12 +89,14 @@ export function SelectRow<T extends string | number>({
   value,
   options,
   hint,
+  disabled,
   onChange,
 }: {
   label: string
   value: T
   options: SelectOption<T>[]
   hint?: string
+  disabled?: boolean
   onChange: (value: T) => void
 }) {
   return (
@@ -109,6 +106,7 @@ export function SelectRow<T extends string | number>({
         <Select
           aria-label={label}
           className="settings-select"
+          disabled={disabled}
           onChange={(event) => {
             const next = options.find((option) => String(option.id) === event.target.value)
             if (next) onChange(next.id)
@@ -121,53 +119,6 @@ export function SelectRow<T extends string | number>({
             </option>
           ))}
         </Select>
-      </div>
-    </div>
-  )
-}
-
-export function RadioRow<T extends string | number>({
-  label,
-  value,
-  options,
-  hint,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: RadioOption<T>[]
-  hint?: string
-  onChange: (value: T) => void
-}) {
-  const name = useId()
-  return (
-    <div className="settings-row settings-row-top">
-      <SettingsLabel label={label} />
-      <div className="settings-control">
-        <div className="settings-radios" role="radiogroup" aria-label={label}>
-          {options.map((option) => {
-            const id = `${name}-${String(option.id)}`
-            return (
-              <label className="settings-radio" htmlFor={id} key={String(option.id)}>
-                <input
-                  checked={option.id === value}
-                  id={id}
-                  name={name}
-                  onChange={() => onChange(option.id)}
-                  type="radio"
-                  value={String(option.id)}
-                />
-                <span className="settings-radio-text">
-                  <span className="settings-radio-label">{option.label}</span>
-                  {option.description ? (
-                    <span className="settings-radio-desc">{option.description}</span>
-                  ) : null}
-                </span>
-              </label>
-            )
-          })}
-        </div>
-        {hint ? <span className="settings-hint">{hint}</span> : null}
       </div>
     </div>
   )

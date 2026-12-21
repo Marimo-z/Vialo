@@ -3216,8 +3216,33 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .settings-nav button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
 .settings-nav button.is-on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
 .settings-nav button.is-on svg { color: var(--accent); }
-.settings-pane { padding: 21px 26px 26px; overflow: auto; overscroll-behavior: contain; }
-.settings-pane h3 { margin: 0 0 12px; font: 650 17px/1.4 var(--font-ui); }
+.settings-pane {
+  --settings-field-width: 208px;
+  padding: 20px 26px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.settings-group {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.settings-pane .settings-actions,
+.settings-pane .settings-choices { justify-content: flex-end; }
+.settings-pane .settings-choices button,
+.settings-pane .settings-actions button {
+  font: 13px/1.4 var(--font-ui);
+  min-height: 32px;
+  padding: 6px 11px;
+  border-radius: 7px;
+}
+.settings-pane .settings-choices button:focus-visible,
+.settings-pane .settings-actions button:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+}
+.settings-pane h3 { margin: 0 0 10px; font: 650 17px/1.4 var(--font-ui); }
 .palette-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3273,10 +3298,10 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 }
 .settings-row {
   display: grid;
-  grid-template-columns: minmax(120px, 25%) minmax(0, 1fr);
+  grid-template-columns: minmax(120px, 27%) minmax(0, 1fr);
   column-gap: 20px;
   align-items: center;
-  min-height: 46px;
+  min-height: 48px;
   padding: 8px 0;
   margin: 0;
 }
@@ -3311,7 +3336,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .settings-control {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 6px;
   min-width: 0;
 }
@@ -3319,52 +3344,8 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   opacity: 0.55;
 }
 
-.settings-row-top {
-  align-items: start;
-}
-.settings-select {
-  width: min(100%, 280px);
-  min-height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--ink);
-  padding: 6px 10px;
-}
-.settings-radios {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-.settings-radio {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  cursor: pointer;
-  color: var(--ink);
-}
-.settings-radio input {
-  appearance: auto;
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  flex: 0 0 15px;
-  box-sizing: border-box;
-}
-.settings-radio-text {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  line-height: 1.35;
-}
-.settings-radio-desc {
-  color: var(--muted);
-  font-size: 0.86rem;
+.settings-pane .settings-control select.settings-select {
+  width: min(100%, var(--settings-field-width));
 }
 .settings-search { margin-left: auto; position: relative; width: min(270px, 48%); }
 .settings-search svg { position: absolute; inset: 50% auto auto 10px; transform: translateY(-50%); color: var(--control-label); pointer-events: none; }
@@ -3461,7 +3442,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   align-items: center;
   gap: 12px;
   width: 100%;
-  max-width: 280px;
+  max-width: var(--settings-field-width);
   min-height: 32px;
 }
 .settings-slider input[type="range"] {
@@ -3759,6 +3740,8 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
     grid-template-rows: auto minmax(0, 1fr);
   }
   .settings-pane { padding: 16px; }
+  .settings-control { align-items: flex-start; }
+  .settings-pane .settings-choices, .settings-pane .settings-row .settings-actions { justify-content: flex-start; }
   .settings-nav button { padding: 5px 6px; justify-content: center; min-height: 30px; font-size: 13px; }
   .settings-nav button svg { display: none; }
   .settings-nav {
