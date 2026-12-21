@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://vialo.marimo.top">官网 · Website</a> ·
-  <a href="https://github.com/Marimo-z/Vialo/releases/latest">下载 · Download</a> ·
+  <a href="https://github.com/Marimo-z/Vialo/releases">下载 · Download</a> ·
   <a href="https://github.com/Marimo-z/Vialo/issues">反馈 · Issues</a> ·
   <a href="LICENSE">MIT License</a>
 </p>
@@ -80,13 +80,13 @@ Choose separate light and dark palettes that switch with your system. Customize 
 
 ## 安装 · Installation
 
-从 [GitHub Releases](https://github.com/Marimo-z/Vialo/releases/latest) 下载对应安装包。<br />
-Download the installer for your platform from the latest release.
+从 [GitHub Releases](https://github.com/Marimo-z/Vialo/releases) 下载对应安装包。<br />
+Download the installer for your platform from GitHub Releases.
 
 | 平台 · Platform | 中文 | English |
 | --- | --- | --- |
 | Windows x64 | 运行 `-setup.exe` 安装程序。 | Run the installer ending in `-setup.exe`. |
-| macOS Universal | 打开 `.dmg`，将 Vialo 拖入「应用程序」。 | Open the `.dmg` and drag Vialo into Applications. |
+| [macOS Universal 1.2.0](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) | 打开 `.dmg`，将 Vialo 拖入「应用程序」。 | Open the `.dmg` and drag Vialo into Applications. |
 
 > **macOS** — 当前版本未经 Apple 公证。若首次启动被拦截，请先确认下载来源，再到「系统设置 → 隐私与安全性」选择「仍要打开」。<br />
 > The build is not notarized by Apple. If macOS blocks the first launch, verify the download source before choosing **Open Anyway** in **System Settings → Privacy & Security**.
