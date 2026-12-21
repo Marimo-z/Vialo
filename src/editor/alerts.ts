@@ -69,16 +69,15 @@ export function insertAlert(view: EditorView, kind: AlertKind): boolean {
   return true
 }
 
+// Share the outline and optical weight across live preview and exported Markdown.
+const alertPaths: Record<AlertKind, string> = {
+  NOTE: "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 1 0 0-19Z M12 7.5v.1 M12 11v5.5",
+  TIP: "M9 16.5c0-3-4-3.5-4-8a7 7 0 0 1 14 0c0 4.5-4 5-4 8Z M9.5 19.5h5 M11 22h2",
+  IMPORTANT: "M5 3h14a2.5 2.5 0 0 1 2.5 2.5v10A2.5 2.5 0 0 1 19 18h-8l-5 4v-4H5a2.5 2.5 0 0 1-2.5-2.5v-10A2.5 2.5 0 0 1 5 3Z M12 7v4 M12 14v.1",
+  WARNING: "M10.3 4.2a1.95 1.95 0 0 1 3.4 0l8 14a1.95 1.95 0 0 1-1.7 2.9H4a1.95 1.95 0 0 1-1.7-2.9Z M12 9v4.5 M12 17v.1",
+  CAUTION: "M8 2.5h8L21.5 8v8L16 21.5H8L2.5 16V8Z M12 7.5V13 M12 16.5v.1",
+}
+
 export function alertSvg(kind: AlertKind): string {
-  const paths: Record<AlertKind, string> = {
-    NOTE: "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm7-3.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM8 11a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
-    TIP: "M8 1.5a4.25 4.25 0 0 0-2.76 7.5c.10.20.0.3.46.94V12a.75.75 0 0 0 1.5 0v-.5h1.5V12a.75.75 0 0 0 1.5 0v-2.06c.16-.3.32-.6.46-.94A4.25 4.25 0 0 0 8 1.5ZM6.5 13.25a.75.75 0 0 1 .75-.75h1.5a.75.75 0 0 1 0 1.5h-1.5a.75.75 0 0 1-.75-.75Z",
-    IMPORTANT:
-      "M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .172.16.0.3.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z",
-    WARNING:
-      "M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575ZM8.75 4.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z",
-    CAUTION:
-      "M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.141.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z",
-  }
-  return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="${paths[kind]}"/></svg>`
+  return `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${alertPaths[kind]}"/></svg>`
 }

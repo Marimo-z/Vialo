@@ -2,7 +2,7 @@
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
-import { insertAlert, parseAlertKind, parseAlertKindFromQuotedLine } from "./alerts"
+import { ALERT_KINDS, insertAlert, parseAlertKind, parseAlertKindFromQuotedLine } from "./alerts"
 import { editorExtensions } from "./setup"
 
 let view: EditorView | null = null
@@ -28,6 +28,18 @@ function mount(doc: string, selection?: { anchor: number; head?: number }) {
 }
 
 describe("alerts", () => {
+  it("renders distinct scalable outline icons for all alert types", () => {
+    const editor = mount(ALERT_KINDS.map(kind => `> [!${kind}]\n> body\n`).join("\n"))
+    const icons = [...editor.dom.querySelectorAll(".vp-alert-title svg")]
+    expect(icons).toHaveLength(ALERT_KINDS.length)
+    expect(new Set(icons.map(icon => icon.querySelector("path")?.getAttribute("d"))).size).toBe(5)
+    for (const icon of icons) {
+      expect(icon.getAttribute("fill")).toBe("none")
+      expect(icon.getAttribute("stroke")).toBe("currentColor")
+      expect(icon.getAttribute("width")).toBe("1em")
+    }
+  })
+
   it("parses GitHub alert markers", () => {
     expect(parseAlertKind("[!NOTE]")).toBe("NOTE")
     expect(parseAlertKindFromQuotedLine("> [!warning]")).toBe("WARNING")
