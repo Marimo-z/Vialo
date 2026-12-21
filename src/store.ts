@@ -89,6 +89,7 @@ type WorkspaceState = {
   autoCheckUpdates: boolean
   tabViews: Record<string, { cursor: number; scrollTop: number }>
   settingsOpen: boolean
+  settingsTarget?: "spellcheck"
   settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
   aiPanelOpen: boolean
   aiPanelWidth: number
@@ -149,7 +150,7 @@ type WorkspaceState = {
   setCustomTheme: (on: boolean) => void
   setAutoCheckUpdates: (on: boolean) => void
   setTabViews: (views: Record<string, { cursor: number; scrollTop: number }>) => void
-  setSettingsOpen: (open: boolean, section?: WorkspaceState["settingsSection"]) => void
+  setSettingsOpen: (open: boolean, section?: WorkspaceState["settingsSection"], target?: WorkspaceState["settingsTarget"]) => void
   setSettingsSection: (section: WorkspaceState["settingsSection"]) => void
   setAiPanelOpen: (open: boolean) => void
   toggleAiPanel: () => void
@@ -279,9 +280,10 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   setCustomTheme: (customTheme) => set({ customTheme }),
   setAutoCheckUpdates: (autoCheckUpdates) => set({ autoCheckUpdates }),
   setTabViews: (tabViews) => set({ tabViews }),
-  setSettingsOpen: (settingsOpen, section) =>
+  setSettingsOpen: (settingsOpen, section, settingsTarget) =>
     set((state) => ({
       settingsOpen,
+      settingsTarget,
       settingsSection: section ?? state.settingsSection,
     })),
   setSettingsSection: (settingsSection) => set({ settingsSection }),

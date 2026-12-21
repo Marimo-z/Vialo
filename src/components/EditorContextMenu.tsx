@@ -1,5 +1,6 @@
 import type { EditorView } from "@codemirror/view"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { ignoreSpelling } from "../editor/spelling"
 import { editorSnapshot } from "../ai/apply"
 import { useAiSession } from "../ai/session"
 import { ALERT_KINDS, insertAlert, type AlertKind } from "../editor/alerts"
@@ -54,7 +55,7 @@ import {
   IconTask,
 } from "./toolbarIcons"
 
-type SubMenu = "copy" | "heading" | "insert" | "alert" | "language" | null
+type SubMenu = "spelling" | "copy" | "heading" | "insert" | "alert" | "language" | null
 
 const ALERT_KEYS: Record<AlertKind, Key> = {
   NOTE: "alertNote",
@@ -162,6 +163,14 @@ export function EditorContextMenu() {
     run(() => action(view), close)
   }
 
+  const spelling = locked ? undefined : menu.spelling
+  function suggestion(word: string) {
+    return <button key={word} type="button" onClick={() => withView(current => {
+      if (!spelling || current.state.doc !== spelling.doc || current.state.readOnly) return
+      current.dispatch({ changes: { from: spelling.from, to: spelling.to, insert: word }, userEvent: "input.replace" })
+    })}>{word}</button>
+  }
+
   function pickLanguage(language: string) {
     if (!menu || locked) return
     const fence = menu.fence
@@ -190,17 +199,28 @@ export function EditorContextMenu() {
         ref={root}
         style={{ left: box.left, top: box.top }}
       >
-        {!locked && menu.spelling?.suggestions.length ? <>
-          <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
-            {menu.spelling.suggestions.map(word => <button key={word} type="button" onClick={() => withView(current => {
-              const issue = menu.spelling
-              if (issue && current.state.doc === issue.doc && !current.state.readOnly) {
-                current.dispatch({ changes: { from: issue.from, to: issue.to, insert: word }, userEvent: "input.replace" })
-              }
-            })}>{word}</button>)}
+        {spelling && <div className="ctx-spelling">
+          {spelling.suggestions.length > 0 && <div className="ctx-stack" onMouseEnter={() => setSub(null)}>
+            {suggestion(spelling.suggestions[0])}
+          </div>}
+          <div className="ctx-row">
+            <button type="button" aria-expanded={sub === "spelling"}
+              className={sub === "spelling" ? "is-open" : undefined}
+              onMouseEnter={() => setSub("spelling")}
+              onClick={() => setSub("spelling")}>
+              <span>{t(spelling.suggestions.length ? "spellMore" : "spellcheck")}</span>
+              <span className="ctx-arrow" aria-hidden="true">›</span>
+            </button>
+            {sub === "spelling" && <div className="ctx-sub" ref={subRef}>
+              {spelling.suggestions.slice(1).map(suggestion)}
+              {spelling.suggestions.length > 1 && <div className="ctx-sep" />}
+              <button type="button" onClick={() => withView(current => ignoreSpelling(current, spelling, "once"))}>{t("spellOnce")}</button>
+              <button type="button" onClick={() => withView(current => ignoreSpelling(current, spelling, "document"))}>{t("spellAll")}</button>
+              <button type="button" onClick={() => withView(current => ignoreSpelling(current, spelling, "personal"))}>{t("spellAdd")}</button>
+            </div>}
           </div>
           <div className="ctx-sep" />
-        </> : null}
+        </div>}
         <div className="ctx-icons" onMouseEnter={() => setSub(null)}>
           <TipButton
             disabled={locked}

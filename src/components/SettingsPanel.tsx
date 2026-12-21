@@ -31,7 +31,6 @@ import {
   setMonoFont,
   setLineHeight,
   setAutoSaveDelay,
-  setSpellcheck,
   setImageDotSlash,
   setInlineMath,
   setMermaidDiagrams,
@@ -43,7 +42,6 @@ import {
 } from "../workspace"
 import {
   ChoiceRow,
-  RadioRow,
   SelectRow,
   SettingsActionRow,
   SliderRow,
@@ -65,40 +63,9 @@ const sectionIcons: Record<Section, string> = {
 
 const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
-    id: "file",
-    label: "settingsFile",
-    terms: ["settingsFile", "saveMode", "manualSave", "autoSave", "autoSaveDelay", "recent", "clearRecent"],
-  },
-  {
-    id: "editor",
-    label: "settingsEditor",
-    terms: [
-      "settingsEditor",
-      "lineEnding",
-      "autoPair",
-      "smartPaste",
-      "spellcheck", "spellLanguage",
-      "toolbar",
-      "focusMode",
-      "typewriterMode",
-      "backToTop",
-      "readOnlyMode",
-    ],
-  },
-  {
-    id: "image",
-    label: "settingsImage",
-    terms: ["settingsImage", "preferRelativeImages", "imageDotSlash"],
-  },
-  {
-    id: "markdown",
-    label: "settingsMarkdown",
-    terms: ["settingsMarkdown", "inlineMath", "blockMath", "mermaidDiagrams"],
-  },
-  {
-    id: "export",
-    label: "settingsExport",
-    terms: ["settingsExport", "openExportFolder", "exportBareHtml"],
+    id: "general",
+    label: "settingsGeneral",
+    terms: ["settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
   },
   {
     id: "appearance",
@@ -119,14 +86,44 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
     ],
   },
   {
+    id: "editor",
+    label: "settingsEditor",
+    terms: [
+      "settingsEditor",
+      "autoPair",
+      "smartPaste",
+      "spellcheck", "spellLanguage", "spellSmart", "spellOff", "spellPersonal",
+      "toolbar",
+      "focusMode",
+      "typewriterMode",
+      "backToTop",
+      "readOnlyMode",
+    ],
+  },
+  {
+    id: "markdown",
+    label: "settingsMarkdown",
+    terms: ["settingsMarkdown", "inlineMath", "blockMath", "mermaidDiagrams"],
+  },
+  {
+    id: "file",
+    label: "settingsFile",
+    terms: ["settingsFile", "saveMode", "manualSave", "autoSave", "autoSaveDelay", "lineEnding", "recent", "clearRecent"],
+  },
+  {
+    id: "image",
+    label: "settingsImage",
+    terms: ["settingsImage", "preferRelativeImages", "imageDotSlash"],
+  },
+  {
+    id: "export",
+    label: "settingsExport",
+    terms: ["settingsExport", "openExportFolder", "exportBareHtml"],
+  },
+  {
     id: "ai",
     label: "settingsAi",
     terms: ["settingsAi", "defaultTranslation", "aiModelList", "aiPrompts", "aiAddModel", "aiActiveProvider"],
-  },
-  {
-    id: "general",
-    label: "settingsGeneral",
-    terms: ["settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
   },
 ]
 
@@ -137,13 +134,14 @@ function sectionMatches(section: (typeof SECTIONS)[number], query: string): bool
 }
 
 function FilePane() {
+  const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
   const autoSave = useWorkspace((state) => state.autoSave)
   const autoSaveDelayMs = useWorkspace((state) => state.autoSaveDelayMs)
   const recentCount = useWorkspace((state) => state.recentRoots.length)
   return (
     <>
       <h3>{t("settingsFile")}</h3>
-      <RadioRow
+      <ChoiceRow
         hint={t("saveModeHint")}
         label={t("saveMode")}
         onChange={(value) => void setAutoSave(value === "auto")}
@@ -165,6 +163,17 @@ function FilePane() {
           value={autoSaveDelayMs}
         />
       ) : null}
+      <SelectRow
+        hint={t("lineEndingHint")}
+        label={t("lineEnding")}
+        onChange={(value) => void setDefaultLineEnding(value)}
+        options={[
+          { id: "auto" as LineEndingChoice, label: t("lineEndingAuto") },
+          { id: "lf" as LineEndingChoice, label: `LF · ${t("lineEndingUnix")}` },
+          { id: "crlf" as LineEndingChoice, label: `CRLF · ${t("lineEndingWindows")}` },
+        ]}
+        value={defaultLineEnding}
+      />
       <SettingsActionRow label={t("recent")}>
         <button
           disabled={recentCount === 0}
@@ -191,36 +200,11 @@ function EditorPaneSettings() {
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
   const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const showBackToTop = useWorkspace((state) => state.showBackToTop)
-  const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
   const autoPair = useWorkspace((state) => state.autoPair)
   const smartPaste = useWorkspace((state) => state.smartPaste)
-  const spellcheck = useWorkspace((state) => state.spellcheck)
   return (
     <>
       <h3>{t("settingsEditor")}</h3>
-      <RadioRow
-        hint={t("lineEndingHint")}
-        label={t("lineEnding")}
-        onChange={(value) => void setDefaultLineEnding(value)}
-        options={[
-          { id: "auto" as LineEndingChoice, label: t("lineEndingAuto") },
-          { id: "lf" as LineEndingChoice, label: "LF", description: t("lineEndingUnix") },
-          { id: "crlf" as LineEndingChoice, label: "CRLF", description: t("lineEndingWindows") },
-        ]}
-        value={defaultLineEnding}
-      />
-      <ToggleRow checked={autoPair} hint={t("autoPairHint")} label={t("autoPair")} onChange={(value) => void setAutoPair(value)} />
-      <ToggleRow checked={smartPaste} hint={t("smartPasteHint")} label={t("smartPaste")} onChange={(value) => void setSmartPaste(value)} />
-      <ToggleRow
-        checked={showBackToTop}
-        label={t("backToTop")}
-        onChange={(showBackToTop) => {
-          useWorkspace.setState({ showBackToTop })
-          void persistPreference()
-        }}
-      />
-      <ToggleRow checked={spellcheck} hint={t("spellcheckHint")} label={t("spellcheck")} onChange={(value) => void setSpellcheck(value)} />
-      {spellcheck && <SpellingPreference />}
       <ToggleRow
         checked={toolbarVisible}
         label={t("toolbar")}
@@ -230,30 +214,45 @@ function EditorPaneSettings() {
         }}
       />
       <ToggleRow
-        checked={focusMode}
-        hint={t("focusModeHint")}
-        label={t("focusMode")}
-        onChange={(value) => {
-          useWorkspace.getState().setFocusMode(value)
+        checked={showBackToTop}
+        label={t("backToTop")}
+        onChange={(showBackToTop) => {
+          useWorkspace.setState({ showBackToTop })
           void persistPreference()
         }}
       />
-      <ToggleRow
-        checked={typewriterMode}
-        hint={t("typewriterModeHint")}
-        label={t("typewriterMode")}
-        onChange={(value) => {
-          useWorkspace.getState().setTypewriterMode(value)
-          editorBridge.current?.setTypewriter(value)
-          void persistPreference()
-        }}
-      />
-      <ToggleRow
-        checked={readOnlyMode}
-        hint={t("readOnlyModeHint")}
-        label={t("readOnlyMode")}
-        onChange={toggleReadOnlyMode}
-      />
+      <div className="settings-group">
+        <ToggleRow
+          checked={focusMode}
+          hint={t("focusModeHint")}
+          label={t("focusMode")}
+          onChange={(value) => {
+            useWorkspace.getState().setFocusMode(value)
+            void persistPreference()
+          }}
+        />
+        <ToggleRow
+          checked={typewriterMode}
+          hint={t("typewriterModeHint")}
+          label={t("typewriterMode")}
+          onChange={(value) => {
+            useWorkspace.getState().setTypewriterMode(value)
+            editorBridge.current?.setTypewriter(value)
+            void persistPreference()
+          }}
+        />
+        <ToggleRow
+          checked={readOnlyMode}
+          hint={t("readOnlyModeHint")}
+          label={t("readOnlyMode")}
+          onChange={toggleReadOnlyMode}
+        />
+      </div>
+      <div className="settings-group">
+        <ToggleRow checked={autoPair} hint={t("autoPairHint")} label={t("autoPair")} onChange={(value) => void setAutoPair(value)} />
+        <ToggleRow checked={smartPaste} hint={t("smartPasteHint")} label={t("smartPaste")} onChange={(value) => void setSmartPaste(value)} />
+        <SpellingPreference />
+      </div>
     </>
   )
 }
@@ -512,6 +511,7 @@ export function SettingsPanel() {
   const dialog = useDialogFocus<HTMLDivElement>(open, close)
 
   const pane = useRef<HTMLDivElement>(null)
+  const initialTarget = useRef(useWorkspace.getState().settingsTarget)
   const matched = useRef<HTMLElement | null>(null)
   const visibleSections = useMemo(() => SECTIONS.filter((item) => sectionMatches(item, query)), [query, localeEpoch])
 
@@ -525,8 +525,16 @@ export function SettingsPanel() {
     const node = pane.current
     matched.current = null
     if (!node || !open) return
+    if (initialTarget.current === "spellcheck" && section === "editor" && !query) {
+      const select = node.querySelector<HTMLSelectElement>("[data-spelling-settings] select")
+      select?.scrollIntoView({ block: "center" })
+      select?.focus({ preventScroll: true })
+      return
+    }
+    initialTarget.current = undefined
     node.scrollTop = 0
-    const term = query.trim().toLowerCase()
+    const search = query.trim().toLowerCase()
+    const term = search === t("spellLanguage").toLowerCase() ? t("spellcheck").toLowerCase() : search
     if (!term) return
     const targets = [...node.querySelectorAll<HTMLElement>(
       ".settings-label, .custom-theme-actions button, .language-settings button, .settings-ai-block-head button, .settings-row button, .settings-row label, .settings-row option",

@@ -4530,7 +4530,7 @@ button.dialog-close { width: 28px; height: 28px; flex: none; padding: 0; }
 .translation-card footer { margin-top:10px; justify-content:flex-end; }
 .translation-card footer small { margin-right:auto; }
 
-.cm-spelling { text-decoration: underline wavy #d95b56; text-underline-offset: 3px; }
+.cm-spelling { text-decoration: underline wavy color-mix(in srgb, var(--danger, #d95b56) 68%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .spelling-control { position: relative; display: flex; align-items: center; }
 .spelling-toggle.is-on, .spelling-toggle[aria-expanded=true] { color:var(--accent); }
 .spelling-popup {
@@ -4549,3 +4549,16 @@ button.dialog-close { width: 28px; height: 28px; flex: none; padding: 0; }
 .spelling-popup button:hover, .spelling-popup button[aria-pressed=true] { background:var(--accent-soft); }
 .spelling-popup button small { margin-left:auto; color:var(--muted); white-space:nowrap; }
 .spelling-popup button:last-child { margin-top:4px; border-top:1px solid var(--line); }
+
+.spelling-words { padding: 8px 0; }
+.spelling-words summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.spelling-words > div { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; padding: 8px 0; }
+.spelling-words button { color: var(--ink); background: var(--accent-soft); border-radius: 6px; padding: 4px 8px; overflow-wrap: anywhere; }
+.spelling-words button:hover { color: var(--accent); }
+.ctx-menu:has(.ctx-spelling) { max-height: calc(100vh - 20px); overflow-y: auto; }
+.ctx-spelling button { overflow-wrap: anywhere; }
+.ctx-spelling .ctx-stack > button { color: var(--accent); font-weight: 600; }
+.ctx-spelling .ctx-sub { width: 228px; }
+@media (max-height: 360px) {
+  .ctx-spelling .ctx-sub { max-height: calc(100vh - 20px); overflow-y: auto; }
+}

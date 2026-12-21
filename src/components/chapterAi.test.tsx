@@ -114,25 +114,64 @@ function button(key: Parameters<typeof t>[0]) {
     .find((item) => item.textContent === t(key))!
 }
 
+it("uses one spelling selector for language and off at the end of editor preferences", async () => {
+  try {
+    flushSync(() => useDictionary.setState({ language: "", languages: ["en-US", "en-GB"] }))
+    flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-toggle")!.click())
+    flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-popup button:last-child")!.click())
+    await vi.waitFor(() => expect(host.querySelector("[data-spelling-settings] select")).toBeTruthy())
+    const select = host.querySelector<HTMLSelectElement>("[data-spelling-settings] select")!
+    expect(document.activeElement).toBe(select)
+    expect(host.querySelector("[data-spelling-settings] input")).toBeNull()
+    expect([...host.querySelectorAll(".settings-pane .settings-row")].at(-1)?.contains(select)).toBe(true)
+    expect(select.value).toBe("off")
+    for (const value of ["en-GB", "", "off"]) {
+      select.value = value
+      flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })))
+      expect(useWorkspace.getState().spellcheck).toBe(value !== "off")
+      expect(select.value).toBe(value)
+      if (value !== "off") expect(useDictionary.getState().language).toBe(value)
+    }
+  } finally {
+    useDictionary.setState({ language: "", languages: [] })
+    localStorage.removeItem("vialo.spelling.language")
+  }
+})
+
 it("selects an installed dictionary, corrects a marked word and undoes it", async () => {
   const view = editorBridge.current!.view!
   const start = source.indexOf("First")
   vi.stubGlobal("__TAURI_INTERNALS__", { invoke: vi.fn(async (command: string) =>
-    command === "spell_check" ? [[start, start + 5, ["Firsts"]]] : undefined) })
+    command === "spell_check" ? [[start, start + 5, ["Firsts", "Firstborn", "Firstly", "Fist"]]] : undefined) })
   try {
+    expect(useWorkspace.getState().spellcheck).toBe(false)
+    expect(view.contentDOM.getAttribute("spellcheck")).toBe("false")
     flushSync(() => useDictionary.setState({ language: "", languages: ["en-US"] }))
     flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-toggle")!.click())
+    expect(host.querySelector(".spelling-popup")?.textContent).not.toContain(t("spellcheckHint"))
     flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-popup button:has(small)")!.click())
     expect(useWorkspace.getState().spellcheck).toBe(true)
+    expect(view.contentDOM.getAttribute("spellcheck")).toBe("false")
     await vi.waitFor(() => expect(host.querySelector(".cm-spelling")?.textContent).toBe("First"), { timeout: 2500 })
     vi.spyOn(view, "posAtCoords").mockReturnValue(start + 1)
     flushSync(() => view.contentDOM.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))
     const suggestion = [...host.querySelectorAll<HTMLButtonElement>(".ctx-stack button")].find(item => item.textContent === "Firsts")
     expect(suggestion).toBeTruthy()
+    expect(host.querySelectorAll(".ctx-spelling button")).toHaveLength(2)
+    flushSync(() => host.querySelector<HTMLButtonElement>(".ctx-spelling .ctx-row > button")!.click())
+    expect(host.querySelector(".ctx-spelling .ctx-sub")?.textContent).toContain("Firstly")
+    for (const label of [t("spellOnce"), t("spellAll"), t("spellAdd")]) {
+      expect(host.querySelector(".ctx-spelling")?.textContent).toContain(label)
+    }
     flushSync(() => suggestion!.click())
     expect(view.state.doc.toString()).toBe(source.replace("First", "Firsts"))
     flushSync(() => editorBridge.current!.undo())
     expect(view.state.doc.toString()).toBe(source)
+    flushSync(() => host.querySelector<HTMLButtonElement>(".spelling-toggle")!.click())
+    const off = [...host.querySelectorAll<HTMLButtonElement>(".spelling-popup button")].find(item => item.textContent === t("spellOff"))
+    flushSync(() => off!.click())
+    expect(useWorkspace.getState().spellcheck).toBe(false)
+    expect(host.querySelector(".cm-spelling")).toBeNull()
   } finally {
     useDictionary.setState({ language: "", languages: [] })
     localStorage.removeItem("vialo.spelling.language")
