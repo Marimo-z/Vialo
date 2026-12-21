@@ -28,7 +28,7 @@
   <a href="LICENSE">MIT License</a>
 </p>
 
----
+## Overview
 
 Open a folder on Windows or macOS and start writing. Vialo keeps your notes as plain Markdown files on your computer. As you write, the syntax appears near the cursor while the rest of the page stays formatted.
 

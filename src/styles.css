@@ -2460,11 +2460,6 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent);
 }
 .vp-html:hover .vp-html-badge { opacity: 1; }
-/* Blank separators after README chrome widgets — keep a slim hit target, not a full prose row. */
-.cm-content > .vp-html + .cm-line,
-.cm-content > .vp-hr + .cm-line {
-  line-height: 0.45;
-}
 .cm-line.vp-html-source {
   background: color-mix(in srgb, var(--code) 78%, transparent);
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--line) 75%, transparent),

@@ -1543,6 +1543,7 @@ h4 {
 
 .footer-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 24px;
   font-size: 10px;
 }

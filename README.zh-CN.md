@@ -28,7 +28,7 @@
   <a href="LICENSE">MIT 许可证</a>
 </p>
 
----
+## 概览
 
 在 Windows 或 macOS 上打开一个文件夹，就能用 Vialo 写作。笔记以普通 Markdown 文件保存在本地。写作时，光标附近显示语法，其他段落保留排版。
 
