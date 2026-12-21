@@ -11,17 +11,19 @@ export const htmlEditField = StateField.define<HtmlEdit | null>({
     for (const effect of transaction.effects) {
       if (effect.is(htmlEditEffect)) return effect.value
     }
+    if (transaction.reconfigured) return null
     if (!value) return null
     let from = value.from
     let to = value.to
     if (transaction.docChanged) {
-      from = transaction.changes.mapPos(from, 1)
-      to = transaction.changes.mapPos(to, -1)
-      if (to < from) return null
+      from = transaction.changes.mapPos(from, -1)
+      to = transaction.changes.mapPos(to, 1)
+      if (to <= from) return null
     }
     if (transaction.selection) {
-      const head = transaction.state.selection.main.head
-      if (head < from || head > to) return null
+      // Keep source mounted while dragging beyond the block.
+      const { anchor } = transaction.newSelection.main
+      if (anchor < from || anchor > to) return null
     }
     return from === value.from && to === value.to ? value : { from, to }
   },

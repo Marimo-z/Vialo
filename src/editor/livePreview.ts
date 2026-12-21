@@ -2,7 +2,7 @@ import { readFrontMatter, splitTags } from "./frontmatter"
 import { incrementalProse, trackWidgets } from "./incrementalProse"
 import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
-import { Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
+import { EditorSelection, Facet, StateEffect, StateField, type EditorState } from "@codemirror/state"
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { ALERT_LABELS, alertSvg, parseAlertKindFromQuotedLine, type AlertKind } from "./alerts"
@@ -50,6 +50,90 @@ export const defaultPreviewOptions: PreviewOptions = {
 export const previewOptionsFacet = Facet.define<PreviewOptions, PreviewOptions>({
   combine: (values) => (values.length ? values[values.length - 1] : defaultPreviewOptions),
 })
+
+// Record only a source range actually exposed by this decoration set.
+// An ordinary prose caret must never consume Escape or cause a blur redraw.
+type MediaEdit = { from: number; to: number; includeEnd: boolean }
+const activeMedia = new WeakMap<DecorationSet, MediaEdit>()
+
+function containsCaret(pos: number, from: number, to: number, includeEnd: boolean) {
+  return pos >= from && (pos < to || (includeEnd && pos === to))
+}
+
+const mediaIntent = StateEffect.define<number | null>()
+const mediaCaret = StateField.define<number | null>({
+  create: () => null,
+  update(pos, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(mediaIntent)) return effect.value
+      if (effect.is(htmlEditEffect)) return null
+    }
+    if (tr.reconfigured || tr.startState.readOnly) return null
+    const range = tr.newSelection.main
+    if (tr.docChanged) return range.head
+    if (!tr.selection || !range.empty) return pos
+    if (tr.isUserEvent("select.pointer")) {
+      const active = activeMedia.get(tr.startState.field(liveField))
+      return active && containsCaret(range.head, active.from, active.to, active.includeEnd) ? range.head : null
+    }
+    return range.head
+  },
+})
+
+// Keep the clicked line under the pointer when a taller source block above
+// it folds up. Measure after CM has updated the height map, outside dispatch.
+function pinLine(view: EditorView, pos: number) {
+  const doc = view.state.doc
+  const offset = view.lineBlockAt(pos).top - view.scrollDOM.scrollTop
+  view.requestMeasure({
+    key: pinLine,
+    read(current) {
+      if (current.state.doc !== doc) return null
+      return current.lineBlockAt(pos).top - offset
+    },
+    write(top, current) {
+      if (top !== null && Math.abs(top - current.scrollDOM.scrollTop) > 1) current.scrollDOM.scrollTop = top
+    },
+  })
+}
+
+const dragThreshold = 4
+const draggedPreviews = new WeakSet<Element>()
+const diagramHeight = new WeakMap<EditorView, { from: number; height: number }>()
+
+// Let CodeMirror start native selection on mouse down. Only a completed
+// click may replace the widget with editable text.
+function bindPreview(root: HTMLElement, view: EditorView, from?: number, to?: number,
+  htmlPosition?: (event: MouseEvent) => number) {
+  root.dataset.previewSource = ""
+  let press: { x: number; y: number } | null = null
+  root.addEventListener("mousedown", event => {
+    draggedPreviews.delete(root)
+    press = { x: event.clientX, y: event.clientY }
+  })
+  root.addEventListener("click", event => {
+    const start = press
+    press = null
+    if (isReadingOnly(view.state) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target instanceof Element && event.target.closest("a")) return
+    if (draggedPreviews.has(root) || (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > dragThreshold)) return
+    if (!start && event.detail > 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const begin = from ?? view.posAtDOM(root)
+    const end = to ?? view.state.doc.lineAt(begin).to
+    const line = view.state.doc.lineAt(begin)
+    const body = /^\s*(?:`{3,}|~{3,})/.test(line.text) && line.to < end ? line.to + 1 : begin + 1
+    const anchor = Math.max(begin, Math.min(end - 1, htmlPosition?.(event) ?? body))
+    const edit = htmlPosition ? htmlEditEffect.of({ from: begin, to: end }) : mediaIntent.of(anchor)
+    if (root.classList.contains("vp-mermaid")) {
+      diagramHeight.set(view, { from: begin, height: root.offsetHeight })
+    }
+    pinLine(view, begin)
+    view.dispatch({ selection: { anchor }, effects: edit })
+    view.focus()
+  })
+}
 
 class ImageWidget extends WidgetType {
   constructor(
@@ -112,6 +196,7 @@ class ImageWidget extends WidgetType {
       caption.textContent = this.alt
       figure.appendChild(caption)
     }
+    bindPreview(figure, view, this.from, this.to)
     return figure
   }
   ignoreEvent() {
@@ -174,7 +259,7 @@ class HtmlWidget extends WidgetType {
     )
   }
   toDOM(view: EditorView) {
-    const root = document.createElement(this.block ? "div" : "span")
+    const root: HTMLElement = document.createElement(this.block ? "div" : "span")
     root.className = this.block ? "vp-html" : "vp-html is-inline"
     if (this.block && this.to > this.from) {
       root.dataset.mediaFrom = String(this.from)
@@ -182,7 +267,6 @@ class HtmlWidget extends WidgetType {
     }
     // Inline beat CM's inherited pre-wrap so README badge/nav rows stay on one line.
     root.style.whiteSpace = "normal"
-    if (!this.readOnly) root.dataset.tip = "HTML"
     const badge = document.createElement("span")
     badge.className = "vp-html-badge"
     badge.setAttribute("aria-hidden", "true")
@@ -226,23 +310,28 @@ class HtmlWidget extends WidgetType {
       link.addEventListener("mousedown", (event) => event.stopPropagation())
     }
     if (!this.readOnly) {
-      root.addEventListener("mousedown", (event) => {
-        if (!(event instanceof MouseEvent) || event.button !== 0) return
-        if (event.target instanceof Element && event.target.closest("a")) return
-        event.preventDefault()
-        event.stopPropagation()
-        const anchor = Math.min(this.to, Math.max(this.from, this.from + (this.html.match(/^\s*/)?.[0].length ?? 0)))
-        view.dispatch({
-          selection: { anchor },
-          effects: htmlEditEffect.of({ from: this.from, to: this.to }),
-        })
-        view.focus()
+      bindPreview(root, view, this.from, this.to, (event) => {
+        const target = event.target instanceof Element ? event.target : body
+        if (target instanceof HTMLImageElement) {
+          const index = [...body.querySelectorAll("img")].indexOf(target)
+          const tag = [...this.html.matchAll(/<img\b/gi)][index]
+          if (tag) return this.from + tag.index
+        }
+        const point = root.ownerDocument.caretRangeFromPoint?.(event.clientX, event.clientY)
+        if (point?.startContainer.nodeType === Node.TEXT_NODE && body.contains(point.startContainer)) {
+          const raw = point.startContainer.textContent
+          const at = raw ? this.html.indexOf(raw) : -1
+          if (at >= 0) return this.from + at + point.startOffset
+        }
+        const text = target.textContent?.trim()
+        const offset = text ? this.html.indexOf(text) : -1
+        return this.from + (offset >= 0 ? offset : this.html.search(/\S/))
       })
     }
     return root
   }
   ignoreEvent(event: Event) {
-    return event.type === "mousedown" || event.type === "click"
+    return event.type === "click"
   }
 }
 
@@ -313,10 +402,11 @@ class AlertTitleWidget extends WidgetType {
   eq(other: AlertTitleWidget) {
     return other.kind === this.kind && other.readOnly === this.readOnly
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const span = document.createElement("span")
     span.className = `vp-alert-title vp-alert-title-${this.kind.toLowerCase()}`
     span.innerHTML = `${alertSvg(this.kind)}<span>${ALERT_LABELS[this.kind]}</span>`
+    bindPreview(span, view)
     return span
   }
   ignoreEvent() {
@@ -334,16 +424,14 @@ class RuleWidget extends WidgetType {
   get estimatedHeight() {
     return 16
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const rule = document.createElement("div")
     rule.className = "vp-hr"
     rule.setAttribute("aria-hidden", "true")
+    bindPreview(rule, view)
     return rule
   }
-  ignoreEvent() {
-    // Keep clicks from collapsing the widget back into editable `---` source.
-    return true
-  }
+  ignoreEvent() { return false }
 }
 
 class FrontWidget extends WidgetType {
@@ -727,12 +815,13 @@ class MathWidget extends WidgetType {
       other.to === this.to
     )
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const host = renderKatex(this.tex, this.display)
     if (this.display && this.to > this.from) {
       host.dataset.mediaFrom = String(this.from)
       host.dataset.mediaTo = String(this.to)
     }
+    bindPreview(host, view, this.from, this.to)
     return host
   }
   ignoreEvent() {
@@ -751,13 +840,25 @@ class MermaidWidget extends WidgetType {
   eq(other: MermaidWidget) {
     return other.source === this.source && other.from === this.from && other.to === this.to
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const host = document.createElement("div")
     if (this.to > this.from) {
       host.dataset.mediaFrom = String(this.from)
       host.dataset.mediaTo = String(this.to)
     }
-    renderMermaid(this.source, host)
+    // Reserve the previous diagram height while Mermaid regenerates the SVG.
+    const previous = diagramHeight.get(view)
+    if (previous?.from === this.from) {
+      host.style.boxSizing = "border-box"
+      host.style.minHeight = previous.height + "px"
+      diagramHeight.delete(view)
+    }
+    void renderMermaid(this.source, host).then(() => {
+      if (!host.isConnected) return
+      host.style.removeProperty("min-height")
+      view.requestMeasure()
+    })
+    bindPreview(host, view, this.from, this.to)
     return host
   }
   ignoreEvent() {
@@ -810,16 +911,14 @@ function paintFenceChrome(
       if (line === contentEnd) addLine(lines, doc.line(line).from, "vp-code-end")
     }
 
-    // Typora-style: hide ``` markers while editing body; reveal when caret is on them
-    // or when a range selection overlaps the fence (need real source under the drag).
+    // Reveal fence markers only for a caret on the marker itself.
     // Read-only keeps markers concealed so browsing never peels fences into source.
     // Only replace marker text (not the trailing newline). Eating the newline joins the
     // next source line onto the fence line and drops Decoration.line on the body head.
     const concealFence =
       endLine.number > startLine.number + 1 &&
       (isReadingOnly(state) ||
-        (!selectionIntersects(state, fence.from, fence.to) &&
-          !selectionCovers(state, startLine.from, startLine.to) &&
+        (!selectionCovers(state, startLine.from, startLine.to) &&
           !selectionCovers(state, endLine.from, endLine.to)))
     if (concealFence) {
       addLine(lines, startLine.from, "vp-fence-marker")
@@ -860,16 +959,6 @@ function selectionCovers(state: EditorState, from: number, to: number): boolean 
     // rebuilds jump the caret and the doc looks like source mode.
     if (!range.empty) continue
     if (range.head >= from && range.head < to) return true
-  }
-  return false
-}
-
-/** True when a non-empty selection overlaps [from, to) — dissolve only that block, not the whole doc. */
-function selectionIntersects(state: EditorState, from: number, to: number): boolean {
-  if (to <= from) return false
-  for (const range of state.selection.ranges) {
-    if (range.empty) continue
-    if (range.from < to && range.to > from) return true
   }
   return false
 }
@@ -932,6 +1021,10 @@ function expandActiveBlocks(doc: EditorState["doc"], lines: Map<number, Set<stri
     }
   }
 }
+
+// Text values are immutable. Caret movement can reuse both scans.
+const fenceCache = new WeakMap<EditorState["doc"], ReturnType<typeof findFences>>()
+const mathCache = new WeakMap<EditorState["doc"], ReturnType<typeof findMathRanges>>()
 
 /** Cheap scan before allocating a full-doc string for math ranges. */
 function docHasDollar(doc: EditorState["doc"]): boolean {
@@ -1001,7 +1094,9 @@ class TableFocusPainter {
     paintWidgetFocus(view)
   }
   update(update: ViewUpdate) {
-    // Cheap DOM class toggles; run after any update so rebuilt widgets keep focus.
+    // No cell or media can gain focus while a non-empty drag is extending.
+    if (!update.docChanged && !update.viewportChanged && !update.geometryChanged &&
+        update.selectionSet && !update.startState.selection.main.empty && !update.state.selection.main.empty) return
     if (update.docChanged || update.selectionSet || update.viewportChanged || update.geometryChanged) {
       paintWidgetFocus(update.view)
     } else if (update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshLive)))) {
@@ -1037,6 +1132,14 @@ function build(state: EditorState): DecorationSet {
   const doc = state.doc
   const preview = state.facet(previewOptionsFacet)
   const readingOnly = isReadingOnly(state)
+  const caret = state.field(mediaCaret)
+  let openMedia: MediaEdit | undefined
+  function editingMedia(from: number, to: number, includeEnd = false) {
+    if (readingOnly || caret === null || !containsCaret(caret, from, to, includeEnd)) return false
+    openMedia = { from, to, includeEnd }
+    return true
+  }
+  let previousHtmlEnd = 0
   const replaces: ReplaceSpan[] = []
   const styles: StyleSpan[] = []
   const links: { from: number; to: number; href: string }[] = []
@@ -1063,14 +1166,14 @@ function build(state: EditorState): DecorationSet {
     const line = doc.line(number)
     const editingMarker = state.selection.ranges.some((range) => range.empty && range.head > line.from && range.head <= line.to)
     // Only dissolve the TOC when the selection actually covers that marker line.
-    if (!readingOnly && (editingMarker || selectionIntersects(state, line.from, line.to))) continue
+    if (!readingOnly && editingMarker) continue
     replaces.push({ from: line.from, to: line.to, deco: Decoration.replace({ widget: new TocWidget(toc.headings), block: true }) })
   }
   const matter = frontMatter(state)
   const matterConcealed =
     !!matter &&
     (readingOnly ||
-      (!selectionCovers(state, matter.from, matter.to) && !selectionIntersects(state, matter.from, matter.to)))
+      !selectionCovers(state, matter.from, matter.to))
   if (matter) {
     const start = doc.lineAt(matter.from).number
     const end = doc.lineAt(Math.max(matter.from, matter.to - 1)).number
@@ -1084,9 +1187,8 @@ function build(state: EditorState): DecorationSet {
     }
   }
   for (const range of state.selection.ranges) {
-    const from = doc.lineAt(range.from).number
-    const to = doc.lineAt(range.to).number
-    for (let line = from; line <= to; line += 1) addLine(lines, doc.line(line).from, "vp-active")
+    // The anchor stays fixed while dragging, even for select-all in large notes.
+    addLine(lines, doc.lineAt(range.anchor).from, "vp-active")
   }
 
   const insideMatter = (from: number, to: number) => !!matter && from >= matter.from && to <= matter.to
@@ -1177,7 +1279,8 @@ function build(state: EditorState): DecorationSet {
       }
       if (
         node.name === "Image" &&
-        (readingOnly || (!active && !selectionIntersects(state, node.from, node.to)))
+        // Keep the insertion point immediately after the closing parenthesis editable.
+        !editingMedia(node.from, node.to, true)
       ) {
         const marks = node.getChildren("LinkMark")
         const url = node.getChild("URL")
@@ -1195,15 +1298,17 @@ function build(state: EditorState): DecorationSet {
         })
         return false
       }
-      // Keep HTML rendered by default (docs often open at 1:1). Click enters
-      // source edit; only a selection that overlaps this block reveals its source.
-      // Read-only never enters HTML source edit and keeps the widget under the caret.
-      if (
-        (node.name === "HTMLBlock" || node.name === "HTMLTag") &&
-        (readingOnly || !selectionIntersects(state, node.from, node.to))
-      ) {
+      // Only an explicit edit changes HTML layout, never a passing selection.
+      if (node.name === "HTMLBlock" || node.name === "HTMLTag") {
         const html = doc.sliceString(node.from, node.to)
         if (!/^\s*</.test(html)) return
+        if (node.name === "HTMLBlock") {
+          const start = doc.lineAt(node.from).number
+          if (previousHtmlEnd && start === previousHtmlEnd + 2 && !doc.line(start - 1).length) {
+            addLine(lines, doc.line(start - 1).from, "vp-html-gap")
+          }
+          previousHtmlEnd = doc.lineAt(node.to - 1).number
+        }
         const editingHtml = state.field(htmlEditField, false) as HtmlEdit | null
         const editing = !readingOnly && editingHtml && editingHtml.from === node.from && editingHtml.to === node.to
         if (editing) {
@@ -1307,7 +1412,7 @@ function build(state: EditorState): DecorationSet {
         // Keep alert titles rendered in read-only even under the caret, matching HR behavior.
         if (
           alertKind &&
-          (readingOnly || (!active && !selectionIntersects(state, node.from, node.to)))
+          !editingMedia(node.from, node.to)
         ) {
           const titleLine = doc.line(start)
           const match = /^>(\s*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(titleLine.text)
@@ -1326,7 +1431,7 @@ function build(state: EditorState): DecorationSet {
       if (
         node.name === "HorizontalRule" &&
         !concealedMatter &&
-        (readingOnly || (!active && !selectionIntersects(state, node.from, node.to)))
+        !editingMedia(node.from, node.to)
       ) {
         const line = doc.lineAt(node.from)
         // Include the trailing newline so the widget owns the whole line block —
@@ -1341,33 +1446,15 @@ function build(state: EditorState): DecorationSet {
         const startLine = doc.lineAt(node.from)
         const endLine = doc.lineAt(Math.max(node.from, node.to - 1))
         const info = fenceInfo(startLine.text)
-        if (
-          (readingOnly || (!active && !selectionIntersects(state, node.from, node.to))) &&
-          endLine.number > startLine.number
-        ) {
+        const diagram = info === "mermaid" && preview.mermaidDiagrams
+        const math = preview.blockMath && ["math", "katex", "latex"].includes(info)
+        if (endLine.number > startLine.number && (diagram || math) && !editingMedia(node.from, node.to)) {
           const body = fenceBody(doc, startLine.number, endLine.number)
-          if (info === "mermaid" && preview.mermaidDiagrams) {
-            replaces.push({
-              from: node.from,
-              to: node.to,
-              deco: Decoration.replace({
-                widget: new MermaidWidget(body, node.from, node.to),
-                block: true,
-              }),
-            })
-            return false
-          }
-          if ((info === "math" || info === "katex" || info === "latex") && preview.blockMath) {
-            replaces.push({
-              from: node.from,
-              to: node.to,
-              deco: Decoration.replace({
-                widget: new MathWidget(body.trim(), true, node.from, node.to),
-                block: true,
-              }),
-            })
-            return false
-          }
+          const widget = diagram
+            ? new MermaidWidget(body, node.from, node.to)
+            : new MathWidget(body.trim(), true, node.from, node.to)
+          replaces.push({ from: node.from, to: node.to, deco: Decoration.replace({ widget, block: true }) })
+          return false
         }
       }
       // Always keep the visual table in live mode (caret inside or range select).
@@ -1395,16 +1482,24 @@ function build(state: EditorState): DecorationSet {
     },
   })
 
-  const fences = findFences(doc)
+  let fences = fenceCache.get(doc)
+  if (!fences) {
+    fences = findFences(doc)
+    fenceCache.set(doc, fences)
+  }
   paintFenceChrome(state, lines, replaces, fences)
   expandActiveBlocks(doc, lines)
 
-  if ((preview.inlineMath || preview.blockMath) && docHasDollar(doc)) {
-    for (const range of findMathRanges(doc.toString())) {
+  if (preview.inlineMath || preview.blockMath) {
+    let math = mathCache.get(doc)
+    if (!math) {
+      math = docHasDollar(doc) ? findMathRanges(doc.toString()) : []
+      mathCache.set(doc, math)
+    }
+    for (const range of math) {
       if (range.display ? !preview.blockMath : !preview.inlineMath) continue
-      if (selectionIntersects(state, range.from, range.to) || selectionCovers(state, range.from, range.to)) continue
       if (matter && range.from >= matter.from && range.to <= matter.to) continue
-      if (insideCode(state, range.from, range.to, fences)) continue
+      if (insideCode(state, range.from, range.to, fences) || editingMedia(range.from, range.to)) continue
       replaces.push({
         from: range.from,
         to: range.to,
@@ -1429,7 +1524,9 @@ function build(state: EditorState): DecorationSet {
     built.push(Decoration.widget({ widget, block: true, side: -1 }).range(from))
   }
   for (const [from, classes] of lines) built.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
-  return trackWidgets(Decoration.set(built, true), accepted)
+  const result = trackWidgets(Decoration.set(built, true), accepted)
+  if (openMedia) activeMedia.set(result, openMedia)
+  return result
 }
 
 // Keep earlier editor states immutable. Only widgets with document offsets
@@ -1452,6 +1549,10 @@ const liveField = StateField.define<DecorationSet>({
     return safeBuild(state)
   },
   update(value, transaction) {
+    // Preserve the composing DOM until the browser commits its candidate.
+    if (transaction.isUserEvent("input.type.compose") && !transaction.reconfigured) {
+      return value.map(transaction.changes)
+    }
     if (!transaction.reconfigured && !transaction.effects.length && (transaction.docChanged || transaction.selection)) {
       const local = incrementalProse(transaction, value, shiftWidget)
       if (local) return local
@@ -1461,7 +1562,7 @@ const liveField = StateField.define<DecorationSet>({
       transaction.reconfigured ||
       // tableEditEffect is painted in-place by TableFocusPainter — rebuilding the
       // block widget remounts the table and teleports scroll.
-      transaction.effects.some((effect) => effect.is(refreshLive) || effect.is(htmlEditEffect))
+      transaction.effects.some((effect) => effect.is(refreshLive) || effect.is(htmlEditEffect) || effect.is(mediaIntent))
     ) {
       return safeBuild(transaction.state)
     }
@@ -1470,18 +1571,14 @@ const liveField = StateField.define<DecorationSet>({
       const next = transaction.state.selection
       const prevDrag = prev.ranges.some((range) => !range.empty)
       const nextDrag = next.ranges.some((range) => !range.empty)
-      // Rebuild when entering/leaving a range drag, or when an empty caret moves,
-      // including along the same line so marks reveal only under the caret.
-      // Skip per-mousemove rebuilds during an active range drag — those rip the DOM
-      // mid-gesture and make the editor look like source mode / kill the selection.
-      if (prevDrag !== nextDrag) return safeBuild(transaction.state)
-      if (!nextDrag) {
-        if (prev.ranges.length !== next.ranges.length) return safeBuild(transaction.state)
-        for (let index = 0; index < next.ranges.length; index += 1) {
-          if (prev.ranges[index]?.head !== next.ranges[index]?.head) return safeBuild(transaction.state)
-        }
+      if (transaction.startState.field(mediaCaret) !== transaction.state.field(mediaCaret) ||
+          transaction.startState.field(htmlEditField, false) !== transaction.state.field(htmlEditField, false)) {
+        return safeBuild(transaction.state)
       }
-      return value
+      // Keep the same widgets and line boxes throughout a pointer drag.
+      if (nextDrag && (prevDrag || transaction.isUserEvent("select.pointer") ||
+          prev.main.anchor === next.main.anchor)) return value
+      return prev.eq(next) ? value : safeBuild(transaction.state)
     }
     return value
   },
@@ -1495,7 +1592,7 @@ class TreeWatcher {
   }
   update(update: ViewUpdate) {
     const tree = syntaxTree(update.state)
-    if (tree === this.tree || update.docChanged || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshLive)))) {
+    if (update.view.composing || tree === this.tree || update.docChanged || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshLive)))) {
       this.tree = tree
       return
     }
@@ -1527,22 +1624,81 @@ const tocTheme = EditorView.baseTheme({
   },
 })
 
+function openSource(view: EditorView) {
+  return view.state.field(htmlEditField, false) ?? activeMedia.get(view.state.field(liveField))
+}
+
+function closePreview(view: EditorView) {
+  if (view.composing || !openSource(view)) return false
+  view.dispatch({ effects: [htmlEditEffect.of(null), mediaIntent.of(null), view.scrollSnapshot()] })
+  return true
+}
+
 export function livePreview() {
   const noteLink = (event: MouseEvent) => event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-note-link]") : null
   return [
     headingDraft,
+    mediaCaret,
     liveField,
     tocTheme,
+    EditorView.mouseSelectionStyle.of((view, down) => {
+      if (down.button || down.shiftKey || down.ctrlKey || down.metaKey || down.altKey) return null
+      const root = down.target instanceof Element && down.target.closest<HTMLElement>("[data-preview-source]")
+      if (!root || isReadingOnly(view.state)) return null
+      let anchor = view.posAtDOM(root)
+      let end = Number(root.dataset.mediaTo) || anchor
+      return {
+        get(event) {
+          if (!draggedPreviews.has(root) && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) <= dragThreshold) {
+            return view.state.selection
+          }
+          draggedPreviews.add(root)
+          const head = view.posAtCoords({ x: event.clientX, y: event.clientY }, false)
+          return EditorSelection.single(head < anchor ? end : anchor, head)
+        },
+        update(update) {
+          if (!update.docChanged) return
+          anchor = update.changes.mapPos(anchor)
+          end = update.changes.mapPos(end)
+        },
+      }
+    }),
+    EditorView.domEventObservers({
+      mousedown(event, view) {
+        const source = openSource(view)
+        if (!source || event.button || event.shiftKey || view.composing) return
+        if (event.target instanceof Element && event.target.closest("[data-preview-source], a, button, input")) return
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+        if (pos !== null && pos > source.to) pinLine(view, pos)
+      },
+      compositionend(_event, view) {
+        queueMicrotask(() => {
+          if (!view.dom.isConnected || !view.state.field(liveField, false)) return
+          if (!view.hasFocus && closePreview(view)) return
+          view.dispatch({ effects: refreshLive.of(null) })
+        })
+      },
+      blur(_event, view) {
+        closePreview(view)
+      },
+    }),
+    ViewPlugin.define((view) => {
+      // Some controls prevent the default focus change on pointerdown.
+      const doc = view.dom.ownerDocument
+      const closeOutside = (event: PointerEvent) => {
+        if (!event.composedPath().includes(view.contentDOM)) {
+          closePreview(view)
+        }
+      }
+      doc.addEventListener("pointerdown", closeOutside, true)
+      return { destroy: () => doc.removeEventListener("pointerdown", closeOutside, true) }
+    }),
     ViewPlugin.fromClass(TreeWatcher),
     ViewPlugin.fromClass(TableFocusPainter),
     keymap.of([
       {
         key: "Escape",
-        run: (view) => {
-          if (!view.state.field(htmlEditField, false)) return false
-          view.dispatch({ effects: htmlEditEffect.of(null) })
-          return true
-        },
+        run: closePreview,
       },
     ]),
     EditorView.domEventHandlers({

@@ -2395,7 +2395,7 @@ a.vp-link:hover,
   border: 0;
   border-top: 1px solid var(--line);
   background: transparent;
-  pointer-events: none;
+  cursor: text;
 }
 .vp-frontmatter {
   display: grid;
@@ -2420,6 +2420,12 @@ button.vp-fm-tag {
 }
 button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); text-decoration: underline; }
 .vp-fm-extra { font: 12px/1.55 var(--font-mono); white-space: pre-wrap; }
+.cm-editor .cm-content .cm-line.vp-html-gap {
+  font-size: 0.55em;
+  line-height: 1;
+  min-height: 0;
+  padding-block: 0;
+}
 .vp-html {
   /* CM content uses pre-wrap; HTML previews must collapse source newlines.
      No vertical margin — widget margins are invisible to CM's height map and

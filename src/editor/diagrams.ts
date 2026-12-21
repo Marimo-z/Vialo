@@ -54,7 +54,7 @@ export async function renderMermaidSvg(source: string): Promise<string> {
 export function renderMermaid(source: string, host: HTMLElement) {
   host.className = "vp-mermaid"
   host.textContent = "…"
-  void renderMermaidSvg(source)
+  return renderMermaidSvg(source)
     .then((svg) => {
       if (host.isConnected) host.innerHTML = svg
     })

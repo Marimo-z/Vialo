@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { undo, redo } from "@codemirror/commands"
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -155,6 +156,21 @@ describe("live preview", () => {
     editor.dispatch({ selection: { anchor: doc.indexOf("Title") } })
     expect(editor.dom.querySelector(".vp-heading-face")).toBeTruthy()
     expect(editor.dom.textContent).not.toContain("#")
+  })
+
+  it.each(["select.pointer", "select"])("keeps the caret after an image closing parenthesis editable (%s)", userEvent => {
+    const image = "![六套内置主题](docs/screenshots/logo-theme.png)"
+    const editor = mount(image + "\nnext")
+    const figure = () => editor.dom.querySelector(".vp-figure")
+    expect(figure()).toBeTruthy()
+    editor.dispatch({ selection: { anchor: image.length - 1 } })
+    expect(figure()).toBeNull()
+    editor.dispatch({ selection: { anchor: image.length }, userEvent })
+    expect(figure()).toBeNull()
+    expect(editor.dom.textContent).toContain(image)
+    editor.dispatch(editor.state.replaceSelection("!"))
+    expect(editor.state.doc.line(1).text).toBe(image + "!")
+    expect(figure()).toBeTruthy()
   })
 
   it("keeps images rendered in read-only when the caret sits on them", () => {
@@ -329,15 +345,15 @@ describe("live preview", () => {
     expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
   })
 
-  it("reveals only the media block overlapped by a range selection", () => {
+  it("keeps the diagram mounted when a range crosses its source", () => {
     const editor = mount("before\n\n```mermaid\nflowchart LR\nA-->B\n```\n\nafter word\n")
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })
     expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
     const from = editor.state.doc.toString().indexOf("```mermaid")
     const to = editor.state.doc.toString().indexOf("after")
     editor.dispatch({ selection: { anchor: from, head: to } })
-    expect(editor.dom.querySelector(".vp-mermaid")).toBeFalsy()
-    expect(editor.dom.textContent).toContain("```mermaid")
+    expect(editor.dom.querySelector(".vp-mermaid")).toBeTruthy()
+    expect(editor.dom.textContent).not.toContain("```mermaid")
   })
 
   it("renders math and mermaid fences when inactive", () => {
@@ -386,8 +402,11 @@ describe("live preview", () => {
     const editor = mount('<p align="center">\n  <strong>标题</strong>\n</p>\n\n# next\n')
     const preview = editor.dom.querySelector(".vp-html") as HTMLElement | null
     expect(preview).toBeTruthy()
+    expect(preview?.hasAttribute("data-tip")).toBe(false)
     expect(preview?.querySelector(".vp-html-badge")?.textContent).toBe("HTML")
     preview?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))
+    expect(editor.dom.querySelector(".vp-html")).toBe(preview)
+    preview?.click()
     expect(editor.state.field(htmlEditField)).toEqual({ from: 0, to: expect.any(Number) })
     expect(editor.dom.querySelector(".vp-html")).toBeNull()
     expect(editor.dom.querySelector(".cm-line.vp-html-source")).toBeTruthy()
@@ -395,6 +414,95 @@ describe("live preview", () => {
     editor.dispatch({ selection: { anchor: editor.state.doc.length } })
     expect(editor.state.field(htmlEditField)).toBeNull()
     expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
+  })
+
+  it("keeps HTML stable during selection and closes on outside press", () => {
+    const editor = mount("<div>hello</div>\n\nnext")
+    const preview = editor.dom.querySelector<HTMLElement>(".vp-html")!
+    preview.dispatchEvent(new MouseEvent("mousedown", { clientX: 5 }))
+    preview.dispatchEvent(new MouseEvent("click", { clientX: 50 }))
+    editor.dispatch({ selection: { anchor: 0, head: 8 } })
+    expect(editor.dom.querySelector(".vp-html")).toBe(preview)
+    preview.click()
+    const source = editor.dom.querySelector(".vp-html-source")
+    expect(source).toBeTruthy()
+    editor.dispatch({ selection: { anchor: 2, head: 9 } })
+    expect(editor.dom.querySelector(".vp-html-source")).toBe(source)
+    editor.dispatch({ selection: { anchor: 2, head: editor.state.doc.length } })
+    expect(editor.state.field(htmlEditField)).toBeTruthy()
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    expect(editor.dom.querySelector(".vp-html")).toBeTruthy()
+  })
+
+  it("restores HTML preview on focus loss", async () => {
+    const editor = mount("<div>hello</div>")
+    editor.dom.querySelector<HTMLElement>(".vp-html")!.click()
+    editor.contentDOM.blur()
+    await vi.waitFor(() => expect(editor.dom.querySelector(".vp-html")).toBeTruthy())
+  })
+
+  it.each([
+    ["![alt](a.png)", ".vp-figure"],
+    ["$x$", ".vp-math"],
+    ["$$x$$", ".vp-math-block"],
+    ["```mermaid\ngraph TD\nA-->B\n```", ".vp-mermaid"],
+    ["```math\nx+y\n```", ".vp-math-block"],
+    ["---", ".vp-hr"],
+    ["> [!NOTE]\n> body", ".vp-alert-title"],
+  ])("keeps %s stable during selection and restores it on Escape", (source, selector) => {
+    const editor = mount("before\n\n" + source + "\n\nafter")
+    const preview = () => editor.dom.querySelector<HTMLElement>(selector)
+    const initial = preview()
+    expect(initial).toBeTruthy()
+    editor.dispatch({ selection: { anchor: 1, head: editor.state.doc.length } })
+    expect(preview()).toBe(initial)
+    initial!.click()
+    expect(preview()).toBeNull()
+    const anchor = editor.state.selection.main.head
+    editor.dispatch({ selection: { anchor, head: editor.state.doc.length } })
+    expect(preview()).toBeNull()
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(preview()).toBeTruthy()
+    preview()!.click()
+    expect(preview()).toBeNull()
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+    expect(preview()).toBeTruthy()
+  })
+
+  it("keeps read-only math rendered on click, caret movement and select all", () => {
+    const editor = mount("a $x$ b")
+    editor.dispatch({ effects: modeEffects(false, "", false, undefined, true, true, true), selection: { anchor: 3 } })
+    const math = editor.dom.querySelector<HTMLElement>(".vp-math")!
+    math.click()
+    editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } })
+    expect(editor.dom.querySelector(".vp-math")).toBe(math)
+  })
+
+  it("compacts only empty separators between HTML blocks and targets clicked text", () => {
+    const doc = "<div>first</div>\n\n<p><strong>second</strong></p>\n\nplain"
+    const editor = mount(doc)
+    expect(editor.dom.querySelectorAll(".vp-html-gap")).toHaveLength(1)
+    editor.dom.querySelector<HTMLElement>(".vp-html strong")!.click()
+    expect(editor.state.selection.main.head).toBe(doc.indexOf("second"))
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
+  it("preserves HTML editing through composition, undo and redo", async () => {
+    const doc = "<div>hello</div>"
+    const editor = mount(doc)
+    editor.dom.querySelector<HTMLElement>(".vp-html")!.click()
+    const line = editor.dom.querySelector(".vp-html-source")
+    editor.dispatch({ changes: { from: 5, insert: "中" }, selection: { anchor: 6 }, userEvent: "input.type.compose" })
+    expect(editor.dom.querySelector(".vp-html-source")).toBe(line)
+    editor.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }))
+    await Promise.resolve()
+    expect(editor.state.field(htmlEditField)?.to).toBe(doc.length + 1)
+    expect(undo(editor)).toBe(true)
+    expect(editor.state.doc.toString()).toBe(doc)
+    expect(redo(editor)).toBe(true)
+    expect(editor.dom.querySelector(".vp-html-source")?.textContent).toContain("中hello")
+    editor.dispatch({ changes: { from: doc.length + 1, insert: " " } })
+    expect(editor.state.field(htmlEditField)?.to).toBe(doc.length + 2)
   })
 
   it("renders README-style HTML titles, badge rows, and nav links", async () => {
