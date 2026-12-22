@@ -6,7 +6,7 @@
     <title>Vialo — 轻量、专注的 Markdown 编辑器</title>
     <meta
       name="description"
-      content="Vialo 是一款面向 Windows 与 macOS 的轻量 Markdown 编辑器。实时预览、文件夹工作区、专注写作，所有文件都留在本地。"
+      content="Vialo 是一款面向 Windows 与 macOS 的轻量 Markdown 编辑器。实时预览、文件夹工作区、专注写作，AI 润色与翻译、版本对照和六套可定制主题。"
     />
     <meta name="theme-color" content="#f4f0e7" />
     <meta property="og:type" content="website" />
@@ -24,7 +24,19 @@
     <link rel="alternate" hreflang="x-default" href="https://vialo.marimo.top/" />
     <link rel="icon" href="../assets/vialo-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="../assets/vialo-icon.png" />
-    <link rel="stylesheet" href="../style.css?v=13" />
+    <script>
+      const page = document.documentElement
+      let mode
+      try { mode = localStorage.getItem("vialo-theme") } catch {}
+      page.dataset.theme = mode || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      page.style.colorScheme = page.dataset.theme
+      document.querySelector('meta[name="theme-color"]').content = page.dataset.theme === "dark" ? "#1c1c1b" : "#faf8f3"
+      window.loadingStart = performance.now()
+      page.classList.add("loading")
+      window.loadFallback = setTimeout(() => page.classList.remove("loading"), 8000)
+    </script>
+    <link rel="preload" href="../assets/SEVRA-Wide-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css?v=19" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -43,9 +55,19 @@
         }
       }
     </script>
-    <script src="../app.js?v=12" defer></script>
+    <script src="../app.js?v=16" defer></script>
+    <script src="../bottles.js?v=3" defer></script>
   </head>
   <body>
+    <div class="curtain" aria-hidden="true">
+      <svg width="74" height="74" viewBox="0 0 100 100">
+        <path d="M53 24 66 8M86 24 73 40M62 5l28 22M53 24A35 35 0 1 0 73 40" fill="none" stroke="#E26B22" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <g fill="#F0A137">
+          <path d="M18 51Q30 50 42 62Q54 50 66 51A24.5 24.5 0 1 1 18 51Z"/>
+          <circle cx="43" cy="41" r="5"/>
+        </g>
+      </svg>
+    </div>
     <a class="skip-link" href="#main">跳到主要内容</a>
 
     <header class="site-header" data-header>
@@ -59,7 +81,7 @@
         <nav class="site-nav" id="site-nav" aria-label="主导航">
           <a href="#features">功能</a>
           <a href="#experience">体验</a>
-          <a href="#privacy">隐私</a>
+          <a href="#assistant">AI 助手</a>
           <a href="https://github.com/Marimo-z/Vialo/blob/master/CHANGELOG.zh-CN.md" target="_blank" rel="noreferrer">更新日志</a>
           <a href="#download">下载</a>
           <a class="nav-lang" href="../en/" hreflang="en" lang="en" data-lang="en">EN</a>
@@ -97,6 +119,7 @@
 
     <main id="main">
       <section class="hero" id="top">
+        <div class="hero-grid" aria-hidden="true"></div>
         <div class="spread">
           <div class="hero-copy">
             <a class="release-line" href="https://github.com/Marimo-z/Vialo/releases/tag/v1.3.0">VIALO 1.3.0 <span>·</span> WINDOWS + macOS ↗</a>
@@ -111,55 +134,57 @@
         </div>
         <figure class="product">
           <figcaption>
-            <span>编辑器预览</span>
+            <div class="gallery-title"><span class="slide-count">01 / 04</span><strong>分栏预览</strong></div>
           </figcaption>
-          <a class="preview-link" href="../assets/zh-light.png" aria-label="放大编辑器截图" aria-haspopup="dialog">
-            <img width="1920" height="1170" fetchpriority="high" src="../assets/zh-light.png"
-              alt="Vialo 文稿与排版分屏预览" />
-          </a>
+          <div class="gallery-stage">
+            <img width="2880" height="1658" fetchpriority="high" draggable="false" src="../assets/gallery/split-view-light.png" alt="Vialo · 分栏预览" />
+              <button type="button" data-step="-1" aria-label="上一张">
+                <span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></span>
+              </button>
+              <button type="button" data-step="1" aria-label="下一张">
+                <span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
+              </button>
+          </div>
         </figure>
-        <dialog class="preview-dialog" aria-label="放大编辑器截图">
-          <form method="dialog">
-            <button aria-label="关闭预览" autofocus>
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
-            </button>
-          </form>
-          <div class="preview-scroll" tabindex="0"></div>
-        </dialog>
       </section>
 
-      <section class="manifesto section-shell" id="experience">
+      <section class="manifesto section-shell" id="workflow">
         <div class="section-label" data-reveal>
           <span>01</span>
           <span>WORKFLOW</span>
         </div>
         <div class="manifesto-grid">
           <div data-reveal>
-            <p class="eyebrow">A QUIET PLACE TO THINK</p>
+            <p class="eyebrow">DRAFTS &amp; REVISIONS</p>
             <h2>从初稿到校稿</h2>
+            <p class="manifesto-lead">写下第一句，往往要靠直觉。再读一遍，才知道哪里值得多停一会儿。</p>
+            <div class="revision">
+              <small>散步手记.md　·　修订示例</small>
+              <del>雨停了，街上很安静。</del>
+              <ins>雨停了，街上只剩屋檐的滴答声。</ins>
+            </div>
           </div>
           <div class="manifesto-copy" data-reveal data-delay="1">
-            <p class="manifesto-lead">写初稿时，折叠侧栏，只看当前段落。校稿时，打开大纲，跳到要修改的章节。</p>
             <div class="principle-list">
               <div class="principle">
                 <span>01</span>
                 <div>
-                  <h3>看得见结果，也看得见语法</h3>
-                  <p>光标之外是排版后的文章，光标附近则是可精确编辑的 Markdown。</p>
+                  <h3>让视线跟着这一行</h3>
+                  <p>专注模式淡化周围的段落。打开打字机模式，正在写的那一行就停在视野中央。</p>
                 </div>
               </div>
               <div class="principle">
                 <span>02</span>
                 <div>
-                  <h3>文件属于你，而不是某个服务</h3>
-                  <p>打开一个文件夹就是工作区，所有内容保持普通文件，随时可以带走。</p>
+                  <h3>沿着大纲，读一遍全文</h3>
+                  <p>点击标题跳到对应章节。开启英文拼写检查，右键改正标出的单词，或把专有名词收进个人词典。</p>
                 </div>
               </div>
               <div class="principle">
                 <span>03</span>
                 <div>
-                  <h3>功能足够，但不喧宾夺主</h3>
-                  <p>搜索、大纲、公式、图表与导出都在需要时出现，用完即隐。</p>
+                  <h3>找回上一稿里的好句子</h3>
+                  <p>在版本历史里对照两次修改，把旧稿恢复成独立草稿，手头这一版也能保留。</p>
                 </div>
               </div>
             </div>
@@ -219,19 +244,15 @@
               <div class="folder-line folder-child">关于散步.md</div>
               <div class="folder-line"><span>▸</span> references</div>
             </div>
-            <h3>一个文件夹，<br />就是一个完整世界。</h3>
-            <p>文件树、多标签、大纲与全局搜索，组织长篇内容也保持清晰。</p>
+            <h3>从一行引文，找到整篇笔记</h3>
+            <p>跨文件搜索一句话，把资料和草稿放在相邻的标签页里，随时切换。</p>
           </article>
 
-          <article class="feature-card feature-focus" data-reveal data-delay="2">
-            <span class="card-index">03 / FOCUS</span>
-            <div class="focus-art" aria-hidden="true">
-              <span class="focus-circle"></span>
-              <span class="focus-cursor"></span>
-              <p>让这句话<br />占据全部注意力。</p>
-            </div>
-            <h3>专注不是隐藏全部，<br />是只留下此刻。</h3>
-            <p>专注、打字机与只读模式，让长文写作保持呼吸感。</p>
+          <article class="feature-card feature-languages" data-reveal data-delay="2">
+            <span class="card-index">03 / LANGUAGES</span>
+            <div class="languages" aria-hidden="true">Aa　文　あ　한</div>
+            <h3>写作界面，也说你的语言</h3>
+            <p>界面可跟随系统语言，内置简中、繁中、英语、日语和韩语，也支持导入语言包。</p>
           </article>
 
           <article class="feature-card feature-math" data-reveal>
@@ -243,7 +264,8 @@
                 <small>KaTeX · Mermaid</small>
               </div>
             </div>
-            <h3>公式、流程和图表，<br />也是正文的一部分。</h3>
+            <h3>让推演过程一目了然</h3>
+            <p>用 KaTeX 排出公式，用 Mermaid 绘制流程图。改动源码，就能看到新的结果。</p>
           </article>
 
           <article class="feature-card feature-export" data-reveal data-delay="1">
@@ -253,29 +275,26 @@
               <span class="export-arrow">→</span>
               <span class="file-chip file-pdf">PDF</span>
             </div>
-            <h3>写完，交付。</h3>
-            <p>保留排版的 HTML 与可搜索、可打印的 PDF，一键导出。</p>
+            <h3>把版式一起交给读者</h3>
+            <p>导出 HTML 发布到网页，或生成可搜索的 PDF，方便批注和打印。</p>
           </article>
 
-          <article class="feature-card feature-local" data-reveal data-delay="2">
-            <span class="card-index">06 / LOCAL FIRST</span>
-            <div class="local-badge" aria-hidden="true">
-              <span class="lock-shape"></span>
-              <span>YOUR FILES<br />STAY YOURS</span>
-            </div>
-            <h3>离线可用，<br />无需注册。</h3>
-            <p>没有云端账户门槛，没有文件格式锁定。</p>
+          <article class="feature-card feature-themes" data-reveal data-delay="2">
+            <span class="card-index">06 / THEMES</span>
+            <h3>六套主题，写出自己的版面</h3>
+            <p>为白天和夜晚分别选一套主题。字体、行距和栏宽都能细调，还可以用 CSS 定制。</p>
+            <div class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           </article>
         </div>
       </section>
 
-      <section class="experience section-shell" aria-labelledby="experience-title">
+      <section class="experience section-shell" id="experience" aria-labelledby="experience-title">
         <div class="experience-heading" data-reveal>
           <div class="section-label">
             <span>03</span>
             <span>THE CANVAS</span>
           </div>
-          <h2 id="experience-title">同一篇文章，<br />三种读法。</h2>
+          <h2 id="experience-title">同一篇文章，三种读法。</h2>
           <div class="demo-tabs" role="tablist" aria-label="界面模式预览">
             <button
               class="demo-tab is-active"
@@ -388,40 +407,32 @@
         </div>
       </section>
 
-      <section class="privacy section-shell" id="privacy">
-        <div class="privacy-panel" data-reveal>
-          <div class="privacy-copy">
+      <section class="assistant section-shell" id="assistant">
+        <div class="assistant-panel" data-reveal>
+          <div class="assistant-copy">
             <div class="section-label section-label-light">
               <span>04</span>
-              <span>PRIVACY BY DEFAULT</span>
+              <span>AI WRITING</span>
             </div>
-            <h2>你的文字，<br /><em>留在你手里。</em></h2>
-            <p>写作和搜索都可以离线完成。AI 助手按需启用，发送时，提示词和随附的文档内容会交给你配置的服务商。</p>
-            <a
-              class="text-link text-link-light"
-              href="https://github.com/Marimo-z/Vialo#隐私--privacy"
-              target="_blank"
-              rel="noreferrer"
-            >
-              了解隐私说明 <span aria-hidden="true">↗</span>
-            </a>
+            <h2>换一种说法，<br /><em>仍是你的声音。</em></h2>
+            <p>选中一句拗口的话，让 AI 试写几种表达。需要上下文时，附上相关笔记，发送前还可以细选引用的片段。</p>
           </div>
-          <div class="privacy-points">
-            <div class="privacy-point">
-              <span class="privacy-symbol">⌂</span>
-              <div><b>本地文件</b><small>普通 Markdown，随时可迁移</small></div>
+          <div class="assistant-points">
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">✎</span>
+              <div><b>逐段润色</b><small>逐段审阅 AI 的修改建议，保留自己的口吻。</small></div>
             </div>
-            <div class="privacy-point">
-              <span class="privacy-symbol">◌</span>
-              <div><b>无需账户</b><small>打开应用，直接开始写</small></div>
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">文</span>
+              <div><b>选区翻译</b><small>选中一句引文或一段摘要，直接查看译文。</small></div>
             </div>
-            <div class="privacy-point">
-              <span class="privacy-symbol">⌁</span>
-              <div><b>离线可用</b><small>没有网络也不影响写作</small></div>
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">≡</span>
+              <div><b>多文档引用</b><small>把几篇笔记放在一起提问，梳理它们之间的联系。</small></div>
             </div>
-            <div class="privacy-point">
-              <span class="privacy-symbol">◇</span>
-              <div><b>代码公开</b><small>MIT License，可自行构建</small></div>
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">◇</span>
+              <div><b>自选模型</b><small>在偏好设置中接入你常用的模型。</small></div>
             </div>
           </div>
         </div>
@@ -431,7 +442,7 @@
         <div class="download-heading" data-reveal>
           <p class="eyebrow">READY WHEN YOU ARE</p>
           <h2>下载 Vialo</h2>
-          <p>免费下载。没有账户，没有试用期，也没有需要迁移的云端格式。</p>
+          <p>选择适合你电脑的版本，打开第一篇 Markdown 文稿。</p>
         </div>
 
         <div class="download-grid">
@@ -497,7 +508,7 @@
     <footer class="site-footer">
       <div class="footer-shell">
         <div class="footer-brand">
-          <img src="../assets/vialo-mark.svg" alt="" width="42" height="42" />
+          <img src="../assets/vialo-mark.svg" alt="" width="36" height="36" />
           <div>
             <b>Vialo</b>
             <span>轻量、专注的 Markdown 编辑器</span>
@@ -511,10 +522,12 @@
           <a href="https://github.com/Marimo-z/Vialo/blob/master/LICENSE" target="_blank" rel="noreferrer">License</a>
         </div>
         <p class="footer-note">
-          <span>© <span data-year>2026</span> Vialo · Built for people who write.</span>
-          <span class="footer-author">作者 <a href="https://github.com/Marimo-z" target="_blank" rel="noreferrer">Marimo-z</a></span>
+          <span>© <span data-year>2026</span> Vialo</span>
+          <span aria-hidden="true">·</span>
+          <a class="footer-author" href="https://github.com/Marimo-z" target="_blank" rel="noreferrer">Marimo-z</a>
         </p>
       </div>
+      <canvas class="ink-shelf" aria-hidden="true"></canvas>
     </footer>
   </body>
 </html>

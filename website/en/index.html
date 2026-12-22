@@ -6,14 +6,14 @@
     <title>Vialo — A lightweight, focused Markdown editor</title>
     <meta
       name="description"
-      content="Vialo is a lightweight Markdown editor for Windows and macOS. Live preview, folder workspaces and focused writing — every file stays on your own device."
+      content="Vialo is a lightweight Markdown editor for Windows and macOS. Preview Markdown, polish and translate with AI, and compare earlier drafts."
     />
     <meta name="theme-color" content="#f4f0e7" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Vialo — Writing, back to the words" />
     <meta
       property="og:description"
-      content="A lightweight, local-first Markdown writing experience."
+      content="Write in Markdown, review AI suggestions and compare revisions."
     />
     <meta property="og:url" content="https://vialo.marimo.top/en/" />
     <meta property="og:image" content="https://vialo.marimo.top/assets/vialo-icon.png" />
@@ -24,7 +24,19 @@
     <link rel="alternate" hreflang="x-default" href="https://vialo.marimo.top/" />
     <link rel="icon" href="../assets/vialo-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="../assets/vialo-icon.png" />
-    <link rel="stylesheet" href="../style.css?v=13" />
+    <script>
+      const page = document.documentElement
+      let mode
+      try { mode = localStorage.getItem("vialo-theme") } catch {}
+      page.dataset.theme = mode || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      page.style.colorScheme = page.dataset.theme
+      document.querySelector('meta[name="theme-color"]').content = page.dataset.theme === "dark" ? "#1c1c1b" : "#faf8f3"
+      window.loadingStart = performance.now()
+      page.classList.add("loading")
+      window.loadFallback = setTimeout(() => page.classList.remove("loading"), 8000)
+    </script>
+    <link rel="preload" href="../assets/SEVRA-Wide-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../style.css?v=19" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -43,9 +55,19 @@
         }
       }
     </script>
-    <script src="../app.js?v=12" defer></script>
+    <script src="../app.js?v=16" defer></script>
+    <script src="../bottles.js?v=3" defer></script>
   </head>
   <body>
+    <div class="curtain" aria-hidden="true">
+      <svg width="74" height="74" viewBox="0 0 100 100">
+        <path d="M53 24 66 8M86 24 73 40M62 5l28 22M53 24A35 35 0 1 0 73 40" fill="none" stroke="#E26B22" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <g fill="#F0A137">
+          <path d="M18 51Q30 50 42 62Q54 50 66 51A24.5 24.5 0 1 1 18 51Z"/>
+          <circle cx="43" cy="41" r="5"/>
+        </g>
+      </svg>
+    </div>
     <a class="skip-link" href="#main">Skip to content</a>
 
     <header class="site-header" data-header>
@@ -59,7 +81,7 @@
         <nav class="site-nav" id="site-nav" aria-label="Main navigation">
           <a href="#features">Features</a>
           <a href="#experience">Experience</a>
-          <a href="#privacy">Privacy</a>
+          <a href="#assistant">AI tools</a>
           <a href="https://github.com/Marimo-z/Vialo/blob/master/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a>
           <a href="#download">Download</a>
           <a class="nav-lang" href="../zh/" hreflang="zh-Hans" lang="zh-CN" data-lang="zh">中文</a>
@@ -97,6 +119,7 @@
 
     <main id="main">
       <section class="hero" id="top">
+        <div class="hero-grid" aria-hidden="true"></div>
         <div class="spread">
           <div class="hero-copy">
             <a class="release-line" href="https://github.com/Marimo-z/Vialo/releases/tag/v1.3.0">VIALO 1.3.0 <span>·</span> WINDOWS + macOS ↗</a>
@@ -111,55 +134,57 @@
         </div>
         <figure class="product">
           <figcaption>
-            <span>Editor preview</span>
+            <div class="gallery-title"><span class="slide-count">01 / 04</span><strong>Split view</strong></div>
           </figcaption>
-          <a class="preview-link" href="../assets/en-light.png" aria-label="Enlarge editor screenshot" aria-haspopup="dialog">
-            <img width="1920" height="1170" fetchpriority="high" src="../assets/en-light.png"
-              alt="A Markdown draft alongside its formatted preview in Vialo" />
-          </a>
+          <div class="gallery-stage">
+            <img width="2880" height="1658" fetchpriority="high" draggable="false" src="../assets/gallery/split-view-light.png" alt="Vialo · Split view" />
+              <button type="button" data-step="-1" aria-label="Previous screenshot">
+                <span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></span>
+              </button>
+              <button type="button" data-step="1" aria-label="Next screenshot">
+                <span><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
+              </button>
+          </div>
         </figure>
-        <dialog class="preview-dialog" aria-label="Enlarge editor screenshot">
-          <form method="dialog">
-            <button aria-label="Close preview" autofocus>
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
-            </button>
-          </form>
-          <div class="preview-scroll" tabindex="0"></div>
-        </dialog>
       </section>
 
-      <section class="manifesto section-shell" id="experience">
+      <section class="manifesto section-shell" id="workflow">
         <div class="section-label" data-reveal>
           <span>01</span>
           <span>WORKFLOW</span>
         </div>
         <div class="manifesto-grid">
           <div data-reveal>
-            <p class="eyebrow">A QUIET PLACE TO THINK</p>
+            <p class="eyebrow">DRAFTS &amp; REVISIONS</p>
             <h2>Draft and revise</h2>
+            <p class="manifesto-lead">Trust your first instinct on the page. Come back later to hear where a sentence needs a little more room.</p>
+            <div class="revision">
+              <small>Field notes.md　·　Revision</small>
+              <del>The rain stopped. The street was quiet.</del>
+              <ins>The rain stopped. Only the eaves kept dripping.</ins>
+            </div>
           </div>
           <div class="manifesto-copy" data-reveal data-delay="1">
-            <p class="manifesto-lead">Hide the sidebar while drafting. When it’s time to revise, open the outline and jump straight to a section.</p>
             <div class="principle-list">
               <div class="principle">
                 <span>01</span>
                 <div>
-                  <h3>See the result, see the syntax</h3>
-                  <p>Outside the caret is a typeset article; around the caret is the Markdown you can edit precisely.</p>
+                  <h3>Stay with the line</h3>
+                  <p>Focus mode dims surrounding paragraphs. Typewriter mode keeps the line you’re writing in the middle of the screen.</p>
                 </div>
               </div>
               <div class="principle">
                 <span>02</span>
                 <div>
-                  <h3>Your files belong to you, not to a service</h3>
-                  <p>Open a folder and you have a workspace. Everything stays a plain file you can take with you.</p>
+                  <h3>Read chapter by chapter</h3>
+                  <p>Jump to a heading in the outline. Turn on English spell check to fix flagged words or add names to your personal dictionary.</p>
                 </div>
               </div>
               <div class="principle">
                 <span>03</span>
                 <div>
-                  <h3>Enough features, never the center of attention</h3>
-                  <p>Search, outline, math, diagrams and export appear when needed, then step aside.</p>
+                  <h3>Bring back a favorite line</h3>
+                  <p>Compare revisions in version history and restore an earlier draft as a separate file, keeping the current one intact.</p>
                 </div>
               </div>
             </div>
@@ -220,19 +245,15 @@
               <div class="folder-line folder-child">on-walking.md</div>
               <div class="folder-line"><span>▸</span> references</div>
             </div>
-            <h3>One folder,<br />a complete world.</h3>
-            <p>File tree, tabs, outline and global search keep long-form work clear.</p>
+            <h3>Find a note by a single phrase</h3>
+            <p>Search across files and keep your sources and draft open in neighboring tabs.</p>
           </article>
 
-          <article class="feature-card feature-focus" data-reveal data-delay="2">
-            <span class="card-index">03 / FOCUS</span>
-            <div class="focus-art" aria-hidden="true">
-              <span class="focus-circle"></span>
-              <span class="focus-cursor"></span>
-              <p>Let this sentence<br />have all your attention.</p>
-            </div>
-            <h3>Focus hides nothing,<br />it keeps this moment.</h3>
-            <p>Focus, typewriter and read-only modes let long writing keep its breath.</p>
+          <article class="feature-card feature-languages" data-reveal data-delay="2">
+            <span class="card-index">03 / LANGUAGES</span>
+            <div class="languages" aria-hidden="true">Aa　文　あ　한</div>
+            <h3>Write in familiar surroundings</h3>
+            <p>Follow your system language or choose Simplified Chinese, Traditional Chinese, English, Japanese or Korean. You can also import language packs.</p>
           </article>
 
           <article class="feature-card feature-math" data-reveal>
@@ -244,7 +265,8 @@
                 <small>KaTeX · Mermaid</small>
               </div>
             </div>
-            <h3>Equations and diagrams,<br />part of the text.</h3>
+            <h3>Show how it works</h3>
+            <p>Typeset equations with KaTeX and draw diagrams with Mermaid. See the result as you edit the source.</p>
           </article>
 
           <article class="feature-card feature-export" data-reveal data-delay="1">
@@ -254,29 +276,26 @@
               <span class="export-arrow">→</span>
               <span class="file-chip file-pdf">PDF</span>
             </div>
-            <h3>Written. Delivered.</h3>
-            <p>Faithful HTML and searchable, printable PDF, in one click.</p>
+            <h3>Send the layout with the words</h3>
+            <p>Export HTML for the web or a searchable PDF for review and print.</p>
           </article>
 
-          <article class="feature-card feature-local" data-reveal data-delay="2">
-            <span class="card-index">06 / LOCAL FIRST</span>
-            <div class="local-badge" aria-hidden="true">
-              <span class="lock-shape"></span>
-              <span>YOUR FILES<br />STAY YOURS</span>
-            </div>
-            <h3>Works offline,<br />no sign-up.</h3>
-            <p>No cloud account, no locked-in format.</p>
+          <article class="feature-card feature-themes" data-reveal data-delay="2">
+            <span class="card-index">06 / THEMES</span>
+            <h3>Six themes, with room for your own style</h3>
+            <p>Choose separate themes for day and night. Adjust type, line spacing and column width, or fine-tune the page with CSS.</p>
+            <div class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           </article>
         </div>
       </section>
 
-      <section class="experience section-shell" aria-labelledby="experience-title">
+      <section class="experience section-shell" id="experience" aria-labelledby="experience-title">
         <div class="experience-heading" data-reveal>
           <div class="section-label">
             <span>03</span>
             <span>THE CANVAS</span>
           </div>
-          <h2 id="experience-title">One essay,<br />three ways to read it.</h2>
+          <h2 id="experience-title">One essay, three ways to read it.</h2>
           <div class="demo-tabs" role="tablist" aria-label="Interface mode preview">
             <button
               class="demo-tab is-active"
@@ -390,40 +409,32 @@
         </div>
       </section>
 
-      <section class="privacy section-shell" id="privacy">
-        <div class="privacy-panel" data-reveal>
-          <div class="privacy-copy">
+      <section class="assistant section-shell" id="assistant">
+        <div class="assistant-panel" data-reveal>
+          <div class="assistant-copy">
             <div class="section-label section-label-light">
               <span>04</span>
-              <span>PRIVACY BY DEFAULT</span>
+              <span>AI WRITING</span>
             </div>
-            <h2>Your files<br /><em>stay local.</em></h2>
-            <p>Write and search offline. AI is optional. When you send a request, your prompt and attached content go to the provider you choose.</p>
-            <a
-              class="text-link text-link-light"
-              href="https://github.com/Marimo-z/Vialo#隐私--privacy"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Read about privacy <span aria-hidden="true">↗</span>
-            </a>
+            <h2>Try another turn<br /><em>of phrase.</em></h2>
+            <p>Select a sentence that feels awkward and ask AI for a few alternatives. Add notes for context and edit the excerpts before you send them.</p>
           </div>
-          <div class="privacy-points">
-            <div class="privacy-point">
-              <span class="privacy-symbol">⌂</span>
-              <div><b>Local files</b><small>Plain Markdown, easy to move</small></div>
+          <div class="assistant-points">
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">✎</span>
+              <div><b>Polish a draft</b><small>Review suggestions paragraph by paragraph and keep your voice.</small></div>
             </div>
-            <div class="privacy-point">
-              <span class="privacy-symbol">◌</span>
-              <div><b>No account</b><small>Open the app and start writing</small></div>
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">文</span>
+              <div><b>Translate a selection</b><small>Select a quote or an abstract to read it in another language.</small></div>
             </div>
-            <div class="privacy-point">
-              <span class="privacy-symbol">⌁</span>
-              <div><b>Works offline</b><small>No network needed</small></div>
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">≡</span>
+              <div><b>Connect your notes</b><small>Ask a question across several documents to find common threads.</small></div>
             </div>
-            <div class="privacy-point">
-              <span class="privacy-symbol">◇</span>
-              <div><b>Open source</b><small>MIT License, build it yourself</small></div>
+            <div class="assistant-point">
+              <span class="assistant-symbol" aria-hidden="true">◇</span>
+              <div><b>Choose your model</b><small>Connect your preferred model in Settings.</small></div>
             </div>
           </div>
         </div>
@@ -433,7 +444,7 @@
         <div class="download-heading" data-reveal>
           <p class="eyebrow">READY WHEN YOU ARE</p>
           <h2>Download Vialo</h2>
-          <p>Free to download. No account, no trial, no cloud format to migrate.</p>
+          <p>Choose your platform and open your first Markdown draft.</p>
         </div>
 
         <div class="download-grid">
@@ -499,7 +510,7 @@
     <footer class="site-footer">
       <div class="footer-shell">
         <div class="footer-brand">
-          <img src="../assets/vialo-mark.svg" alt="" width="42" height="42" />
+          <img src="../assets/vialo-mark.svg" alt="" width="36" height="36" />
           <div>
             <b>Vialo</b>
             <span>A lightweight, focused Markdown editor</span>
@@ -513,10 +524,12 @@
           <a href="https://github.com/Marimo-z/Vialo/blob/master/LICENSE" target="_blank" rel="noreferrer">License</a>
         </div>
         <p class="footer-note">
-          <span>© <span data-year>2026</span> Vialo · Built for people who write.</span>
-          <span class="footer-author">Author <a href="https://github.com/Marimo-z" target="_blank" rel="noreferrer">Marimo-z</a></span>
+          <span>© <span data-year>2026</span> Vialo</span>
+          <span aria-hidden="true">·</span>
+          <a class="footer-author" href="https://github.com/Marimo-z" target="_blank" rel="noreferrer">Marimo-z</a>
         </p>
       </div>
+      <canvas class="ink-shelf" aria-hidden="true"></canvas>
     </footer>
   </body>
 </html>

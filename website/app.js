@@ -143,20 +143,105 @@ document.querySelectorAll("[data-lang]").forEach(link => {
 const root = document.documentElement
 const themeButton = document.querySelector(".theme-toggle")
 const preview = document.querySelector(".product img")
-const previewLink = document.querySelector(".preview-link")
-const previewDialog = document.querySelector(".preview-dialog")
-const previewScroll = previewDialog.querySelector(".preview-scroll")
-previewLink.addEventListener("click", event => {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !previewDialog.showModal) return
+const stage = document.querySelector(".gallery-stage")
+const gallery = document.querySelector(".product")
+const english = root.lang === "en"
+const slides = [
+  ["split-view", "分栏预览", "Split view"],
+  ["ai-assistant", "AI 辅助", "AI assistant"],
+  ["ai-translation", "AI 翻译", "AI translation"],
+  ["preferences", "偏好设置", "Preferences"]
+]
+let slide = 0
+let renderId = 0
+
+async function showSlide(index) {
+  scheduleSlide()
+  const id = ++renderId
+  const direction = Math.sign(index - slide)
+  slide = (index + slides.length) % slides.length
+  const [file, zh, en] = slides[slide]
+  const label = english ? en : zh
+  const image = new Image()
+  image.src = `../assets/gallery/${file}-${root.dataset.theme}.png`
+  try {
+    await image.decode()
+  } catch {
+    if (!image.naturalWidth) return
+  }
+  if (id !== renderId) return
+  stage.querySelector(".outgoing")?.remove()
+  preview.getAnimations().forEach(animation => animation.cancel())
+  if (direction && !motion.matches && preview.naturalWidth) {
+    const previous = preview.cloneNode()
+    previous.className = "outgoing"
+    previous.alt = ""
+    preview.after(previous)
+    const timing = { duration: 520, easing: "cubic-bezier(.22,.75,.2,1)" }
+    previous.animate([
+      { transform: "translateX(0)", opacity: 1 },
+      { transform: `translateX(${-direction * 9}%)`, opacity: 0 }
+    ], timing).onfinish = () => previous.remove()
+    preview.animate([
+      { transform: `translateX(${direction * 12}%)`, opacity: 0 },
+      { transform: "translateX(0)", opacity: 1 }
+    ], timing)
+  }
+  preview.src = image.src
+  preview.alt = "Vialo · " + label
+  gallery.querySelector("strong").textContent = label
+  gallery.querySelector(".slide-count").textContent = "0" + (slide + 1) + " / 0" + slides.length
+
+}
+
+gallery.querySelectorAll("[data-step]").forEach(button => {
+  button.addEventListener("click", () => showSlide(slide + Number(button.dataset.step)))
+})
+gallery.addEventListener("keydown", event => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
   event.preventDefault()
-  previewScroll.replaceChildren(preview.cloneNode())
-  previewDialog.showModal()
-  previewScroll.scrollTo(0, 0)
+  showSlide(slide + (event.key === "ArrowRight" ? 1 : -1))
 })
-previewDialog.addEventListener("click", event => {
-  if (event.target === previewDialog) previewDialog.close()
+let autoplay
+let hovering = false
+let galleryVisible = true
+function scheduleSlide() {
+  clearTimeout(autoplay)
+  if (!galleryVisible || hovering || document.hidden || motion.matches || stage.querySelector(":focus-visible")) return
+  autoplay = setTimeout(() => showSlide(slide + 1), 5000)
+}
+stage.addEventListener("pointerenter", event => {
+  hovering = event.pointerType === "mouse"
+  scheduleSlide()
 })
-previewDialog.addEventListener("close", () => previewScroll.replaceChildren())
+stage.addEventListener("pointerleave", () => {
+  hovering = false
+  scheduleSlide()
+})
+stage.addEventListener("focusin", scheduleSlide)
+stage.addEventListener("focusout", scheduleSlide)
+document.addEventListener("visibilitychange", scheduleSlide)
+watchMedia(motion, scheduleSlide)
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entry]) => {
+    galleryVisible = entry.isIntersecting
+    scheduleSlide()
+  }).observe(stage)
+}
+
+let touch
+stage.addEventListener("touchstart", event => {
+  touch = event.touches.length === 1 ? event.touches[0] : null
+}, { passive: true })
+stage.addEventListener("touchend", event => {
+  if (!touch || event.touches.length) return
+  const dx = event.changedTouches[0].clientX - touch.clientX
+  const dy = event.changedTouches[0].clientY - touch.clientY
+  if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.5)) {
+    event.preventDefault()
+    showSlide(slide + (dx < 0 ? 1 : -1))
+  }
+})
 
 const systemTheme = matchMedia("(prefers-color-scheme: dark)")
 let preference
@@ -169,16 +254,15 @@ function applyTheme() {
   const theme = dark ? "dark" : "light"
   root.dataset.theme = theme
   const labels = root.lang === "en" ? ["Switch to dark mode", "Switch to light mode"] : ["切换至深色模式", "切换至浅色模式"]
-  themeButton.title = labels[Number(dark)]
-  themeButton.setAttribute("aria-label", themeButton.title)
+  themeButton.setAttribute("aria-label", labels[Number(dark)])
   themeButton.hidden = false
-  preview.src = "../assets/" + root.lang.split("-")[0] + "-" + theme + ".png"
-  previewLink.href = preview.src
-  if (previewDialog.open) previewScroll.firstElementChild.src = preview.src
+  root.style.colorScheme = theme
+  const ready = showSlide(slide)
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--paper").trim()
+  return ready
 }
 
-applyTheme()
+const firstSlide = applyTheme()
 
 function watchMedia(query, listener) {
   if (query.addEventListener) query.addEventListener("change", listener)
@@ -409,7 +493,6 @@ function syncTaglines() {
 }
 watchMedia(motion, syncTaglines)
 document.addEventListener("visibilitychange", syncTaglines)
-syncTaglines()
 
 // Sample the paths from vialo-mark.svg in a 100-unit coordinate system.
 function animateMark(canvas) {
@@ -500,3 +583,48 @@ function animateMark(canvas) {
 }
 
 animateMark(document.querySelector("#particles"))
+
+function setupGrid() {
+  const grid = document.querySelector(".hero-grid")
+  let x, y, targetX, targetY, frame, fade
+  function follow() {
+    frame = 0
+    x += (targetX - x) * .14
+    y += (targetY - y) * .14
+    grid.style.setProperty("--x", x + "px")
+    grid.style.setProperty("--y", y + "px")
+    if (Math.hypot(targetX - x, targetY - y) > .5) frame = requestAnimationFrame(follow)
+  }
+  function dim() { grid.classList.remove("lit") }
+  grid.parentElement.addEventListener("pointerleave", dim)
+  grid.parentElement.addEventListener("pointermove", event => {
+    if (motion.matches || event.pointerType !== "mouse" || innerWidth <= 760) return
+    const rect = grid.getBoundingClientRect()
+    if (event.clientY > rect.bottom) return dim()
+    targetX = event.clientX - rect.left
+    targetY = event.clientY - rect.top
+    if (!grid.classList.contains("lit")) {
+      x = targetX
+      y = targetY
+    }
+    grid.classList.add("lit")
+    if (!frame) frame = requestAnimationFrame(follow)
+    clearTimeout(fade)
+    fade = setTimeout(dim, 950)
+  })
+}
+setupGrid()
+
+async function enterSite() {
+  const delay = motion.matches ? 0 : 850
+  await Promise.allSettled([
+    firstSlide,
+    document.fonts.ready,
+    new Promise(resolve => setTimeout(resolve, Math.max(0, window.loadingStart + delay - performance.now())))
+  ])
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  clearTimeout(window.loadFallback)
+  root.classList.remove("loading")
+  syncTaglines()
+}
+enterSite()
