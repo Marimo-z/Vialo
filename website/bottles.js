@@ -28,7 +28,7 @@
     canvas.classList.remove("is-dragging")
     const count = width < 760 ? clamp(Math.round(width / 31), 9, 20) : clamp(Math.round(width / 37), 21, 50)
     bottles = Array.from({length: count}, (_, i) => {
-      const r = (width < 760 ? 10 : 14) + Math.random() * (width < 760 ? 5 : 8)
+      const r = (width < 760 ? 11 : 15.5) + Math.random() * (width < 760 ? 5.5 : 9)
       const x = (i + .5) * width / count
       const y = reduced.matches ? height - r : -r - Math.random() * 90
       const a = Math.random() * 6.28

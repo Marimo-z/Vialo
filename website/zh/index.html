@@ -36,7 +36,7 @@
       window.loadFallback = setTimeout(() => page.classList.remove("loading"), 8000)
     </script>
     <link rel="preload" href="../assets/SEVRA-Wide-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="../style.css?v=19" />
+    <link rel="stylesheet" href="../style.css?v=20" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -55,8 +55,8 @@
         }
       }
     </script>
-    <script src="../app.js?v=16" defer></script>
-    <script src="../bottles.js?v=3" defer></script>
+    <script src="../app.js?v=17" defer></script>
+    <script src="../bottles.js?v=4" defer></script>
   </head>
   <body>
     <div class="curtain" aria-hidden="true">
@@ -210,7 +210,7 @@
           <article class="feature-card feature-card-wide feature-live" data-reveal>
             <div class="feature-copy">
               <span class="card-index">01 / LIVE PREVIEW</span>
-              <h3>边写，边看见文章成形。</h3>
+              <h3>落笔时，排版也在进行</h3>
               <p>
                 标题、强调、列表、表格、代码和图片即时排版。光标所在之处，
                 Markdown 语法自然浮现。
@@ -251,7 +251,7 @@
           <article class="feature-card feature-languages" data-reveal data-delay="2">
             <span class="card-index">03 / LANGUAGES</span>
             <div class="languages" aria-hidden="true">Aa　文　あ　한</div>
-            <h3>写作界面，也说你的语言</h3>
+            <h3>用熟悉的语言写作</h3>
             <p>界面可跟随系统语言，内置简中、繁中、英语、日语和韩语，也支持导入语言包。</p>
           </article>
 
@@ -275,15 +275,31 @@
               <span class="export-arrow">→</span>
               <span class="file-chip file-pdf">PDF</span>
             </div>
-            <h3>把版式一起交给读者</h3>
+            <h3>让读者看见原来的版式</h3>
             <p>导出 HTML 发布到网页，或生成可搜索的 PDF，方便批注和打印。</p>
           </article>
 
           <article class="feature-card feature-themes" data-reveal data-delay="2">
             <span class="card-index">06 / THEMES</span>
-            <h3>六套主题，写出自己的版面</h3>
-            <p>为白天和夜晚分别选一套主题。字体、行距和栏宽都能细调，还可以用 CSS 定制。</p>
-            <div class="swatches" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="theme-copy">
+              <h3>为白天和夜晚，各选一页纸</h3>
+              <p>六套主题，随系统明暗切换。调一调字体、行距和栏宽，或用 CSS 细写自己的风格。</p>
+            </div>
+            <div class="palette-picker">
+              <div class="palette-page" data-sample="paper">
+                <small>Paper</small>
+                <b>关于散步的十二个理由</b>
+                <span>散步是一种缓慢的阅读。</span>
+              </div>
+              <div class="palette-options" role="group" aria-label="预览主题">
+                <button type="button" data-palette="paper" aria-label="Paper" aria-pressed="true" style="--chip:#efe8dc;--dot:#e0620d"></button>
+                <button type="button" data-palette="pure" aria-label="Pure" aria-pressed="false" style="--chip:#f3f5f8;--dot:#3971c1"></button>
+                <button type="button" data-palette="sage" aria-label="Sage" aria-pressed="false" style="--chip:#e6ece2;--dot:#527a60"></button>
+                <button type="button" data-palette="dusk" aria-label="Dusk" aria-pressed="false" style="--chip:#161411;--dot:#e98f36"></button>
+                <button type="button" data-palette="ocean" aria-label="Ocean" aria-pressed="false" style="--chip:#101924;--dot:#79aced"></button>
+                <button type="button" data-palette="ink" aria-label="Ink" aria-pressed="false" style="--chip:#101113;--dot:#b1a0e8"></button>
+              </div>
+            </div>
           </article>
         </div>
       </section>
@@ -294,7 +310,7 @@
             <span>03</span>
             <span>THE CANVAS</span>
           </div>
-          <h2 id="experience-title">同一篇文章，三种读法。</h2>
+          <h2 id="experience-title">一篇文章，三种视图</h2>
           <div class="demo-tabs" role="tablist" aria-label="界面模式预览">
             <button
               class="demo-tab is-active"
@@ -337,7 +353,12 @@
         <div class="demo-stage" data-reveal data-delay="1">
           <div class="demo-window-bar" aria-hidden="true">
             <span class="demo-title">关于散步的十二个理由.md</span>
-            <span class="demo-dots">•••</span>
+            <button class="demo-play" type="button" hidden aria-label="暂停自动切换">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path class="pause" d="M4 3h3v10H4zm5 0h3v10H9z"/>
+                <path class="play" d="M4 2l9 6-9 6z"/>
+              </svg>
+            </button>
           </div>
 
           <div
@@ -508,10 +529,10 @@
     <footer class="site-footer">
       <div class="footer-shell">
         <div class="footer-brand">
-          <img src="../assets/vialo-mark.svg" alt="" width="36" height="36" />
-          <div>
-            <b>Vialo</b>
+          <b>Vialo</b>
+          <div class="footer-info">
             <span>轻量、专注的 Markdown 编辑器</span>
+            <span><a class="footer-author" href="https://github.com/Marimo-z" target="_blank" rel="noreferrer">Marimo-z</a> · © <span data-year>2026</span> Vialo</span>
           </div>
         </div>
         <div class="footer-links">
@@ -521,11 +542,6 @@
           <a href="https://github.com/Marimo-z/Vialo" target="_blank" rel="noreferrer">GitHub</a>
           <a href="https://github.com/Marimo-z/Vialo/blob/master/LICENSE" target="_blank" rel="noreferrer">License</a>
         </div>
-        <p class="footer-note">
-          <span>© <span data-year>2026</span> Vialo</span>
-          <span aria-hidden="true">·</span>
-          <a class="footer-author" href="https://github.com/Marimo-z" target="_blank" rel="noreferrer">Marimo-z</a>
-        </p>
       </div>
       <canvas class="ink-shelf" aria-hidden="true"></canvas>
     </footer>

@@ -99,6 +99,41 @@ if ("IntersectionObserver" in window) {
 const demoTabs = [...document.querySelectorAll("[data-demo-tab]")]
 const demoPanes = [...document.querySelectorAll("[data-demo-pane]")]
 
+const demoStage = document.querySelector(".demo-stage")
+const demoPlay = document.querySelector(".demo-play")
+let demoPaused = false
+let demoVisible = true
+let demoTimer
+
+function scheduleDemo() {
+  clearTimeout(demoTimer)
+  const paused = demoPaused || motion.matches
+  demoPlay.hidden = motion.matches
+  demoPlay.classList.toggle("paused", paused)
+  const labels = document.documentElement.lang === "en"
+    ? ["Pause slideshow", "Resume slideshow"] : ["暂停自动切换", "继续自动切换"]
+  demoPlay.setAttribute("aria-label", labels[Number(paused)])
+  if (paused || !demoVisible || document.hidden || document.querySelector(".demo-tab:focus-visible")) return
+  demoTimer = setTimeout(() => {
+    const index = demoTabs.findIndex(tab => tab.classList.contains("is-active"))
+    activateDemo(demoTabs[(index + 1) % demoTabs.length].dataset.demoTab)
+  }, 6000)
+}
+
+demoPlay.addEventListener("click", () => {
+  demoPaused = !demoPaused
+  scheduleDemo()
+})
+document.addEventListener("visibilitychange", scheduleDemo)
+watchMedia(motion, scheduleDemo)
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entry]) => {
+    demoVisible = entry.intersectionRatio >= .25
+    scheduleDemo()
+  }, { threshold: .25 }).observe(demoStage)
+}
+scheduleDemo()
+
 function activateDemo(name, focus = false) {
   demoTabs.forEach(tab => {
     const active = tab.dataset.demoTab === name
@@ -109,12 +144,21 @@ function activateDemo(name, focus = false) {
   })
   demoPanes.forEach(pane => {
     const active = pane.dataset.demoPane === name
+    if (active && pane.hidden && !motion.matches) {
+      pane.animate([
+        { opacity: 0, transform: "translateY(12px) scale(.99)" },
+        { opacity: 1, transform: "none" }
+      ], {duration: 460, easing: "cubic-bezier(.22,.75,.2,1)"})
+    }
     pane.hidden = !active
     pane.classList.toggle("is-active", active)
   })
+  scheduleDemo()
 }
 
 demoTabs.forEach((tab, index) => {
+  tab.addEventListener("focus", scheduleDemo)
+  tab.addEventListener("blur", () => queueMicrotask(scheduleDemo))
   tab.addEventListener("click", () => activateDemo(tab.dataset.demoTab))
   tab.addEventListener("keydown", event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
@@ -125,6 +169,33 @@ demoTabs.forEach((tab, index) => {
     activateDemo(next.dataset.demoTab, true)
   })
 })
+
+const sample = document.querySelector(".palette-page")
+const swatches = document.querySelectorAll(".palette-options button")
+for (const button of swatches) {
+  button.addEventListener("click", () => {
+    for (const option of swatches) option.setAttribute("aria-pressed", String(option === button))
+    sample.dataset.sample = button.dataset.palette
+    sample.querySelector("small").textContent = button.getAttribute("aria-label")
+  })
+}
+
+// Move only the illustrations, keeping the surrounding text and grid still.
+for (const art of document.querySelectorAll(".workspace-art, .math-art, .export-art, .languages")) {
+  const card = art.closest(".feature-card")
+  card.addEventListener("pointermove", event => {
+    if (motion.matches || event.pointerType !== "mouse") return
+    const bounds = card.getBoundingClientRect()
+    const x = (event.clientX - bounds.left) / bounds.width - .5
+    const y = (event.clientY - bounds.top) / bounds.height - .5
+    art.style.translate = `${x * 12}px ${y * 10}px`
+    art.style.rotate = `${x * 5}deg`
+  })
+  card.addEventListener("pointerleave", () => {
+    art.style.translate = ""
+    art.style.rotate = ""
+  })
+}
 
 document.querySelectorAll("[data-year]").forEach(node => {
   node.textContent = String(new Date().getFullYear())
