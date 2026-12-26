@@ -184,6 +184,12 @@ export type SessionPatch = {
   activeTab: string | null
 }
 
+export type NamedVersion = { time: number; title: string; description: string; size: number }
+export type VersionAction =
+  | { kind: "create"; title: string; description: string; text: string }
+  | { kind: "edit"; time: number; title: string; description: string }
+  | { kind: "delete"; time: number }
+
 export const api = {
   availableUpdate: () => invoke<string | null>("available_update"),
   languageFiles: () => invoke<Record<string, string>>("language_files"),
@@ -207,14 +213,16 @@ export const api = {
     listen<string[]>("open-files", (event) => handler(event.payload)),
   listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
   readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
-  writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false) =>
-    invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory }),
+  writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false, forceHistory = false) =>
+    invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory, forceHistory }),
   workspaceFavorites: (root: string, paths?: string[]) =>
     invoke<{ paths: string[] | null; missing: string[] }>("workspace_favorites", { root, paths }),
+  changeVersion: (path: string, action: VersionAction) =>
+    invoke<{ time: number | null; duplicate: boolean }>("change_version", { path, action }),
   previewRetention: (path: string, preview: { days: number; count: number; mb: number }) =>
     invoke<number>("note_history", { path, preview }),
   history: (path: string, time?: number, settings?: { days: number; count: number; mb: number }) =>
-    invoke<{ times: number[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
+    invoke<{ times: number[]; named: NamedVersion[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
   createEntry: (parent: string, name: string, isDir: boolean) =>
     invoke<string>("create_entry", { parent, name, isDir }),
   renamePath: (path: string, newName: string) => invoke<string>("rename_path", { path, newName }),

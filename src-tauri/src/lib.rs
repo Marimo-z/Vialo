@@ -59,6 +59,7 @@ pub fn run() {
             commands::read_note,
             commands::write_note,
             history::note_history,
+            history::change_version,
             favorites::workspace_favorites,
             commands::create_entry,
             commands::rename_path,

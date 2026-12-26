@@ -24,7 +24,7 @@ import {
   normalizeLineHeight,
   normalizeMonoFont,
 } from "../settings/appearance"
-import { documents } from "../../shared/docs"
+import { documents, type Doc } from "../../shared/docs"
 import { editorBridge } from "../editor/bridge"
 import { decodeFragment, parseOutline } from "../editor/outline"
 import { bindLocaleReader, languageChoices, loadPacks, t } from "../../shared/i18n"
@@ -516,6 +516,9 @@ async function openAtPosition(path: string, locate: (text: string) => number | u
   }
 }
 
+// Keep the observed disk revision recoverable if the user chose their own draft.
+const protectExternal = new WeakSet<Doc>()
+
 async function saveTab(id: string) {
   return documentWrites.run(id, () => writeTab(id))
 }
@@ -533,7 +536,12 @@ async function writeTab(id: string) {
     let skip = false
     while (true) {
       try {
-        await api.writeNote(path, text, ending, expected, skip)
+        if (protectExternal.has(doc)) {
+          await api.writeNote(path, text, ending, expected, skip, true)
+          protectExternal.delete(doc)
+        } else {
+          await api.writeNote(path, text, ending, expected, skip)
+        }
         break
       } catch (reason) {
         if (errorMessage(reason) !== "snapshot-failed") throw reason
@@ -683,6 +691,7 @@ async function saveAs(id: string) {
       documents.setText(id, live)
       state.bumpDoc(id)
     }
+    protectExternal.delete(current)
     documents.markSaved(id, written, lineEnding)
     const dirty = documents.isDirty(id)
     state.setDirty(id, dirty)
@@ -1234,6 +1243,7 @@ export async function onFilesChanged(paths: string[]) {
         // The user explicitly kept this draft over the observed disk revision.
         // A subsequent external revision must still fail the write precondition.
         if (choice.action === "keep" && documents.get(tab.id) === doc) {
+          protectExternal.add(doc)
           documents.markSaved(tab.id, note.text, note.lineEnding)
           useWorkspace.getState().setDirty(tab.id, documents.isDirty(tab.id))
         }
@@ -1243,6 +1253,7 @@ export async function onFilesChanged(paths: string[]) {
       }
     }
     pausedSaves.delete(id)
+    protectExternal.delete(doc)
     documents.replace(tab.id, note.text, note.lineEnding, true)
     useWorkspace.getState().setDirty(tab.id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === tab.id ? { ...item, lineEnding: note.lineEnding } : item))

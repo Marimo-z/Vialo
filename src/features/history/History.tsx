@@ -1,16 +1,20 @@
 import { CloseButton } from "../../shared/ui/CloseButton"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import { api } from "../../shared/api"
+import { api, type NamedVersion, type VersionAction } from "../../shared/api"
 import { compareDraft } from "../ai/diff"
 import { TipButton } from "../../shared/ui/Tip"
 import { htmlLang, t } from "../../shared/i18n"
-import { restoreVersion } from "../workspace/workspace"
+import { useWorkspace } from "../workspace/store"
+import { documents } from "../../shared/docs"
+import { restoreVersion, saveActiveAs } from "../workspace/workspace"
 import "./history.css"
 
 type Snapshot = Awaited<ReturnType<typeof api.history>>
 
-export function History({ path, current }: { path: string; current: string }) {
+type Editor = { kind: "create"; text: string } | { kind: "edit" | "delete"; version: NamedVersion }
+
+export function History({ id, path, current }: { id: string; path?: string | null; current: string }) {
   const lang = htmlLang()
   const title = t("historyTitle")
   const dialog = useRef<HTMLDialogElement>(null)
@@ -20,27 +24,31 @@ export function History({ path, current }: { path: string; current: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [compare, setCompare] = useState(false)
+  const [editor, setEditor] = useState<Editor>()
+  const [duplicate, setDuplicate] = useState(false)
   const [settings, setSettings] = useState(false)
   const [pending, setPending] = useState<Snapshot["limits"]>()
   const [removals, setRemovals] = useState(0)
   const day = useMemo(() => new Intl.DateTimeFormat(lang, { dateStyle: "medium" }), [lang])
   const clock = useMemo(() => new Intl.DateTimeFormat(lang, { timeStyle: "medium", hour12: false }), [lang])
 
-  async function load(time?: number, limits?: Snapshot["limits"]) {
+  async function load(time?: number, limits?: Snapshot["limits"], file = path) {
+    if (!file) return
+    setDuplicate(false)
     const seq = ++request.current
     setBusy(true)
     setError("")
     select(time)
     try {
-      let result = await api.history(path, time, limits)
+      let result = await api.history(file, time, limits)
       if (seq !== request.current) return
       setSettings(false)
       setPending(undefined)
-      if (time === undefined && result.times.length) {
+      const latest = result.named?.[0]?.time ?? result.times[0]
+      if (time === undefined && latest !== undefined) {
         setData(result)
-        const latest = result.times[0]
         select(latest)
-        result = await api.history(path, latest)
+        result = await api.history(file, latest)
       }
       if (seq === request.current) setData(result)
     } catch (err) {
@@ -50,20 +58,75 @@ export function History({ path, current }: { path: string; current: string }) {
     }
   }
 
+  async function submitVersion(values: FormData) {
+    if (!editor || busy) return
+    const seq = ++request.current
+    setBusy(true)
+    setError("")
+    try {
+      let file = path
+      if (!file) {
+        if (useWorkspace.getState().activeId !== id || !(await saveActiveAs())) return
+        file = useWorkspace.getState().tabs.find(tab => tab.id === id)?.path
+        if (!file || seq !== request.current) return
+      }
+      const fields = {
+        title: String(values.get("title") ?? "").trim() || new Date().toLocaleString(lang),
+        description: String(values.get("description") ?? "").trim(),
+      }
+      let action: VersionAction
+      if (editor.kind === "create") {
+        // Save As can rewrite relative resource paths in the newly saved note.
+        const text = path ? editor.text : documents.get(id)?.savedText ?? editor.text
+        action = { kind: "create", ...fields, text }
+      } else if (editor.kind === "edit") {
+        action = { kind: "edit", ...fields, time: editor.version.time }
+      } else {
+        action = { kind: "delete", time: editor.version.time }
+      }
+      const result = await api.changeVersion(file, action)
+      if (seq !== request.current) return
+      setEditor(undefined)
+      setCompare(false)
+      await load(result.time ?? undefined, undefined, file)
+      if (dialog.current?.open) setDuplicate(result.duplicate)
+    } catch (err) {
+      if (seq === request.current) setError(String(err))
+    } finally {
+      if (seq === request.current) setBusy(false)
+    }
+  }
+
+  function openEditor(next?: Editor) {
+    setDuplicate(false)
+    setError("")
+    setEditor(next)
+  }
+
   const text = busy || error || settings ? null : data?.text
   const changes = useMemo(() => compare && text != null && current !== text
     ? compareDraft(current, text) : null, [compare, current, text])
   const times = data?.times ?? []
+  const named = data?.named ?? []
+  const version = named.find(item => item.time === selected)
+  const bytes = named.reduce((sum, item) => sum + item.size, 0)
+  const unit = bytes < 1024 ? 0 : bytes < 1024 ** 2 ? 1 : 2
+  const size = (bytes / 1024 ** unit).toLocaleString(lang, { maximumFractionDigits: 1 }) + [" B", " KB", " MB"][unit]
 
   return <>
     <TipButton className="status-chip history-trigger" tip={title} aria-haspopup="dialog"
-      onClick={() => { dialog.current?.showModal(); void load() }}>
+      onClick={() => { dialog.current?.showModal(); if (path) void load() }}>
       <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 4v4h4M3.3 8a7 7 0 1 1 .6 5.5M10 6v4l3 2"/>
       </svg>
       <span>{title}</span>
     </TipButton>
     {createPortal(<dialog className="version-history" ref={dialog} aria-label={title} onCancel={event => {
+      if (editor) {
+        event.preventDefault()
+        if (!busy) openEditor()
+        return
+      }
       if (!settings) return
       event.preventDefault()
       if (busy) return
@@ -71,6 +134,8 @@ export function History({ path, current }: { path: string; current: string }) {
       else setSettings(false)
     }} onClose={() => {
       request.current++
+      setEditor(undefined)
+      setDuplicate(false)
       setData(undefined)
       select(undefined)
       setPending(undefined)
@@ -81,18 +146,46 @@ export function History({ path, current }: { path: string; current: string }) {
     }}>
       <header>
         <strong>{title}</strong>
-        <span data-tip={path}>{path.split(/[\\/]/).pop()}</span>
-        <button disabled={!data || busy} aria-expanded={settings} onClick={() => {
+        <span data-tip={path ?? undefined}>{(path ?? t("untitled")).split(/[\\/]/).pop()}</span>
+        {!settings && !editor && <button className="tool-primary" disabled={busy}
+          onClick={() => openEditor({ kind: "create", text: documents.get(id)?.text ?? current })}>{t("historyCreate")}</button>}
+        {!editor && path && <button disabled={!data || busy} aria-expanded={settings} onClick={() => {
           setSettings(!settings)
           setPending(undefined)
-        }}>{settings ? (t("historyBack")) : (t("historyRetention"))}</button>
-        <CloseButton className="history-close" onClick={() => dialog.current?.close()} />
+        }}>{settings ? (t("historyBack")) : (t("historyRetention"))}</button>}
+        <CloseButton className="history-close" disabled={busy && !!editor} onClick={() => dialog.current?.close()} />
       </header>
       {error && <div role="alert" data-tip={error}>
         {error.includes("expired") ? (t("historyExpired")) : t("historyFailed")}
-        <button onClick={() => void load()}>{t("historyReload")}</button>
+        {!editor && <button onClick={() => void load()}>{t("historyReload")}</button>}
       </div>}
-      {settings && data ? <form onSubmit={event => {
+      {duplicate && <div className="history-notice" role="status">{t("historyDuplicate")}</div>}
+      {editor ? <form className="history-version-form" onSubmit={event => {
+        event.preventDefault()
+        void submitVersion(new FormData(event.currentTarget))
+      }}>
+        <h3>{editor.kind === "create" ? t("historyCreate") : editor.kind === "edit" ? t("historyEdit") : t("historyDelete")}</h3>
+        {editor.kind === "delete" ? <>
+          <strong>{editor.version.title}</strong>
+          <p>{t("historyDeleteWarning")}</p>
+        </> : <>
+          {editor.kind === "create" && <p>{path ? t("historyCapture") : t("historySaveFirst")}</p>}
+          <label>{t("historyName")}
+            <input autoFocus disabled={busy} name="title" maxLength={120} placeholder={new Date().toLocaleString(lang)}
+              defaultValue={editor.kind === "edit" ? editor.version.title : ""} />
+          </label>
+          <label>{t("historyDescription")}
+            <textarea disabled={busy} name="description" maxLength={2000} rows={4}
+              defaultValue={editor.kind === "edit" ? editor.version.description : ""} />
+          </label>
+        </>}
+        <div>
+          <button type="button" disabled={busy} onClick={() => openEditor()}>{t("cancel")}</button>
+          <button disabled={busy} className={editor.kind === "delete" ? "history-danger" : "tool-primary"}>
+            {editor.kind === "delete" ? t("historyDelete") : editor.kind === "edit" ? t("save") : path ? t("historyCreate") : t("saveAs")}
+          </button>
+        </div>
+      </form> : settings && data && path ? <form onSubmit={event => {
         event.preventDefault()
         if (pending || busy) return
         const values = new FormData(event.currentTarget)
@@ -125,7 +218,17 @@ export function History({ path, current }: { path: string; current: string }) {
       </form> : <>
         <div className="history-body">
           <aside aria-label={title}>
-            <strong>{t("historySnapshots")} · {times.length}</strong>
+            <strong>{t("historyNamed")} · {named.length}</strong>
+            {named.length > 0 && <div className="history-space">{size}</div>}
+            {named.map(item => <label key={item.time}>
+              <input type="radio" name="snapshot" checked={selected === item.time} onChange={() => void load(item.time)} />
+              <span className="history-label">
+                <b>{item.title}</b>
+                <small>{day.format(item.time)} · {clock.format(item.time)}</small>
+              </span>
+            </label>)}
+            <details key={named.length ? "grouped" : "auto"} open={!named.length || times.includes(selected ?? -1)}>
+            <summary>{t("historySnapshots")} · {times.length}</summary>
             {times.map((time, i) => <div key={time}>
               {(!i || day.format(time) !== day.format(times[i - 1])) && <div className="history-day">{day.format(time)}</div>}
               <label data-tip={new Date(time).toLocaleString(lang)}>
@@ -135,14 +238,21 @@ export function History({ path, current }: { path: string; current: string }) {
                 {!i && <small>{t("historyLatest")}</small>}
               </label>
             </div>)}
+            </details>
           </aside>
           <section aria-busy={busy}>
-            {times.length > 0 && <div className="history-modes">
+            {version && <div className="history-info">
+              <b>{version.title}</b>
+              <button disabled={busy} onClick={() => openEditor({ kind: "edit", version })}>{t("historyEdit")}</button>
+              <button disabled={busy} onClick={() => openEditor({ kind: "delete", version })}>{t("delete")}</button>
+              {version.description && <div>{version.description}</div>}
+            </div>}
+            {(times.length > 0 || named.length > 0) && <div className="history-modes">
               <button aria-pressed={!compare} onClick={() => setCompare(false)}>{t("historyOriginal")}</button>
               <button disabled={text != null && text === current && !compare} aria-pressed={compare} onClick={() => setCompare(true)}>{t("historyCompare")}</button>
             </div>}
             {busy ? <p role="status">{t("historyLoading")}</p>
-              : error ? null : text == null ? <p>{t("emptySnapshots")}</p>
+              : error ? null : text == null ? <p>{path ? t("emptySnapshots") : t("historySaveFirst")}</p>
               : <>
                 {changes ? <Difference changes={changes} /> :
                   <pre tabIndex={0} key={selected}>{text || (t("historyEmpty"))}</pre>}

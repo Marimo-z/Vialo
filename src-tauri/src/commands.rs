@@ -255,6 +255,7 @@ pub fn write_note(
     app: AppHandle,
     expected: Option<String>,
     skip_history: Option<bool>,
+    force_history: Option<bool>,
     state: State<AppState>,
     path: String,
     text: String,
@@ -265,7 +266,10 @@ pub fn write_note(
         files::resolve_allowed(&roots, Path::new(&path))?
     };
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
-    crate::history::protect(&app, &file, expected.as_deref(), skip_history.unwrap_or(false))?;
+    crate::history::protect(
+        &app, &file, expected.as_deref(), skip_history.unwrap_or(false),
+        text.trim().is_empty() || force_history.unwrap_or(false),
+    )?;
     files::write_note_at(&file, &text, LineEnding::parse(&line_ending))
 }
 
@@ -492,7 +496,7 @@ pub async fn save_note_as(
     let roots = state.roots.lock().map_err(|_| "lock")?.clone();
     let (path, root) = place_note(&app, &state, &picked)?;
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
-    crate::history::protect(&app, &path, None, false)?;
+    crate::history::protect(&app, &path, None, false, true)?;
     let image_paths = write_bundle(
         &roots,
         note_path.as_deref().map(Path::new),

@@ -60,7 +60,7 @@ On Windows, run the installer. On macOS, open the disk image and drag Vialo into
 
 ### Version history and conflicts
 
-Compare local snapshots and restore an earlier version as a separate draft. If another app changes a file while you edit it, review the differences before keeping your draft, saving a copy, or reloading from disk.
+Create named versions of the current text, including unsaved edits. Regular saves keep at most one automatic restore point per note every five minutes. Named versions are exempt from automatic cleanup. Compare either kind with the current text or restore it as a separate draft. If another app changes a file while you edit it, review the differences before keeping your draft, saving a copy, or reloading from disk.
 
 ### Proofreading and translation
 

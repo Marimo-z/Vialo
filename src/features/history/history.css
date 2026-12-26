@@ -45,7 +45,7 @@
 .version-history .history-close { padding: 0; }
 .version-history button:disabled { opacity: .45; cursor: default; }
 .version-history [role=alert] { padding: 8px 18px; overflow-wrap: anywhere; background: #d857571a; }
-.history-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: minmax(0,1fr); }
+.history-body { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(214px, 28%, 262px) minmax(0, 1fr); grid-template-rows: minmax(0,1fr); }
 .history-body aside {
   overflow: auto;
   padding: 18px 10px;
@@ -79,7 +79,7 @@
   user-select: text;
   margin: 0;
   padding: 10px 24px 24px;
-  font: 14px/1.8 var(--font-mono);
+  font: 15px/1.7 var(--font-editor);
 }
 .history-key { align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
 .history-key > :is(del, ins) { padding: 3px 6px; border-radius: 4px; text-decoration: none; }
@@ -106,4 +106,32 @@
   .version-history header, .version-history footer { gap: 4px; padding: 10px; }
   .history-modes, .history-key { margin-inline: 8px; }
   .history-body pre { padding-inline: 14px; }
+}
+
+.history-body aside details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.history-body summary { padding: 6px 9px; cursor: pointer; font-weight: 600; }
+.history-body input { flex: none; }
+.history-space, .history-label small {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--control-label);
+  font-weight: 400;
+  font-size: 11px;
+}
+.history-space { padding: 0 9px 8px; }
+.history-label, .history-info b { min-width: 0; }
+.history-label b, .history-info b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.history-info { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; padding: 0 18px 10px; }
+.history-info > div { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 6em; overflow: auto; line-height: 1.5; color: var(--control-label); }
+.history-notice { background: var(--accent-soft); padding: 10px 18px; }
+.version-history .history-version-form { width: min(520px, 100%); overflow-wrap: anywhere; }
+.version-history .history-version-form label { display: grid; gap: 7px; grid-template-columns: 1fr; }
+.version-history .history-version-form :is(input, textarea) {
+  width: 100%; font: inherit; color: inherit; background: var(--paper);
+  border: 1px solid var(--line); border-radius: 7px; padding: 10px; resize: vertical;
+}
+.history-version-form > div { display: flex; gap: 8px; justify-content: flex-end; }
+.version-history button.history-danger { color: var(--danger, #c44738); border: 1px solid currentColor; }
+@media (max-width: 600px) {
+  .version-history header { flex-wrap: wrap; }
 }

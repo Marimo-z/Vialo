@@ -162,7 +162,7 @@ export function StatusBar() {
       </div>
       <div className="status-right">
         <div className="status-group">
-          {path && activeId !== GUIDE_ID && <History key={path} path={path} current={text} />}
+          {activeId && activeId !== GUIDE_ID && <History key={activeId} id={activeId} path={path} current={text} />}
           <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
             {autoSave ? t("autoSave") : t("manualSave")}
           </TipButton>

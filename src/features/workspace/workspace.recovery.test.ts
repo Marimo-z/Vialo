@@ -5,7 +5,7 @@ import { navigate, trackNavigation } from "./navigation"
 import { api } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { useWorkspace } from "./store"
-import { openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
@@ -252,6 +252,22 @@ it("does not display another note's save completion during 100 tab switches", as
     expect(useWorkspace.getState().status).toBe("editing")
     expect(documents.get(id)?.savedText).toBe(String(i))
   }
+})
+
+it("protects the external revision on the first write after keeping the local draft", async () => {
+  const path = "C:/notes/external.md"
+  const id = openTabFromNote(path, { text: "A", lineEnding: "lf" })
+  useWorkspace.setState({ autoSave: false })
+  documents.setText(id, "B")
+  vi.spyOn(api, "readNote").mockResolvedValueOnce({ text: "external", lineEnding: "lf" })
+  const changed = onFilesChanged([path])
+  await choose("keep")
+  await changed
+  await saveActive()
+  expect(api.writeNote).toHaveBeenLastCalledWith(path, "B", "lf", "external", false, true)
+  documents.setText(id, "C")
+  await saveActive()
+  expect(api.writeNote).toHaveBeenLastCalledWith(path, "C", "lf", "B", false)
 })
 
 it("limits a skipped snapshot to one save", async () => {
