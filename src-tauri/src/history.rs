@@ -200,26 +200,123 @@ pub fn protect(
     }
     Ok(())
 }
-pub fn migrate(app: &AppHandle, from: &Path, to: &Path) -> Result<(), String> {
-    migrate_entries(&root(app)?, from, to)
+#[derive(Serialize, Deserialize)]
+struct Migration {
+    from: PathBuf,
+    to: PathBuf,
+    ids: Vec<u64>,
+    renamed: bool,
 }
 
-fn migrate_entries(dir: &Path, from: &Path, to: &Path) -> Result<(), String> {
-    for mut v in entries(dir)? {
-        if let Ok(rest) = v.path.strip_prefix(from) {
-            v.path = if rest.as_os_str().is_empty() {
-                to.to_owned()
-            } else {
-                to.join(rest)
-            };
-            files::atomic_write(
-                &dir.join(format!("{}.meta", v.time)),
-                &serde_json::to_vec(&v).map_err(|e| e.to_string())?,
-            )?;
+fn read_version(dir: &Path, time: u64) -> Result<Version, String> {
+    let bytes = fs::read(dir.join(format!("{time}.meta"))).map_err(|_| "expired")?;
+    let v: Version = serde_json::from_slice(&bytes).map_err(|_| "invalid history")?;
+    if v.time != time {
+        return Err("invalid history".into());
+    }
+    Ok(v)
+}
+
+// Called under WRITE. Only replay IDs captured before rename, even if the
+// original path now belongs to a different note.
+fn resume(dir: &Path) -> Result<(), String> {
+    let journal = dir.join("rename.json");
+    if !journal.try_exists().map_err(|e| e.to_string())? {
+        return Ok(());
+    }
+    let bytes = fs::read(&journal).map_err(|e| e.to_string())?;
+    let m: Migration = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if !m.renamed {
+        match (m.from.try_exists(), m.to.try_exists()) {
+            (Ok(false), Ok(true)) => (),
+            (Ok(true), Ok(false)) => return fs::remove_file(journal).map_err(|e| e.to_string()),
+            _ => return Err("history-ambiguous".into()),
         }
     }
-    Ok(())
+    for time in m.ids {
+        let meta = dir.join(format!("{time}.meta"));
+        if !meta.try_exists().map_err(|e| e.to_string())? {
+            continue;
+        }
+        let mut v = read_version(dir, time)?;
+        if let Ok(rest) = v.path.strip_prefix(&m.from) {
+            v.path = if rest.as_os_str().is_empty() {
+                m.to.clone()
+            } else {
+                m.to.join(rest)
+            };
+            files::atomic_write(&meta, &serde_json::to_vec(&v).map_err(|e| e.to_string())?)?;
+        }
+    }
+    fs::remove_file(journal).map_err(|e| e.to_string())
 }
+
+pub fn rename_with_history(app: &AppHandle, from: &Path, to: &Path) -> Result<bool, String> {
+    let dir = root(app)?;
+    resume(&dir)?;
+    let mut m = Migration {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        renamed: false,
+        ids: entries(&dir)?
+            .into_iter()
+            .filter(|v| v.path.starts_with(from))
+            .map(|v| v.time)
+            .collect(),
+    };
+    let journal = dir.join("rename.json");
+    let persist = |plan: &Migration| {
+        files::atomic_write(
+            &journal,
+            &serde_json::to_vec(plan).map_err(|e| e.to_string())?,
+        )
+    };
+    if !m.ids.is_empty() {
+        persist(&m)?;
+    }
+    if let Err(error) = fs::rename(from, to) {
+        if !m.ids.is_empty() {
+            let _ = fs::remove_file(journal);
+        }
+        return Err(error.to_string());
+    }
+    if m.ids.is_empty() {
+        return Ok(false);
+    }
+    m.renamed = true;
+    Ok(persist(&m).and_then(|_| resume(&dir)).is_err())
+}
+
+#[tauri::command]
+pub fn retry_history(app: AppHandle) -> Result<(), String> {
+    let _guard = WRITE.lock().map_err(|_| "lock")?;
+    resume(&root(&app)?)
+}
+
+#[tauri::command]
+pub fn history_text(
+    app: AppHandle,
+    state: State<AppState>,
+    path: String,
+    time: u64,
+) -> Result<String, String> {
+    let _guard = WRITE.lock().map_err(|_| "lock")?;
+    let path = files::resolve_allowed(
+        &state.roots.lock().map_err(|_| "lock")?[..],
+        Path::new(&path),
+    )?;
+    let dir = root(&app)?;
+    resume(&dir)?;
+    let v = read_version(&dir, time)?;
+    if v.path != path
+        || (v.named.is_none()
+            && now().saturating_sub(time) > limits(&dir).days.saturating_mul(86_400_000))
+    {
+        return Err("expired".into());
+    }
+    Ok(files::read_note_at(&dir.join(format!("{time}.txt")))?.text)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum VersionAction {
@@ -330,6 +427,7 @@ pub fn note_history(
         Path::new(&path),
     )?;
     let dir = root(&app)?;
+    resume(&dir)?;
     let dry_run = preview.is_some();
     if let Some(l) = preview.or(settings) {
         if !(1..=3650).contains(&l.days)
@@ -355,7 +453,10 @@ pub fn note_history(
         }
     }
     let mut text = None;
-    if let Some(t) = time {
+    if let Some(t) = time
+        .or_else(|| named.first().and_then(|v| v["time"].as_u64()))
+        .or_else(|| list.first().copied())
+    {
         if !list.contains(&t) && !named.iter().any(|v| v["time"] == t) {
             return Err("expired".into());
         }
@@ -370,6 +471,35 @@ mod tests {
     fn snapshot(dir: &Path, path: &Path, data: &[u8]) -> Result<(), String> {
         checkpoint(dir, path, data, true, now())
     }
+    #[test]
+    fn interrupted_folder_move_is_repeatable_and_ignores_reused_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let from = dir.join("a");
+        let to = dir.join("b");
+        snapshot(dir, &from.join("x.md"), b"one").unwrap();
+        snapshot(dir, &from.join("y.md"), b"two").unwrap();
+        let ids: Vec<_> = entries(dir).unwrap().iter().map(|v| v.time).collect();
+        let meta = dir.join(format!("{}.meta", ids[1]));
+        let original = fs::read(&meta).unwrap();
+        let plan = Migration {
+            from: from.clone(),
+            to: to.clone(),
+            ids,
+            renamed: true,
+        };
+        fs::write(dir.join("rename.json"), serde_json::to_vec(&plan).unwrap()).unwrap();
+        fs::write(&meta, b"broken").unwrap();
+        assert!(resume(dir).is_err());
+        fs::write(&meta, original).unwrap();
+        snapshot(dir, &from.join("x.md"), b"new").unwrap();
+        resume(dir).unwrap();
+        resume(dir).unwrap();
+        let all = entries(dir).unwrap();
+        assert_eq!(all.iter().filter(|v| v.path.starts_with(&to)).count(), 2);
+        assert_eq!(all.iter().filter(|v| v.path.starts_with(&from)).count(), 1);
+    }
+
     #[test]
     fn fixed_window_is_per_note_and_survives_reload() {
         let tmp = tempfile::tempdir().unwrap();
@@ -428,7 +558,14 @@ mod tests {
             },
         )
         .unwrap();
-        migrate_entries(dir, &a, &b).unwrap();
+        let plan = Migration {
+            from: a.clone(),
+            to: b.clone(),
+            ids: vec![time],
+            renamed: true,
+        };
+        fs::write(dir.join("rename.json"), serde_json::to_vec(&plan).unwrap()).unwrap();
+        resume(dir).unwrap();
         let v = entries(dir).unwrap().pop().unwrap();
         assert_eq!(v.path, b);
         assert_eq!(v.named.unwrap().title, "Final");

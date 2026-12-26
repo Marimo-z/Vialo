@@ -312,7 +312,7 @@ pub fn rename_path(
     state: State<AppState>,
     path: String,
     new_name: String,
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
     files::validate_name(&new_name)?;
     let source = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
@@ -336,11 +336,8 @@ pub fn rename_path(
         files::resolve_allowed(&roots, &destination)?
     };
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
-    fs::rename(&source, &destination).map_err(|error| error.to_string())?;
-    if let Err(error) = crate::history::migrate(&app, &source, &destination) {
-        eprintln!("history migration: {error}");
-    }
-    Ok(files::path_string(&destination))
+    let pending = crate::history::rename_with_history(&app, &source, &destination)?;
+    Ok((files::path_string(&destination), pending))
 }
 
 #[tauri::command]

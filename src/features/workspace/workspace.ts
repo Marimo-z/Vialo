@@ -853,6 +853,17 @@ export async function createEntry(parent: string, isDir: boolean) {
   }
 }
 
+async function retryMigration() {
+  const choice = await askDialog({
+    title: t("historyTitle"), body: t("historyPending"),
+    actions: [
+      { id: "cancel", label: t("cancel"), tone: "ghost" },
+      { id: "retry", label: t("historyRetry"), tone: "primary" },
+    ],
+  })
+  if (choice.action === "retry") await api.retryHistory().catch(() => toast(t("historyPending")))
+}
+
 export async function renameEntry(path: string, directory = false) {
   const original = directory ? baseName(path) : baseName(path).replace(/\.md$/i, "")
   let value = original
@@ -868,8 +879,9 @@ export async function renameEntry(path: string, directory = false) {
     value = choice.value.trim()
     if (choice.action !== "ok" || !value || value === original) return
     try {
-      const next = await api.renamePath(path, value)
+      const [next, pending] = await api.renamePath(path, value)
       retarget(path, next)
+      if (pending) await retryMigration()
       invalidateIndex()
       const root = useWorkspace.getState().root
       if (root) {
@@ -1528,6 +1540,7 @@ export function startWorkspace() {
     } finally {
       if (!cancelled) await restoreDrafts(() => cancelled)
       if (!cancelled) useWorkspace.getState().setReady(true)
+      if (!cancelled && "__TAURI_INTERNALS__" in window) void api.retryHistory().catch(retryMigration)
       if (!cancelled) {
         void api.takePendingOpenFiles().then((paths) => {
           if (!cancelled && paths.length) void openExternalPaths(paths)

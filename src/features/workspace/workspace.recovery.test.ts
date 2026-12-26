@@ -290,7 +290,7 @@ it("renames only confirmed links and leaves conflicted unsaved drafts untouched"
   const other = openTabFromNote(root+"/b.md",disk)
   useWorkspace.setState({root,autoSave:false})
   for (const id of [good,other]) documents.setText(id,disk.text+"\n新段落")
-  vi.spyOn(api,"renamePath").mockResolvedValue(root+"/next.md")
+  vi.spyOn(api,"renamePath").mockResolvedValue([root+"/next.md", false])
   vi.spyOn(api,"listDir").mockResolvedValue(["a.md","b.md"].map(name=>({name,path:root+"/"+name,isDir:false})))
   vi.spyOn(api,"readNote").mockImplementation(async path=>path.endsWith("b.md")?{...disk,text:"external"}:disk)
   const run = renameEntry(root+"/old.md")

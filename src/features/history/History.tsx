@@ -2,7 +2,8 @@ import { CloseButton } from "../../shared/ui/CloseButton"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { api, type NamedVersion, type VersionAction } from "../../shared/api"
-import { compareDraft } from "../ai/diff"
+import { historyDiff } from "./historyDiff"
+import { flushCell } from "../editor/bridge"
 import { TipButton } from "../../shared/ui/Tip"
 import { htmlLang, t } from "../../shared/i18n"
 import { useWorkspace } from "../workspace/store"
@@ -23,7 +24,20 @@ export function History({ id, path, current }: { id: string; path?: string | nul
   const [selected, select] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [compare, setCompare] = useState(false)
+  const [compare, setCompare] = useState(true)
+  const [listOpen, setListOpen] = useState(false)
+  const [index, setIndex] = useState(0)
+  const list = useRef<HTMLElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDetailsElement>(null)
+
+  function showList(open: boolean) {
+    setListOpen(open)
+    requestAnimationFrame(() => {
+      if (open) list.current?.querySelector<HTMLInputElement>("input:checked")?.focus()
+      else back.current?.focus()
+    })
+  }
   const [editor, setEditor] = useState<Editor>()
   const [duplicate, setDuplicate] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -39,18 +53,36 @@ export function History({ id, path, current }: { id: string; path?: string | nul
     setBusy(true)
     setError("")
     select(time)
+    setCompare(true)
+    setIndex(0)
     try {
-      let result = await api.history(file, time, limits)
+      const result = await api.history(file, time, limits)
       if (seq !== request.current) return
       setSettings(false)
       setPending(undefined)
-      const latest = result.named?.[0]?.time ?? result.times[0]
-      if (time === undefined && latest !== undefined) {
-        setData(result)
-        select(latest)
-        result = await api.history(file, latest)
-      }
-      if (seq === request.current) setData(result)
+      select(time ?? result.named?.[0]?.time ?? result.times[0])
+      setData(result)
+    } catch (err) {
+      if (seq === request.current) setError(String(err))
+    } finally {
+      if (seq === request.current) setBusy(false)
+    }
+  }
+
+  async function choose(time: number) {
+    if (!path || !data) return
+    showList(false)
+    if (time === selected && !error) return
+    const seq = ++request.current
+    setBusy(true)
+    setError("")
+    setDuplicate(false)
+    select(time)
+    setIndex(0)
+    setCompare(true)
+    try {
+      const text = await api.historyText(path, time)
+      if (seq === request.current) setData({ ...data, text })
     } catch (err) {
       if (seq === request.current) setError(String(err))
     } finally {
@@ -104,8 +136,8 @@ export function History({ id, path, current }: { id: string; path?: string | nul
   }
 
   const text = busy || error || settings ? null : data?.text
-  const changes = useMemo(() => compare && text != null && current !== text
-    ? compareDraft(current, text) : null, [compare, current, text])
+  const changes = useMemo(() => text != null && current !== text
+    ? historyDiff(text, current) : null, [current, text])
   const times = data?.times ?? []
   const named = data?.named ?? []
   const version = named.find(item => item.time === selected)
@@ -115,13 +147,24 @@ export function History({ id, path, current }: { id: string; path?: string | nul
 
   return <>
     <TipButton className="status-chip history-trigger" tip={title} aria-haspopup="dialog"
-      onClick={() => { dialog.current?.showModal(); if (path) void load() }}>
+      onClick={async () => {
+        const pending = flushCell(id)
+        if (pending) await pending
+        dialog.current?.showModal()
+        if (path) void load()
+      }}>
       <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 4v4h4M3.3 8a7 7 0 1 1 .6 5.5M10 6v4l3 2"/>
       </svg>
       <span>{title}</span>
     </TipButton>
     {createPortal(<dialog className="version-history" ref={dialog} aria-label={title} onCancel={event => {
+      if (menu.current?.open) {
+        event.preventDefault()
+        menu.current.open = false
+        menu.current.querySelector("summary")?.focus()
+        return
+      }
       if (editor) {
         event.preventDefault()
         if (!busy) openEditor()
@@ -140,7 +183,8 @@ export function History({ id, path, current }: { id: string; path?: string | nul
       select(undefined)
       setPending(undefined)
       setSettings(false)
-      setCompare(false)
+      setCompare(true)
+      setListOpen(false)
       setBusy(false)
       setError("")
     }}>
@@ -216,12 +260,12 @@ export function History({ id, path, current }: { id: string; path?: string | nul
           <button type="button" className="tool-primary" disabled={busy} onClick={() => void load(undefined, pending)}>{t("historyConfirm")}</button>
         </div> : <button disabled={busy} className="tool-primary">{t("historyApply")}</button>}
       </form> : <>
-        <div className="history-body">
-          <aside aria-label={title}>
+        <div className="history-body" data-list={listOpen}>
+          <aside ref={list} aria-label={title}>
             <strong>{t("historyNamed")} · {named.length}</strong>
             {named.length > 0 && <div className="history-space">{size}</div>}
             {named.map(item => <label key={item.time}>
-              <input type="radio" name="snapshot" checked={selected === item.time} onChange={() => void load(item.time)} />
+              <input type="radio" name="snapshot" checked={selected === item.time} onClick={() => { if (selected === item.time) showList(false) }} onChange={() => void choose(item.time)} />
               <span className="history-label">
                 <b>{item.title}</b>
                 <small>{day.format(item.time)} · {clock.format(item.time)}</small>
@@ -232,7 +276,7 @@ export function History({ id, path, current }: { id: string; path?: string | nul
             {times.map((time, i) => <div key={time}>
               {(!i || day.format(time) !== day.format(times[i - 1])) && <div className="history-day">{day.format(time)}</div>}
               <label data-tip={new Date(time).toLocaleString(lang)}>
-                <input type="radio" name="snapshot" checked={selected === time} onChange={() => void load(time)}
+                <input type="radio" name="snapshot" checked={selected === time} onClick={() => { if (selected === time) showList(false) }} onChange={() => void choose(time)}
                   aria-label={day.format(time) + " " + clock.format(time)} />
                 {clock.format(time)}
                 {!i && <small>{t("historyLatest")}</small>}
@@ -241,26 +285,34 @@ export function History({ id, path, current }: { id: string; path?: string | nul
             </details>
           </aside>
           <section aria-busy={busy}>
+            <button className="history-back" ref={back} onClick={() => showList(true)}>‹ {t("historyBack")}</button>
             {version && <div className="history-info">
               <b>{version.title}</b>
-              <button disabled={busy} onClick={() => openEditor({ kind: "edit", version })}>{t("historyEdit")}</button>
-              <button disabled={busy} onClick={() => openEditor({ kind: "delete", version })}>{t("delete")}</button>
+              <details className="history-more" ref={menu} key={selected} onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+              }}>
+                <summary aria-label={t("historyMore")}>•••</summary>
+                <div>
+                  <button disabled={busy} onClick={() => openEditor({ kind: "edit", version })}>{t("historyEdit")}</button>
+                  <button disabled={busy} onClick={() => openEditor({ kind: "delete", version })}>{t("delete")}</button>
+                </div>
+              </details>
               {version.description && <div>{version.description}</div>}
             </div>}
-            {(times.length > 0 || named.length > 0) && <div className="history-modes">
+            {changes && <div className="history-modes">
               <button aria-pressed={!compare} onClick={() => setCompare(false)}>{t("historyOriginal")}</button>
-              <button disabled={text != null && text === current && !compare} aria-pressed={compare} onClick={() => setCompare(true)}>{t("historyCompare")}</button>
+              <button aria-pressed={compare} onClick={() => setCompare(true)}>{t("historyCompare")}</button>
             </div>}
             {busy ? <p role="status">{t("historyLoading")}</p>
               : error ? null : text == null ? <p>{path ? t("emptySnapshots") : t("historySaveFirst")}</p>
               : <>
-                {changes ? <Difference changes={changes} /> :
+                {compare && changes ? <Difference changes={changes} index={index} setIndex={setIndex} /> :
                   <pre tabIndex={0} key={selected}>{text || (t("historyEmpty"))}</pre>}
               </>}
           </section>
         </div>
         <footer>
-          <span>{text === current ? (t("historyIdentical")) :
+          <span>{documents.isDirty(id) && <strong>{t("unsaved")} · </strong>}{text === current ? (t("historyIdentical")) :
             (t("historySafe"))}</span>
           <button className="tool-primary" disabled={text == null} onClick={() => {
             if (text == null) return
@@ -273,9 +325,12 @@ export function History({ id, path, current }: { id: string; path?: string | nul
   </>
 }
 
-function Difference({ changes }: { changes: ReturnType<typeof compareDraft> }) {
+function Difference({ changes, index, setIndex }: {
+  changes: ReturnType<typeof historyDiff>
+  index: number
+  setIndex: (value: number) => void
+}) {
   const preview = useRef<HTMLPreElement>(null)
-  const [index, setIndex] = useState(0)
   const count = changes.filter(part => part.before !== part.after).length
   const active = Math.min(index, count - 1)
   useEffect(() => {
@@ -288,8 +343,8 @@ function Difference({ changes }: { changes: ReturnType<typeof compareDraft> }) {
   let cursor = 0
   return <>
     <div className="history-key">
-      <del>{t("historyCurrentOnly")}</del>
-      <ins>{t("historySnapshotOnly")}</ins>
+      <del>− {t("historySnapshotOnly")}</del>
+      <ins>+ {t("historyCurrentOnly")}</ins>
       {count > 1 && <span>
         <button aria-label={t("historyPrevious")} onClick={() => setIndex((active + count - 1) % count)}>↑</button>
         <span aria-live="polite">{active + 1} / {count}</span>

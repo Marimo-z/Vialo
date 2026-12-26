@@ -221,11 +221,13 @@ export const api = {
     invoke<{ time: number | null; duplicate: boolean }>("change_version", { path, action }),
   previewRetention: (path: string, preview: { days: number; count: number; mb: number }) =>
     invoke<number>("note_history", { path, preview }),
+  retryHistory: () => invoke<void>("retry_history"),
+  historyText: (path: string, time: number) => invoke<string>("history_text", { path, time }),
   history: (path: string, time?: number, settings?: { days: number; count: number; mb: number }) =>
     invoke<{ times: number[]; named: NamedVersion[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
   createEntry: (parent: string, name: string, isDir: boolean) =>
     invoke<string>("create_entry", { parent, name, isDir }),
-  renamePath: (path: string, newName: string) => invoke<string>("rename_path", { path, newName }),
+  renamePath: (path: string, newName: string) => invoke<[string, boolean]>("rename_path", { path, newName }),
   deletePath: (path: string) => invoke<void>("delete_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   writeImage: (notePath: string, bytesB64: string, ext: string) =>
