@@ -1223,7 +1223,6 @@ const dictionaries: Record<LangCode, MessageDict> = {
   ko: ko as MessageDict,
 }
 
-/** Rotating welcome taglines — one literary line at a time on the empty editor. */
 export type LanguagePack = {
   name: string
   locale: string
@@ -1284,48 +1283,6 @@ export function languageTemplate(version: string): LanguagePack {
     version, fallback,
     translations: Object.fromEntries(Object.keys(zh).map(key => [key, t(key as Key)])),
   }
-}
-
-const WELCOME_TAGLINES: Record<LangCode, string[]> = {
-  zh: [
-    "让思绪，自由成文。",
-    "回归文字本身。",
-    "少一些打扰，多一些表达。",
-    "让灵感有处安放。",
-    "简单记录，自由表达。",
-  ],
-  "zh-TW": [
-    "讓思緒，自由成文。",
-    "回歸文字本身。",
-    "少一些打擾，多一些表達。",
-    "讓靈感有處安放。",
-    "簡單記錄，自由表達。",
-  ],
-  en: [
-    "Let thoughts take shape.",
-    "Back to the words.",
-    "Less noise. More ideas.",
-    "A place for every idea.",
-    "Write simply. Think freely.",
-  ],
-  ja: [
-    "思考を、自由に文章へ。",
-    "言葉そのものへ。",
-    "邪魔を減らし、表現を増やす。",
-    "ひらめきの居場所を。",
-    "シンプルに記し、自由に考える。",
-  ],
-  ko: [
-    "생각을 자유롭게 글로.",
-    "글로 돌아가기.",
-    "방해는 줄이고, 표현은 더.",
-    "영감이 머무를 곳.",
-    "단순하게 적고, 자유롭게 생각하기.",
-  ],
-}
-
-export function welcomeTaglines(): string[] {
-  return WELCOME_TAGLINES[resolveLang()] ?? WELCOME_TAGLINES.en
 }
 
 type LocaleReader = () => LocaleChoice

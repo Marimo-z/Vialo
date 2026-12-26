@@ -1,113 +1,49 @@
-import { useEffect, useMemo, useState } from "react"
-import brandMark from "../../assets/brand/vialo-mark.svg?raw"
-import { t, welcomeTaglines } from "../../shared/i18n"
-import { useWorkspace } from "./store"
+import { t } from "../../shared/i18n"
 import { newUntitled, openFile, openFolder } from "./workspace"
-import { IconEdit } from "../../shared/ui/icons"
-
-const TYPE_MS = 56
-const HOLD_MS = 2200
-const DELETE_MS = 28
-const GAP_MS = 380
-
-function prefersReducedMotion() {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-}
-
-function WelcomeTagline({ phrases }: { phrases: string[] }) {
-  const [text, setText] = useState(phrases[0] ?? "")
-  const [typing, setTyping] = useState(true)
-
-  useEffect(() => {
-    if (!phrases.length) return
-    if (prefersReducedMotion()) {
-      setText(phrases[0])
-      setTyping(false)
-      return
-    }
-
-    let cancelled = false
-    let timer = 0
-    let index = 0
-    let buffer = ""
-
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => {
-        timer = window.setTimeout(resolve, ms)
-      })
-
-    const run = async () => {
-      while (!cancelled) {
-        const phrase = phrases[index % phrases.length] ?? ""
-        setTyping(true)
-        buffer = ""
-        setText("")
-        for (const char of phrase) {
-          if (cancelled) return
-          buffer += char
-          setText(buffer)
-          const pause = /[。！？.!?]/.test(char) ? 180 : /[，、：；,;:]/.test(char) ? 90 : 0
-          await wait(TYPE_MS + pause)
-        }
-        if (cancelled) return
-        setTyping(false)
-        await wait(HOLD_MS)
-        if (cancelled) return
-        setTyping(true)
-        while (buffer.length) {
-          if (cancelled) return
-          buffer = buffer.slice(0, -1)
-          setText(buffer)
-          await wait(DELETE_MS)
-        }
-        if (cancelled) return
-        await wait(GAP_MS)
-        index += 1
-      }
-    }
-
-    void run()
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-  }, [phrases])
-
-  // Reserve the tallest phrase at the current width, including translated text.
-  return (
-    <p className="welcome-tagline">
-      {phrases.map((phrase, index) => <span className="welcome-tagline-reserve" aria-hidden="true" key={index}>{phrase}</span>)}
-      <span>
-        {text}
-        <span className={typing ? "welcome-caret" : "welcome-caret is-idle"} aria-hidden="true" />
-      </span>
-    </p>
-  )
-}
 
 export function Welcome() {
-  const locale = useWorkspace(state => state.locale)
-  const localeEpoch = useWorkspace(state => state.localeEpoch)
-  const phrases = useMemo(() => welcomeTaglines(), [locale, localeEpoch])
   const mod = /mac/i.test(navigator.platform) ? "⌘" : "Ctrl"
   const actions = [
-    { label: t("newFile"), keys: [mod, "N"], run: newUntitled, icon: <IconEdit /> },
-    { label: t("openFile"), keys: [mod, "O"], run: openFile, icon: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5l3 3v9.4H4z M9 2v3h3 M6.2 8h3.5 M6.2 10.5h3.5" /></svg> },
-    { label: t("openFolder"), keys: [mod, "Shift", "O"], run: openFolder, icon: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5V3.5h4l1.5 1.6H14v7.5H2z M2.3 7.1H14" /></svg> },
+    { label: t("newFile"), keys: [mod, "N"], run: newUntitled,
+      icon: <>
+        <path d="M13 5H5Q3 5 3 7v12q0 2 2 2h12q2 0 2-2v-8" />
+        <path stroke="var(--accent)" d="M9 15l1-4 8.5-8.5a2.12 2.12 0 0 1 3 3L13 14z" />
+      </>,
+    },
+    { label: t("openFile"), keys: [mod, "O"], run: openFile,
+      icon: <>
+        <path d="M14 2H6Q4 2 4 4v16q0 2 2 2h12q2 0 2-2V8z M14 2v6h6" />
+        <path stroke="var(--accent)" d="M8 12h8m-8 4h5" />
+      </>,
+    },
+    { label: t("openFolder"), keys: [mod, "Shift", "O"], run: openFolder,
+      icon: <>
+        <path d="M2 11V6q0-2 2-2h5l2.5 3H20q2 0 2 2v2" />
+        <path stroke="var(--accent)" d="M2 11h20v7q0 2-2 2H4q-2 0-2-2z" />
+      </>,
+    },
   ]
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-sheet">
-        <div className="welcome-emblem" aria-hidden="true">
-          <span className="welcome-mark" dangerouslySetInnerHTML={{ __html: brandMark }} />
-        </div>
-        <h1 id="welcome-title">Vialo</h1>
-        <WelcomeTagline phrases={phrases} />
+        <h1 id="welcome-title" aria-label="Vialo">
+          VIAL<svg className="welcome-flask" viewBox="0 0 92 70" aria-hidden="true">
+            <path d="M79-9 68.43 1.57A10 10 0 0 1 61.36 4.5H26A21.5 21.5 0 0 0 4.5 26v18
+                     A21.5 21.5 0 0 0 26 65.5h40A21.5 21.5 0 0 0 87.5 44V30.64
+                     A10 10 0 0 1 90.43 23.57L101 13"
+              stroke="currentColor" strokeWidth="9" fill="none" />
+            <path d="M75-13 105 17" stroke="var(--accent)" strokeWidth="9" strokeLinecap="round" />
+            <path fill="var(--accent)" d="M16 36Q16 34 18 34C30 34 39 38 46 44C53 38 62 34 74 34Q76 34 76 36V44
+                     A10 10 0 0 1 66 54H26A10 10 0 0 1 16 44Z" />
+            <circle fill="var(--accent)" cx="46" cy="26" r="5" />
+          </svg>
+        </h1>
         <div className="welcome-actions">
           {actions.map(({ label, keys, run, icon }) => (
             <button type="button" key={keys.join("+")} onClick={() => void run()}
               aria-keyshortcuts={keys.join("+").replace("⌘", "Meta").replace("Ctrl", "Control")}>
-              {icon}<span>{label}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>
+              <span>{label}</span>
               <span className="welcome-keys" aria-hidden="true">{keys.map(key => <kbd key={key}>{key}</kbd>)}</span>
             </button>
           ))}

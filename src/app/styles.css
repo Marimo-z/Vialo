@@ -2265,127 +2265,90 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   background: var(--paper);
 }
 .welcome-sheet {
-  width: min(100% - 40px, 356px);
+  width: min(100% - 32px, 420px);
   margin: auto;
-  padding-block: 24px clamp(24px, 9cqh, 84px);
-}
-.welcome-emblem {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: clamp(10px, 2.3cqh, 22px);
-}
-.welcome-emblem::before, .welcome-emblem::after {
-  content: "";
-  width: 19%;
-  height: 1px;
-  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 55%, var(--paper)));
-}
-.welcome-emblem::after { transform: scaleX(-1); }
-.welcome-mark svg {
-  display: block;
-  width: clamp(32px, 7cqh, 50px);
-  height: auto;
-  aspect-ratio: 1;
+  padding-block: 32px clamp(32px, 10cqh, 96px);
 }
 .welcome h1 {
-  margin: 0;
+  margin: 0 0 clamp(28px, 8cqh, 72px);
   text-align: center;
   color: var(--ink);
-  font: 400 min(16cqw, clamp(36px, 10cqh, 68px))/1.06 "SEVRA Wide", var(--font-ui);
+  font: 400 min(18cqw, clamp(36px, 11cqh, 72px))/1 "SEVRA Wide", var(--font-ui);
   font-synthesis: none;
   letter-spacing: 0;
-  text-transform: uppercase;
+  white-space: nowrap;
 }
-:is(.welcome-mark, .about-icon) [stroke] { stroke: var(--accent); }
-:is(.welcome-mark, .about-icon) [fill]:not([fill="none"]) {
+/* Match SEVRA Wide's O at cap height, leaving room for the neck above it. */
+.welcome-flask {
+  width: .92em;
+  height: .7em;
+  margin-left: .09em;
+  overflow: visible;
+  vertical-align: baseline;
+}
+.about-icon [stroke] { stroke: var(--accent); }
+.about-icon [fill]:not([fill="none"]) {
   fill: color-mix(in srgb, var(--accent) 78%, var(--paper));
-}
-.welcome-tagline {
-  display: grid;
-  margin: 12px 0 clamp(20px, 5cqh, 42px);
-  color: var(--muted);
-  text-align: center;
-  font: 15px/1.6 var(--font-ui);
-  letter-spacing: .035em;
-  overflow-wrap: anywhere;
-}
-.welcome-tagline > span { grid-area: 1 / 1; }
-.welcome-tagline-reserve { visibility: hidden; padding-inline: 3px; }
-.welcome-caret {
-  display: inline-block;
-  width: 2px;
-  height: 0.9em;
-  margin-left: 2px;
-  vertical-align: -0.1em;
-  background: var(--accent);
-  border-radius: 1px;
-  animation: welcome-caret-blink 1.05s step-end infinite;
-}
-.welcome-caret.is-idle {
-  opacity: 0.45;
-}
-@keyframes welcome-caret-blink {
-  50% { opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .welcome-caret {
-    display: none;
-  }
 }
 .welcome-actions {
   display: grid;
-  gap: 2px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .welcome-actions > button {
+  position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  min-height: 46px;
-  padding: 9px 12px;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 4px;
   border: 0;
   border-radius: 8px;
   font: 500 14px/1.5 var(--font-ui);
   overflow-wrap: anywhere;
-  text-align: start;
   color: var(--ink);
   background: transparent;
 }
+.welcome-actions > button + button::before {
+  content: "";
+  position: absolute;
+  inset: 23% auto 23% 0;
+  width: 1px;
+  background: var(--line);
+}
 .welcome-actions svg {
-  width: 18px;
-  height: 18px;
-  stroke: var(--muted);
-  stroke-width: 1.35;
+  width: 23px;
+  height: 23px;
+  stroke: currentColor;
+  stroke-width: 1.6;
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
+  margin-bottom: 4px;
 }
-.welcome-actions > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--ink); }
-.welcome-actions > button:is(:hover, :focus-visible) svg { stroke: var(--accent); }
-.welcome-keys { display: inline-flex; gap: 4px; }
-.welcome-keys kbd {
-  font: 500 11px/1.4 var(--font-ui);
-  color: var(--muted);
-  min-width: 22px;
-  text-align: center;
-  padding: 2px 5px;
-  background: color-mix(in srgb, var(--sidebar) 55%, var(--paper));
-  border: 1px solid var(--line);
-  border-radius: 5px;
+.welcome-actions > button:is(:hover, :focus-visible) { background: var(--accent-soft); }
+.welcome-keys { display: inline-flex; color: var(--muted); }
+.welcome-keys kbd { font: 400 11px/1.4 var(--font-ui); }
+.welcome-keys kbd + kbd::before {
+  content: "+";
+  margin-inline: 4px;
+  opacity: .65;
 }
-@container welcome (width < 315px) {
-  .welcome-keys { display: none; }
-  .welcome-actions > button { grid-template-columns: 18px minmax(0, 1fr); }
+@container welcome (width < 360px) {
+  .welcome-actions { grid-template-columns: 1fr; }
+  .welcome-actions > button {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    justify-items: start;
+    text-align: start;
+    padding: 10px 12px;
+    gap: 14px;
+  }
+  .welcome-actions svg { width: 18px; height: 18px; margin: 0; }
+  .welcome-actions > button + button::before, .welcome-keys { display: none; }
 }
-@container welcome (height < 460px) {
+@container welcome (height < 360px) {
   .welcome-sheet { padding-block: 16px; }
-  .welcome-actions > button { min-height: 38px; padding-block: 6px; }
-  .welcome-tagline { margin-block: 8px 14px; font-size: 14px; }
-  .welcome-actions { padding-top: 6px; }
+  .welcome h1 { margin-bottom: 16px; }
 }
 .dialog-backdrop,
 .menu-backdrop { position: fixed; inset: 0; }
