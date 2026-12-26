@@ -14,10 +14,7 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
-function WelcomeTagline() {
-  const locale = useWorkspace((state) => state.locale)
-  const localeEpoch = useWorkspace((state) => state.localeEpoch)
-  const phrases = useMemo(() => welcomeTaglines(), [locale, localeEpoch])
+function WelcomeTagline({ phrases }: { phrases: string[] }) {
   const [text, setText] = useState(phrases[0] ?? "")
   const [typing, setTyping] = useState(true)
 
@@ -76,15 +73,11 @@ function WelcomeTagline() {
     }
   }, [phrases])
 
-  // Reserve height for the longest line so the action list does not jump.
-  const reserve = phrases.reduce((longest, phrase) => (phrase.length > longest.length ? phrase : longest), "")
-
+  // Reserve the tallest phrase at the current width, including translated text.
   return (
-    <p className="welcome-tagline" aria-live="polite">
-      <span className="welcome-tagline-reserve" aria-hidden="true">
-        {reserve}
-      </span>
-      <span className="welcome-tagline-live">
+    <p className="welcome-tagline">
+      {phrases.map((phrase, index) => <span className="welcome-tagline-reserve" aria-hidden="true" key={index}>{phrase}</span>)}
+      <span>
         {text}
         <span className={typing ? "welcome-caret" : "welcome-caret is-idle"} aria-hidden="true" />
       </span>
@@ -93,8 +86,9 @@ function WelcomeTagline() {
 }
 
 export function Welcome() {
-  const localeEpoch = useWorkspace((state) => state.localeEpoch)
-  void localeEpoch
+  const locale = useWorkspace(state => state.locale)
+  const localeEpoch = useWorkspace(state => state.localeEpoch)
+  const phrases = useMemo(() => welcomeTaglines(), [locale, localeEpoch])
   const mod = /mac/i.test(navigator.platform) ? "⌘" : "Ctrl"
   const actions = [
     { label: t("newFile"), keys: [mod, "N"], run: newUntitled, icon: <IconEdit /> },
@@ -104,15 +98,15 @@ export function Welcome() {
   return (
     <section className="welcome" aria-labelledby="welcome-title">
       <div className="welcome-sheet">
-        <p className="welcome-kicker">{t("writingSpace")}</p>
-        <h1 id="welcome-title">
-          <span className="welcome-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brandMark }} />
-          Vialo
-        </h1>
-        <WelcomeTagline />
+        <div className="welcome-emblem" aria-hidden="true">
+          <span className="welcome-mark" dangerouslySetInnerHTML={{ __html: brandMark }} />
+        </div>
+        <h1 id="welcome-title">Vialo</h1>
+        <WelcomeTagline phrases={phrases} />
         <div className="welcome-actions">
           {actions.map(({ label, keys, run, icon }) => (
-            <button type="button" key={keys.join("+")} onClick={() => void run()}>
+            <button type="button" key={keys.join("+")} onClick={() => void run()}
+              aria-keyshortcuts={keys.join("+").replace("⌘", "Meta").replace("Ctrl", "Control")}>
               {icon}<span>{label}</span>
               <span className="welcome-keys" aria-hidden="true">{keys.map(key => <kbd key={key}>{key}</kbd>)}</span>
             </button>

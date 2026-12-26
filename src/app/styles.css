@@ -2247,63 +2247,72 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   .tip-bubble.tip-fixed { animation: none; }
 }
 
+@font-face {
+  font-family: "SEVRA Wide";
+  src: url("../../website/assets/SEVRA-Wide-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 .welcome {
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  display: grid;
-  padding: clamp(20px, 5vw, 76px);
-  container-type: inline-size;
-}
-.welcome-sheet { width: min(100%, 350px); margin: auto; }
-.welcome-kicker {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 19px;
-  font: 600 11px/1.5 var(--font-ui);
-  color: var(--muted);
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  container: welcome / size;
+  background: var(--paper);
 }
-.welcome-kicker::before {
+.welcome-sheet {
+  width: min(100% - 40px, 356px);
+  margin: auto;
+  padding-block: 24px clamp(24px, 9cqh, 84px);
+}
+.welcome-emblem {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: clamp(10px, 2.3cqh, 22px);
+}
+.welcome-emblem::before, .welcome-emblem::after {
   content: "";
-  width: 22px;
-  height: 2px;
-  background: var(--accent);
+  width: 19%;
+  height: 1px;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 55%, var(--paper)));
+}
+.welcome-emblem::after { transform: scaleX(-1); }
+.welcome-mark svg {
+  display: block;
+  width: clamp(32px, 7cqh, 50px);
+  height: auto;
+  aspect-ratio: 1;
 }
 .welcome h1 {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin: 0;
-  font: 700 48px/1 Constantia, "Palatino Linotype", Palatino, Georgia, serif;
-  letter-spacing: -.03em;
+  text-align: center;
+  color: var(--ink);
+  font: 400 min(16cqw, clamp(36px, 10cqh, 68px))/1.06 "SEVRA Wide", var(--font-ui);
+  font-synthesis: none;
+  letter-spacing: 0;
+  text-transform: uppercase;
 }
-.welcome-mark svg { display: block; width: 42px; height: 42px; }
 :is(.welcome-mark, .about-icon) [stroke] { stroke: var(--accent); }
 :is(.welcome-mark, .about-icon) [fill]:not([fill="none"]) {
   fill: color-mix(in srgb, var(--accent) 78%, var(--paper));
 }
 .welcome-tagline {
-  position: relative;
-  margin: 14px 0 16px;
+  display: grid;
+  margin: 12px 0 clamp(20px, 5cqh, 42px);
   color: var(--muted);
-  font: 14px/1.7 var(--font-ui);
-  min-height: 1.7em;
+  text-align: center;
+  font: 15px/1.6 var(--font-ui);
+  letter-spacing: .035em;
+  overflow-wrap: anywhere;
 }
-.welcome-tagline-reserve {
-  display: block;
-  visibility: hidden;
-  pointer-events: none;
-  white-space: pre-wrap;
-}
-.welcome-tagline-live {
-  position: absolute;
-  inset: 0 auto auto 0;
-  max-width: 100%;
-}
+.welcome-tagline > span { grid-area: 1 / 1; }
+.welcome-tagline-reserve { visibility: hidden; padding-inline: 3px; }
 .welcome-caret {
   display: inline-block;
   width: 2px;
@@ -2322,44 +2331,61 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
 }
 @media (prefers-reduced-motion: reduce) {
   .welcome-caret {
-    animation: none;
-    opacity: 0;
+    display: none;
   }
 }
 .welcome-actions {
   display: grid;
-  border-block: 1px solid var(--line);
-  padding-block: 5px;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 .welcome-actions > button {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  min-height: 42px;
-  padding: 7px 10px;
+  gap: 14px;
+  min-height: 46px;
+  padding: 9px 12px;
   border: 0;
-  border-radius: 5px;
-  font: 14px/1.5 var(--font-ui);
+  border-radius: 8px;
+  font: 500 14px/1.5 var(--font-ui);
+  overflow-wrap: anywhere;
   text-align: start;
   color: var(--ink);
   background: transparent;
 }
 .welcome-actions svg {
-  width: 16px; height: 16px; flex: none;
-  stroke: var(--muted); stroke-width: 1.4; fill: none; stroke-linejoin: round; stroke-linecap: round;
+  width: 18px;
+  height: 18px;
+  stroke: var(--muted);
+  stroke-width: 1.35;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.welcome-actions > button:is(:hover, :focus-visible) { background: var(--accent-soft); }
-.welcome-actions > button:is(:hover, :focus-visible) svg { stroke: var(--ink); }
-.welcome-keys {
-  margin-inline-start: auto; display: inline-flex; gap: 3px;
-}
+.welcome-actions > button:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--ink); }
+.welcome-actions > button:is(:hover, :focus-visible) svg { stroke: var(--accent); }
+.welcome-keys { display: inline-flex; gap: 4px; }
 .welcome-keys kbd {
-  font: 11px/1.4 var(--font-ui); color: var(--muted);
-  min-width: 18px; text-align: center; padding: 0 4px;
-  border: 1px solid var(--line); border-radius: 3px;
+  font: 500 11px/1.4 var(--font-ui);
+  color: var(--muted);
+  min-width: 22px;
+  text-align: center;
+  padding: 2px 5px;
+  background: color-mix(in srgb, var(--sidebar) 55%, var(--paper));
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }
-@container (max-width: 240px) {
+@container welcome (width < 315px) {
   .welcome-keys { display: none; }
+  .welcome-actions > button { grid-template-columns: 18px minmax(0, 1fr); }
+}
+@container welcome (height < 460px) {
+  .welcome-sheet { padding-block: 16px; }
+  .welcome-actions > button { min-height: 38px; padding-block: 6px; }
+  .welcome-tagline { margin-block: 8px 14px; font-size: 14px; }
+  .welcome-actions { padding-top: 6px; }
 }
 .dialog-backdrop,
 .menu-backdrop { position: fixed; inset: 0; }
