@@ -9,7 +9,7 @@ const WIDTH_MAP: Record<ContentWidth, string> = {
 }
 
 const EDITOR_FONTS: Record<string, string> = {
-  default: '"Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", Georgia, serif',
+  default: "var(--font-ui)",
   serif: 'Georgia, "Times New Roman", "Songti SC", serif',
   sans: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
   songti: '"Songti SC", SimSun, "Noto Serif CJK SC", serif',
@@ -24,12 +24,12 @@ const MONO_FONTS: Record<string, string> = {
 
 export const EDITOR_FONT_PRESETS = ["default", "serif", "sans", "songti"] as const
 export const MONO_FONT_PRESETS = ["default", "cascadiacode", "consolas", "jetbrains"] as const
-export const LINE_HEIGHT_PRESETS = [1.5, 1.6, 1.75, 1.9] as const
-export const FONT_SIZE_STEPS = [14, 16, 18, 19, 21, 24, 28, 32] as const
+export const LINE_HEIGHT_PRESETS = [1.5, 1.6, 1.65, 1.75, 1.9] as const
+export const FONT_SIZE_STEPS = [14, 16, 17, 18, 19, 21, 24, 28, 32] as const
 export const AUTO_SAVE_DELAYS = [300, 900, 2000] as const
 
 export function clampFontSize(size: number) {
-  if (!Number.isFinite(size)) return 19
+  if (!Number.isFinite(size)) return 17
   return Math.min(32, Math.max(14, Math.round(size)))
 }
 
@@ -70,9 +70,9 @@ export function normalizeMonoFont(font: string | undefined) {
 }
 
 export function normalizeLineHeight(value: number) {
-  if (!Number.isFinite(value)) return 1.6
+  if (!Number.isFinite(value)) return 1.65
   const clamped = Math.min(2.4, Math.max(1.4, value))
-  let best: number = 1.6
+  let best: number = 1.65
   let score = Infinity
   for (const choice of LINE_HEIGHT_PRESETS) {
     const delta = Math.abs(choice - clamped)
@@ -119,7 +119,7 @@ export function applyTypography(
   root.setProperty("--content-pad-y", fontSize >= 21 ? "40px" : "32px")
   root.setProperty("--font-editor", EDITOR_FONTS[state.editorFont] ?? EDITOR_FONTS.default)
   root.setProperty("--font-mono", MONO_FONTS[state.monoFont] ?? MONO_FONTS.default)
-  const lineHeight = Number.isFinite(state.lineHeight) ? state.lineHeight : 1.6
+  const lineHeight = Number.isFinite(state.lineHeight) ? state.lineHeight : 1.65
   root.setProperty("--editor-line-height", String(lineHeight))
 }
 

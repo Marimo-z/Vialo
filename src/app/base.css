@@ -4,16 +4,16 @@
   --shadow-control: 0 1px 3px rgb(0 0 0 / 6%);
   --shadow-menu: 0 3px 10px -2px rgb(0 0 0 / 10%);
   --shadow-dialog: 0 8px 24px -6px rgb(0 0 0 / 14%);
-  --editor-font-size: 19px;
+  --editor-font-size: 17px;
   --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --editor-line-height: 1.6;
+  --editor-line-height: 1.65;
   --content-width: 720px;
   --content-pad-x: 40px;
   --content-pad-y: 32px;
   --source-width: calc(var(--content-width) + 240px);
   --chrome-top: 36px;
   --chrome-bottom: 36px;
-  --font-editor: "Iowan Old Style", Palatino, "Palatino Linotype", "Songti SC", Georgia, serif;
+  --font-editor: var(--font-ui);
   --font-mono: "Cascadia Code", "Sarasa Mono SC", Consolas, ui-monospace, monospace;
   /* Motion — strong ease-out for UI feedback; keep durations short */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

@@ -1,3 +1,4 @@
+import { tableCellSize } from "../editor/tableLayout"
 import { ALERT_LABELS, alertSvg, isAlertKind, parseAlertKind } from "../editor/alerts"
 import { katexToHtml } from "../editor/katex"
 import { embedMermaid } from "../editor/diagrams"
@@ -190,7 +191,11 @@ function renderDocument(source: string, options: RenderMarkdownOptions | undefin
   const outline = parseOutline(source)
   const { tokens, env, firstLine } = parseOutline(source, markdown)
   let headingIndex = 0
-  for (const token of tokens) {
+  for (const [index, token] of tokens.entries()) {
+    if (preview && (token.type === "th_open" || token.type === "td_open")) {
+      const size = tableCellSize(tokens[index + 1]?.content ?? "")
+      if (size) token.attrSet("data-cell-size", size)
+    }
     if (preview && token.map && token.level === 0 && token.nesting !== -1 && token.type !== "inline") {
       token.attrSet("data-preview-line", String(firstLine + token.map[0]))
     }

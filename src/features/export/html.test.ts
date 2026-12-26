@@ -1,9 +1,18 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest"
 import { buildExportDocument } from "./html"
-import { renderMarkdown, stripFrontMatter } from "./markdown"
+import { renderMarkdown, renderPreview, stripFrontMatter } from "./markdown"
 
 describe("renderMarkdown", () => {
+  it("sizes preview cells by content even when the units column moves", () => {
+    const source = "| 指标 | 单位 | 现在怎么算 |\n|---|---|---|\n| 业务收入 | 万元 | 重点业务合同拆分金额合计 |"
+    const article = document.createElement("article")
+    article.innerHTML = renderPreview(source).html
+    const row = article.querySelectorAll("td")
+    expect([...row].map(cell => cell.dataset.cellSize)).toEqual(["label", undefined, "prose"])
+    expect(renderMarkdown(source)).not.toContain("data-cell-size")
+  })
+
   it("renders the writing subset and sanitizes raw HTML", () => {
     const html = renderMarkdown(
       "# Hello\n\n**bold** and ~~gone~~\n\n- [x] done\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n",

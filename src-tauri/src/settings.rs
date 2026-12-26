@@ -127,6 +127,8 @@ pub struct Settings {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Preferences {
+    #[serde(default)]
+    typography_version: u32,
     #[serde(default = "default_theme")]
     theme: String,
     #[serde(default)]
@@ -229,8 +231,10 @@ fn default_sidebar_width() -> u32 {
     260
 }
 
+const TYPOGRAPHY_VERSION: u32 = 1;
+
 fn default_font_size() -> u32 {
-    19
+    17
 }
 
 fn default_editor_font() -> String {
@@ -242,7 +246,7 @@ fn default_mono_font() -> String {
 }
 
 fn default_line_height() -> f64 {
-    1.75
+    1.65
 }
 
 fn default_auto_save_delay_ms() -> u32 {
@@ -284,6 +288,7 @@ fn default_file_sort_key() -> String {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            typography_version: TYPOGRAPHY_VERSION,
             theme: default_theme(),
             palettes: ThemePalettes::default(),
             locale: default_locale(),
@@ -414,6 +419,7 @@ fn merge(prefs: Preferences, session: SessionData) -> Settings {
 fn split(settings: &Settings) -> (Preferences, SessionData) {
     (
         Preferences {
+            typography_version: TYPOGRAPHY_VERSION,
             theme: settings.theme.clone(),
             palettes: settings.palettes.clone(),
             locale: settings.locale.clone(),
@@ -568,27 +574,47 @@ fn write_both(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     write_session(app, &session)
 }
 
+fn reset_typography(prefs: &mut Preferences) {
+    prefs.editor_font = default_editor_font();
+    prefs.font_size = default_font_size();
+    prefs.line_height = default_line_height();
+    prefs.typography_version = TYPOGRAPHY_VERSION;
+}
+
+fn load_preferences(path: &Path) -> Result<Preferences, String> {
+    // Never persist fallback defaults over a file we could not read.
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    let mut prefs: Preferences = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if prefs.typography_version < TYPOGRAPHY_VERSION {
+        reset_typography(&mut prefs);
+        write_json(path, &prefs)?;
+    }
+    Ok(prefs)
+}
+
 /// Load merged settings. Migrates a legacy settings.json into the split files once.
 fn load_unlocked(app: &AppHandle) -> Result<Settings, String> {
     let prefs_path = preferences_path(app)?;
     let session_file = session_path(app)?;
+    load_files(&prefs_path, &session_file, &legacy_settings_path(app)?)
+}
+
+fn load_files(prefs_path: &Path, session_file: &Path, legacy: &Path) -> Result<Settings, String> {
     if !prefs_path.exists() {
-        let legacy = legacy_settings_path(app)?;
         if legacy.exists() {
-            if let Ok(bytes) = fs::read(&legacy) {
-                if let Ok(settings) = serde_json::from_slice::<Settings>(&bytes) {
-                    let (prefs, session) = split(&settings);
-                    write_json(&prefs_path, &prefs)?;
-                    write_json(&session_file, &session)?;
-                    return Ok(merge(prefs, session));
-                }
-            }
+            let bytes = fs::read(legacy).map_err(|e| e.to_string())?;
+            let settings: Settings = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            let (mut prefs, session) = split(&settings);
+            reset_typography(&mut prefs);
+            write_json(session_file, &session)?;
+            write_json(prefs_path, &prefs)?;
+            return Ok(merge(prefs, session));
         }
         return Ok(Settings::default());
     }
-    let prefs = read_json::<Preferences>(&prefs_path);
+    let prefs = load_preferences(prefs_path)?;
     let session = if session_file.exists() {
-        read_json::<SessionData>(&session_file)
+        read_json::<SessionData>(session_file)
     } else {
         SessionData::default()
     };
@@ -814,6 +840,55 @@ fn path_starts_with(path: &str, root: &str) -> bool {
 #[cfg(test)]
 mod view_defaults {
     use super::*;
+
+    #[test]
+    fn typography_migrates_once_for_both_formats() {
+        for legacy in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let prefs = dir.path().join("preferences.json");
+            let session = dir.path().join("session.json");
+            let old = dir.path().join("settings.json");
+            let load = || load_files(&prefs, &session, &old).unwrap();
+            let fresh = load();
+            assert_eq!((fresh.font_size, fresh.line_height), (17, 1.65));
+            let path = if legacy { &old } else { &prefs };
+            let mut raw = if legacy {
+                serde_json::to_value(&fresh).unwrap()
+            } else {
+                serde_json::to_value(Preferences::default()).unwrap()
+            };
+            raw.as_object_mut().unwrap().remove("typographyVersion");
+            raw["editorFont"] = "songti".into();
+            raw["fontSize"] = 23.into();
+            raw["lineHeight"] = 1.9.into();
+            raw["monoFont"] = "consolas".into();
+            raw["theme"] = "dark".into();
+            write_json(path, &raw).unwrap();
+            let mut upgraded = load();
+            assert_eq!(upgraded.editor_font, "default");
+            assert_eq!((upgraded.font_size, upgraded.line_height), (17, 1.65));
+            assert_eq!(upgraded.mono_font, "consolas");
+            assert_eq!(upgraded.theme, "dark");
+            upgraded.editor_font = "serif".into();
+            upgraded.font_size = 20;
+            upgraded.line_height = 1.9;
+            write_json(&prefs, &split(&upgraded).0).unwrap();
+            for _ in 0..2 {
+                let saved = load();
+                assert_eq!(saved.editor_font, "serif");
+                assert_eq!((saved.font_size, saved.line_height), (20, 1.9));
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_preferences_are_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        fs::write(&path, "{").unwrap();
+        assert!(load_preferences(&path).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "{");
+    }
 
     #[test]
     fn shows_tools_on_first_launch_and_respects_hidden_panels() {

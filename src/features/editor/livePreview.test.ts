@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { resolveCodeLanguage } from "./codeHighlight"
 import { editorBridge } from "./bridge"
 import { htmlEditField } from "./htmlEdit"
-import { findTableAt, parseTableSource, tableEditField } from "./tableOps"
+import { findTableAt, parseTableSource, serializeTable, tableEditField } from "./tableOps"
 import { previewOptionsFacet } from "./livePreview"
 import { editorExtensions, modeEffects, previewOptionsCompartment } from "./setup"
 
@@ -196,6 +196,29 @@ describe("live preview", () => {
     editor.dispatch({ selection: { anchor: editor.state.doc.toString().indexOf("1.") } })
     expect(editor.dom.querySelector(".vp-number")).toBeTruthy()
     expect(editor.dom.querySelector(".vp-number-source")).toBeNull()
+  })
+
+  it("uses one hanging indent per list level and reveals the source prefix for editing", () => {
+    const source = "1. first\n   - nested\n2. second\n"
+    const editor = mount(source)
+    editor.dispatch({ selection: { anchor: source.length } })
+    expect(editor.dom.querySelectorAll(".vp-hang-number")).toHaveLength(2)
+    const nested = editor.dom.querySelector(".vp-list-d1.vp-hang-bullet")
+    expect(nested?.textContent).toBe("•nested")
+    editor.dispatch({ selection: { anchor: source.indexOf("   ") + 1 } })
+    expect(editor.dom.querySelector(".vp-list-d1")?.textContent).toBe("   - nested")
+    expect(editor.state.doc.toString()).toBe(source)
+  })
+
+  it("reserves width for long numbers and tasks without duplicating source whitespace", () => {
+    const source = "100.   长编号\n       - [ ]  待办\n\n"
+    const editor = mount(source)
+    editor.dispatch({ selection: { anchor: source.length } })
+    const number = editor.dom.querySelector<HTMLElement>(".vp-hang-number")!
+    expect(number.style.getPropertyValue("--number-width")).toBe("3ch")
+    expect(number.textContent).toBe("100.长编号")
+    expect(editor.dom.querySelector(".vp-list-task")?.textContent).toBe("•待办")
+    expect(editor.state.doc.toString()).toBe(source)
   })
 
   it("renders ordered list markers as compact number widgets", () => {
@@ -581,6 +604,32 @@ describe("live preview", () => {
     expect(parseTableSource(editor.state.doc.toString())?.rows[0]?.[0]).toBe("one")
     expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
     expect(editor.dom.textContent).not.toContain("| ---")
+  })
+
+  it("refreshes equal-length edits in the middle of a table through undo and redo", () => {
+    const source = serializeTable(["指标", "单位"], [], Array.from({ length: 8 }, () => ["业务收入", "万元"]))
+    const editor = mount(source + "\n\n")
+    const cell = () => editor.dom.querySelector<HTMLTableCellElement>('td[data-row="4"][data-col="1"]')!
+    cell().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    cell().textContent = "亿元"
+    cell().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(editor.state.doc.toString()).toContain("亿元")
+    expect(cell().textContent).toBe("亿元")
+    undo(editor)
+    expect(cell().textContent).toBe("万元")
+    redo(editor)
+    expect(cell().textContent).toBe("亿元")
+  })
+
+  it("commits a cell before a click in the document clears its edit state", () => {
+    const editor = mount("正文\n\n| A | B |\n| --- | --- |\n| old | value |\n\n")
+    const cell = editor.dom.querySelector("td")!
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    cell.textContent = "新内容"
+    editor.dom.querySelector(".cm-line")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))
+    editor.dispatch({ selection: { anchor: 0 } })
+    expect(editor.state.doc.toString()).toContain("新内容")
+    expect(editor.dom.querySelector("td")?.textContent).toBe("新内容")
   })
 
   it("keeps the same table DOM node when entering cell edit", () => {

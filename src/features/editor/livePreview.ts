@@ -1,3 +1,4 @@
+import { tableCellSize } from "./tableLayout"
 import { expandActiveBlocks } from "./focusBlocks"
 import { TaskWidget, BulletWidget, NumberWidget } from "./listWidgets"
 import { readFrontMatter, splitTags } from "./frontmatter"
@@ -455,11 +456,14 @@ function tocIndex(doc: EditorState["doc"]): TocIndex {
   return index
 }
 
-function tableSourceKey(source: string) {
-  return `${source.length}:${source.slice(0, 24)}:${source.slice(-24)}`
-}
-
 function focusTableCell(cell: HTMLTableCellElement) {
+  const wrap = cell.closest<HTMLElement>(".vp-table-wrap")
+  if (wrap && wrap.scrollWidth > wrap.clientWidth) {
+    const bounds = wrap.getBoundingClientRect()
+    const rect = cell.getBoundingClientRect()
+    if (rect.left < bounds.left || rect.width > bounds.width) wrap.scrollLeft += rect.left - bounds.left
+    else if (rect.right > bounds.right) wrap.scrollLeft += rect.right - bounds.right
+  }
   cell.focus({ preventScroll: true })
   const selection = window.getSelection()
   if (!selection) return
@@ -532,6 +536,9 @@ function syncTableEditing(
   return focusCell
 }
 
+// A click in the editor can clear tableEditField before the browser fires blur.
+const commitTable = new WeakMap<HTMLElement, () => void>()
+
 class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
@@ -551,9 +558,9 @@ class TableWidget extends WidgetType {
     )
   }
   // Reuse the DOM when only the editing cell changes — remounting jumps scroll.
-  updateDOM(dom: HTMLElement, view: EditorView) {
-    if (!(dom instanceof HTMLElement) || dom.dataset.tableFrom !== String(this.from)) return false
-    if (dom.dataset.tableKey !== tableSourceKey(this.source)) return false
+  updateDOM(dom: HTMLElement, view: EditorView, previous: this) {
+    // Event handlers close over the parsed cells and edit permissions.
+    if (previous.from !== this.from || previous.source !== this.source || previous.readOnly !== this.readOnly) return false
     const focusCell = syncTableEditing(dom, view, this)
     if (focusCell) queueMicrotask(() => {
       if (focusCell.isConnected) focusTableCell(focusCell)
@@ -563,8 +570,8 @@ class TableWidget extends WidgetType {
   toDOM(view: EditorView) {
     const wrap = document.createElement("div")
     wrap.className = this.readOnly ? "vp-table-wrap is-readonly" : "vp-table-wrap"
+    if (this.readOnly) wrap.tabIndex = -1
     wrap.dataset.tableFrom = String(this.from)
-    wrap.dataset.tableKey = tableSourceKey(this.source)
     const parsed = parseTableSource(this.source)
     if (!parsed) {
       wrap.textContent = this.source
@@ -578,6 +585,8 @@ class TableWidget extends WidgetType {
       const row = document.createElement("tr")
       cells.forEach((cell, colIndex) => {
         const element = document.createElement(rowIndex === 0 ? "th" : "td")
+        const size = tableCellSize(cell)
+        if (size) element.dataset.cellSize = size
         element.dataset.row = String(rowIndex)
         element.dataset.col = String(colIndex)
         const align = parsed.aligns[colIndex] ?? "none"
@@ -617,7 +626,10 @@ class TableWidget extends WidgetType {
         return
       }
       const top = view.scrollDOM.scrollTop
+      const left = wrap.scrollLeft
       setCellValue(view, this.from, row, col, text)
+      const rebuilt = view.contentDOM.querySelector<HTMLElement>('.vp-table-wrap[data-table-from="' + this.from + '"]')
+      if (rebuilt) rebuilt.scrollLeft = left
       if (Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top
       if (next) {
         queueMicrotask(() => {
@@ -629,6 +641,10 @@ class TableWidget extends WidgetType {
         dispatchTableStable(view, { effects: tableEditEffect.of(null) })
       }
     }
+    if (canEdit) commitTable.set(wrap, () => {
+      const active = wrap.querySelector<HTMLTableCellElement>(".is-editing")
+      if (active) commitCell(active)
+    })
     const maxCol = parsed.header.length - 1
     const maxRow = parsed.rows.length
     const stepCell = (row: number, col: number, delta: 1 | -1) => {
@@ -651,22 +667,28 @@ class TableWidget extends WidgetType {
       const cell = target.closest("th, td")
       if (!(cell instanceof HTMLTableCellElement) || !wrap.contains(cell)) return
       if (!canEdit) {
-        // Keep the caret on the table without entering cell edit.
-        event.preventDefault()
+        // Preserve native text selection inside the read-only widget.
         event.stopPropagation()
-        const { row, col } = readCell(cell)
-        selectCell(row, col, false)
         return
       }
       if (cell.getAttribute("contenteditable") === "true") return
       event.preventDefault()
       event.stopPropagation()
       // Keep formatted content visible on selection. Click again to edit its source.
-      const edit = !cell.childElementCount || cell.classList.contains("is-cell-on") || event.detail > 1
+      const plain = !cell.childElementCount
+      const edit = plain || cell.classList.contains("is-cell-on") || event.detail > 1
       const current = wrap.querySelector("th[contenteditable='true'], td[contenteditable='true']")
       if (current instanceof HTMLTableCellElement) commitCell(current)
       const { row, col } = readCell(cell)
       selectCell(row, col, edit)
+      // Hit-test after editing starts. Formatted text has different source offsets.
+      if (plain && event.detail === 1) {
+        const active = view.contentDOM.querySelector<HTMLTableCellElement>(".vp-table-wrap .is-editing")
+        const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY)
+        if (active && caret && active.contains(caret.offsetNode)) {
+          window.getSelection()?.collapse(caret.offsetNode, caret.offset)
+        }
+      }
     })
     wrap.addEventListener("keydown", (event) => {
       if (event.isComposing || event.keyCode === 229) return
@@ -696,7 +718,11 @@ class TableWidget extends WidgetType {
       if (!(cell instanceof HTMLTableCellElement) || cell.getAttribute("contenteditable") !== "true") return
       const next = event.relatedTarget
       if (next instanceof Node && wrap.contains(next)) return
-      commitCell(cell)
+      // Removal during CodeMirror reconciliation also fires focusout.
+      // A detached cell must never dispatch a second editor update.
+      queueMicrotask(() => {
+        if (cell.isConnected && document.activeElement !== cell) commitCell(cell)
+      })
     })
 
     const focusCell = syncTableEditing(wrap, view, this)
@@ -879,6 +905,12 @@ function selectionCovers(state: EditorState, from: number, to: number): boolean 
   return false
 }
 
+function listContentStart(state: EditorState, to: number) {
+  const line = state.doc.lineAt(to)
+  while (to < line.to && /[ \t]/.test(line.text[to - line.from])) to++
+  return to
+}
+
 function withSpace(state: EditorState, to: number): number {
   return to < state.doc.length && state.doc.sliceString(to, to + 1) === " " ? to + 1 : to
 }
@@ -943,7 +975,7 @@ function paintTableFocus(view: EditorView) {
       cell.classList.toggle("is-cell-on", on && focus.row === row && focus.col === col)
     }
     // Sync contenteditable without rebuilding the block widget (avoids scroll jumps).
-    if (!Number.isFinite(from) || !wrap.dataset.tableKey) continue
+    if (!Number.isFinite(from)) continue
     const source = view.state.doc.sliceString(
       from,
       findTableAt(view.state.doc, from)?.to ?? from,
@@ -1033,6 +1065,7 @@ function build(state: EditorState): DecorationSet {
   const styles: StyleSpan[] = []
   const links: { from: number; to: number; href: string }[] = []
   const lines = new Map<number, Set<string>>()
+  const numberWidths = new Map<number, number>()
   // Share a gap between adjacent headings. Never pad a CodeMirror text line.
   const gaps = new Map<number, Set<string>>()
   function headingSpacing(first: number, last: number, level: string) {
@@ -1236,7 +1269,7 @@ function build(state: EditorState): DecorationSet {
         const marker = doc.sliceString(node.from, node.to)
         replaces.push({
           from: node.from,
-          to: node.to,
+          to: listContentStart(state, node.to),
           deco: Decoration.replace({ widget: new TaskWidget(/x/i.test(marker), node.from, readingOnly) }),
         })
         return false
@@ -1261,25 +1294,24 @@ function build(state: EditorState): DecorationSet {
       }
       if (node.name === "ListMark") {
         const mark = doc.sliceString(node.from, node.to).trim()
-        if (/^[-*+]$/.test(mark)) {
-          if (active && !readingOnly) styles.push({ from: node.from, to: node.to, className: "vp-bullet-source" })
-          else {
-            replaces.push({
-              from: node.from,
-              to: withSpace(state, node.to),
-              deco: Decoration.replace({ widget: new BulletWidget() }),
-            })
-          }
-        } else if (/^\d+[.)]$/.test(mark)) {
-          // Keep source mark metrics close to the widget so caret-on-mark doesn't jump.
-          if (active && !readingOnly) styles.push({ from: node.from, to: node.to, className: "vp-number vp-number-source" })
-          else {
-            replaces.push({
-              from: node.from,
-              to: withSpace(state, node.to),
-              deco: Decoration.replace({ widget: new NumberWidget(mark) }),
-            })
-          }
+        // The rendered list uses structural indentation. Keep source spaces
+        // editable when the caret enters the prefix, and preserve quote marks.
+        const start = doc.lineAt(node.from).from
+        const plainPrefix = /^[ \t]*$/.test(doc.sliceString(start, node.from))
+        const from = plainPrefix ? start : node.from
+        const to = listContentStart(state, node.to)
+        const numbered = /^\d+[.)]$/.test(mark)
+        if (plainPrefix) {
+          if (numbered && mark.length > 2) numberWidths.set(start, mark.length - 1)
+          addLine(lines, start, numbered ? "vp-hang-number" : "vp-hang-bullet")
+        }
+        if (!readingOnly && selectionCovers(state, from, to)) {
+          styles.push({ from, to, className: numbered ? "vp-number vp-number-source" : "vp-bullet-source" })
+        } else {
+          replaces.push({
+            from, to,
+            deco: Decoration.replace({ widget: numbered ? new NumberWidget(mark) : new BulletWidget() }),
+          })
         }
       }
       if (node.name === "QuoteMark") {
@@ -1411,7 +1443,11 @@ function build(state: EditorState): DecorationSet {
     const widget = new HeadingGap("vp-heading-gap " + [...classes].join(" "))
     built.push(Decoration.widget({ widget, block: true, side: -1 }).range(from))
   }
-  for (const [from, classes] of lines) built.push(Decoration.line({ class: [...classes].join(" ") }).range(from))
+  for (const [from, classes] of lines) {
+    const digits = numberWidths.get(from)
+    const attributes = digits ? { style: "--number-width: " + digits + "ch" } : undefined
+    built.push(Decoration.line({ class: [...classes].join(" "), attributes }).range(from))
+  }
   const result = trackWidgets(Decoration.set(built, true), accepted)
   if (openMedia) activeMedia.set(result, openMedia)
   return result
@@ -1574,6 +1610,10 @@ export function livePreview() {
       // Some controls prevent the default focus change on pointerdown.
       const doc = view.dom.ownerDocument
       const closeOutside = (event: PointerEvent) => {
+        const editing = doc.activeElement?.closest<HTMLElement>(".vp-table-wrap")
+        if (editing && view.contentDOM.contains(editing) && !event.composedPath().includes(editing)) {
+          commitTable.get(editing)?.()
+        }
         if (!event.composedPath().includes(view.contentDOM)) {
           closePreview(view)
         }

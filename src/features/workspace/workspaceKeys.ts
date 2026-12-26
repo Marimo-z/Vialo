@@ -182,7 +182,7 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
   }
   if (event.code === "Digit0" && event.shiftKey) {
     event.preventDefault()
-    void setFontSize(19)
+    void setFontSize(17)
     return
   }
   if (key === "w") {

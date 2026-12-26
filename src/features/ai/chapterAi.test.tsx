@@ -41,7 +41,7 @@ let scrolled: string[]
 let handlers: Parameters<typeof stream.start>[2][]
 let dispose: ReturnType<typeof vi.fn>
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.spyOn(api, "isAlwaysOnTop").mockResolvedValue(false)
   scrolled = []
   handlers = []
@@ -92,6 +92,8 @@ beforeEach(() => {
   document.body.append(host)
   root = createRoot(host)
   flushSync(() => root.render(createElement(App)))
+  // App lazy-loads EditorPane. Wait for the real editor before driving its selection.
+  await vi.waitFor(() => expect(editorBridge.current?.view).toBeTruthy(), { timeout: 5000 })
 })
 
 afterEach(async () => {
