@@ -20,19 +20,24 @@ export function sanitizePreviewHtml(source: string): string {
         child.parentNode?.removeChild(child)
         continue
       }
-      if (!(child instanceof HTMLElement)) continue
+      if (!(child instanceof HTMLElement)) {
+        if (child.nodeType === Node.ELEMENT_NODE) child.remove()
+        continue
+      }
       if (!ALLOWED.has(child.tagName)) {
         if (/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|LINK|META|BASE|FORM|INPUT|BUTTON|TEXTAREA|SELECT)$/i.test(child.tagName)) {
           child.remove()
           continue
         }
+        // Clean descendants before moving them outside this traversal snapshot.
+        walk(child)
         while (child.firstChild) node.insertBefore(child.firstChild, child)
         child.remove()
         continue
       }
       for (const attr of [...child.attributes]) {
         const name = attr.name.toLowerCase()
-        const value = attr.value.trim()
+        const value = attr.value.trim().replace(/[\t\n\r]/g, "")
         if (
           !ALLOWED_ATTR.has(name) ||
           name.startsWith("on") ||

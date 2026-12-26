@@ -17,3 +17,12 @@ it("keeps centered README chrome and drops scripts", () => {
   expect(html).not.toContain("onclick")
   expect(html).not.toContain("javascript:")
 })
+
+it("cleans nested content before unwrapping and excludes foreign namespaces", () => {
+  const html = sanitizePreviewHtml('<section><strong title="ok">text</strong><svg></svg><math></math></section>')
+  expect(html).toBe('<strong title="ok">text</strong>')
+})
+
+it("filters attributes on children of unsupported containers", () => {
+  expect(sanitizePreviewHtml('<section><span style="color:red">text</span></section>')).toBe("<span>text</span>")
+})
