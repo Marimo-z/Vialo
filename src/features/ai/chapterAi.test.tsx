@@ -206,7 +206,7 @@ it("locates a duplicate in the split view, stages its own body, compares Markdow
   await vi.waitFor(() => expect(scrolled).toContain("same-1"))
   await vi.waitFor(() => expect(host.querySelector(".ai-chapter")?.textContent).toContain("first"))
   expect(host.querySelector(".ai-context-hint")?.textContent).toContain("8–8")
-  expect(document.activeElement).toBe(button("aiPolishDefault"))
+  await vi.waitFor(() => expect(document.activeElement).toBe(button("aiPolishDefault")))
   expect(stream.start).not.toHaveBeenCalled()
   expect(documents.get(firstId)?.text).toBe(source)
 
