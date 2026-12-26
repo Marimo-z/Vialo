@@ -33,12 +33,12 @@
 
 ## 下载与安装
 
-**Vialo 1.3.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
+**Vialo 1.4.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
-| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) |
-| macOS | Apple Silicon / Intel | [DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) · [免安装 ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) |
+| macOS | Apple Silicon / Intel | [DMG 1.3.0](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) |
 
 Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vialo 拖入「应用程序」。
 

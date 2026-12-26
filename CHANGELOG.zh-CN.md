@@ -8,12 +8,26 @@
 
 | 版本 | 首发日期 (UTC) | 主要变化 |
 | --- | --- | --- |
+| [1.4.0](#v140) | 2026-12-26 | 版本对比、英文拼写检查与表格编辑 |
 | [1.3.0](#v130) | 2026-12-21 | 选区翻译、编辑导航与冲突对比 |
 | [1.2.0](#v120) | 2026-12-18 | 六套主题、笔记关联与本地历史 |
 | [1.1.0](#v110) | 2026-12-17 | AI 写作工具、语法指南与退出保护 |
 | [1.0.0](#v100) | 2026-12-10 | 首个正式版 |
 
 日期按 GitHub 首次发布记录。同版本重新打包的变化归入对应版本。
+
+<a id="v140"></a>
+
+## Vialo 1.4.0 · Windows x64
+
+- **本地历史**。为重要版本命名，逐行查看改动。连续的自动恢复点会合并，重命名后未同步的历史可以重试迁移。
+- **实时编辑**。改进表格单元格的换行、粘贴和保存，优化列表缩进、图片附近的选区和预览滚动。右键菜单新增按格式复制选项。
+- **英文拼写检查**。使用系统词典检查英文，在状态栏或偏好设置中切换词典。
+- **界面与安全**。简化欢迎页和偏好设置，加强 HTML 预览过滤，限制本地图片访问范围，并更新依赖。
+
+Windows x64 用户可运行 EXE 安装包，或解压 ZIP 后直接运行 `Vialo.exe`。免安装版需要 WebView2，设置和历史记录仍保存在当前用户目录中。
+
+[版本发布](https://github.com/Marimo-z/Vialo/releases/tag/v1.4.0) · [对比改动](https://github.com/Marimo-z/Vialo/compare/v1.3.0...v1.4.0)
 
 <a id="v130"></a>
 
@@ -86,6 +100,8 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `2b7469a3d6394506e7e40201f6a8288254ae9a30e8738ca2a51e3401fffb0658` |
+| [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `5235a68dbbacee851e8d2b0f0a376b8a84a3a89cf9c5559b508e3070872e7956` |
 | [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |
 | [Vialo_1.3.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | `ac505d36db350c575f86e1ae95ca588accb775a15d962c032ad5ceaa543c3295` |
 | [Vialo_1.2.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) | `973a6a706dde3412e22ce562a4a9b232f309639a734d3ac2a74161eec5827f70` |
