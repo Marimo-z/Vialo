@@ -1,4 +1,5 @@
 import type { EditorState } from "@codemirror/state"
+import { serializeTable, sheetRows } from "./tableOps"
 import { inCode } from "./writing"
 
 export function isUrl(text: string): boolean {
@@ -9,6 +10,9 @@ export function isUrl(text: string): boolean {
 
 export function formatSmartPaste(text: string, selected: string): string | null {
   const raw = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+  const cells = !selected && sheetRows(raw)
+  if (cells && cells.length > 1) return serializeTable(cells[0], [], cells.slice(1))
+  if (raw.includes("\t")) return null
   const trimmed = raw.trim()
   if (/\n[ \t]*\n|^[ \t]+\S/m.test(raw)) return null
   if (!trimmed) return null
@@ -44,4 +48,44 @@ export function smartPasteForSelection(state: EditorState, text: string) {
   if (/\]\([^)]*$/.test(before) || /<$/.test(before) && /^>/.test(after)) return null
   if (text.trim().includes("\n") && (before || after)) return null
   return formatSmartPaste(text, state.doc.sliceString(from, to))
+}
+
+// Parse clipboard markup in an inert template. Copy only text and a small
+// set of writing structures, never the original HTML or its attributes.
+export function webPaste(html: string): string | null {
+  if (!/<(?:h[1-6]|ul|ol|a|strong|em|pre)\b/i.test(html)) return null
+  const template = document.createElement("template")
+  template.innerHTML = html
+  if (template.content.querySelector("table, img, iframe, svg, form")) return null
+  function convert(node: Node): string {
+    if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\s+/g, " ").replace(/([\\*_[\]<>])/g, "\\$1")
+    if (!(node instanceof Element)) return ""
+    const tag = node.tagName
+    if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(tag)) return ""
+    if (tag === "BR") return "  \n"
+    if (tag === "PRE") {
+      const body = node.textContent ?? ""
+      const fence = "`".repeat(Math.max(3, ...(body.match(/`+/g) ?? []).map(run => run.length + 1)))
+      return "\n\n" + fence + "\n" + body + "\n" + fence + "\n\n"
+    }
+    const body = Array.from(node.childNodes, convert).join("")
+    const content = body.trim()
+    if (!content) return ""
+    if (/^H[1-6]$/.test(tag)) return "\n\n" + "#".repeat(Number(tag[1])) + " " + content + "\n\n"
+    if (tag === "P" || tag === "DIV") return "\n\n" + content + "\n\n"
+    if (tag === "STRONG" || tag === "B") return "**" + content + "**"
+    if (tag === "EM" || tag === "I") return "*" + content + "*"
+    if (tag === "A") {
+      const href = node.getAttribute("href") ?? ""
+      if (/^(?:https?:\/\/|mailto:)[^\s<>]+$/i.test(href)) return "[" + content + "](" + href.replace(/\(/g, "%28").replace(/\)/g, "%29") + ")"
+    }
+    if (tag === "OL" || tag === "UL") return "\n\n" + content + "\n\n"
+    if (tag === "LI") {
+      const list = node.parentElement
+      const prefix = list?.tagName === "OL" ? (Array.from(list.children).indexOf(node) + 1) + ". " : "- "
+      return prefix + content.replace(/\n+/g, "\n" + " ".repeat(prefix.length)) + "\n"
+    }
+    return body
+  }
+  return Array.from(template.content.childNodes, convert).join("").replace(/\n[ \t]*\n+/g, "\n\n").trim() || null
 }

@@ -8,6 +8,7 @@ export type EditorViewState = {
 }
 
 export type ContextMenuInfo = {
+  table?: boolean
   spelling?: ReturnType<typeof import("./spelling").spellingAt>
   x: number
   y: number
@@ -16,6 +17,7 @@ export type ContextMenuInfo = {
 
 export type EditorHandle = {
   view: EditorView | null
+  commitCell?(): void | Promise<void>
   getDocument(): { id: string; generation: number } | null
   open(spec: {
     id: string
@@ -70,6 +72,11 @@ export type EditorHandle = {
   setBehavior(autoPair: boolean, smartPaste: boolean): void
   forget(id: string): void
   destroy(): void
+}
+
+export function flushCell(id?: string) {
+  const editor = editorBridge.current
+  if (editor?.commitCell && (!id || editor.getDocument()?.id === id)) return editor.commitCell()
 }
 
 export const editorBridge: {

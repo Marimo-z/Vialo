@@ -2,7 +2,8 @@
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { copyAsMarkdown, pasteClipboard } from "./clipboard"
+import { webPaste, formatSmartPaste } from "./smartPaste"
+import { copyAsMarkdown, pasteClipboard, plainText } from "./clipboard"
 
 describe("clipboard helpers", () => {
   afterEach(() => {
@@ -54,4 +55,17 @@ it("ignores a late paste after switching editor documents", async () => {
     view.destroy()
     vi.unstubAllGlobals()
   }
+})
+
+it("copies visible text, preserving paragraphs and hard breaks", () => {
+  expect(plainText("## Title\n\n**bold**  \n[link](https://example.com)\n\nplain")).toBe("Title\nbold\nlink\n\nplain")
+})
+
+it("converts structured web clipboard without scripts or active URLs", () => {
+  expect(webPaste('<h2>Title</h2><ul><li>A</li><li>B</li></ul><script>x</script>')).toBe("## Title\n\n- A\n- B")
+  expect(webPaste('<a href="javascript:alert(1)">link</a>')).toBe("link")
+})
+
+it("turns tab-separated text into a table with escaped pipes", () => {
+  expect(formatSmartPaste("A\tB\nx|y\tz", "")).toContain("x\\|y")
 })

@@ -4,10 +4,10 @@ import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
 import {
   activeMarks, clearHeading, clearInlineMarks, currentAlertKind, currentHeadingLevel, currentListKind, setHeading,
-  toggleBold, toggleInlineCode, toggleItalic, toggleStrike, toggleBullet, toggleOrdered, toggleQuote, toggleTask, insertCodeBlock,
+  toggleBold, toggleInlineCode, toggleItalic, toggleStrike, toggleBullet, toggleOrdered, toggleQuote, toggleTask, insertCodeBlock, insertTable,
 } from "./format"
 import { extractOutline } from "./outline"
-import { editorExtensions } from "./setup"
+import { editorExtensions, modeEffects } from "./setup"
 
 let view: EditorView | null = null
 
@@ -32,6 +32,16 @@ function mount(doc: string, selection?: { anchor: number; head?: number }) {
 }
 
 describe("format helpers", () => {
+  it("inserts an empty table between paragraphs with blank headers", () => {
+    const editor = mount("beforeafter", { anchor: 6 })
+    insertTable(editor)
+    expect(editor.state.doc.toString()).toBe("before\n\n|  |  |\n| --- | --- |\n|  |  |\n\nafter")
+    expect(editor.dom.querySelectorAll("th")).toHaveLength(2)
+    expect(editor.dom.querySelector("th[data-placeholder]")).toBeNull()
+    expect(editor.dom.querySelector("th.is-editing")?.textContent).toBe("")
+    expect(editor.dom.querySelectorAll("td")).toHaveLength(2)
+  })
+
   it("keeps the caret visible while a Setext underline becomes a list", () => {
     const editor = mount("正文\n-\n下一段", { anchor: 4 })
     expect(editor.contentDOM.querySelectorAll(".cm-line")[1].textContent).toBe("-")
@@ -226,6 +236,46 @@ describe("writing shortcuts", () => {
     const editor = mount(source, { anchor: source.length })
     editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
     expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ["text `code`", false, "text `code`\n\n"],
+    ["text `code`", true, "text `code`  \n"],
+    ["正文", false, "正文\n\n"],
+    ["正文", true, "正文  \n"],
+    ["# 标题", false, "# 标题\n"],
+    ["## 标题", true, "## 标题<br>"],
+    ["> 引用", false, "> 引用\n>\n> "],
+    ["> 引用", true, "> 引用  \n> "],
+    ["- 列表", true, "- 列表  \n  "],
+    ["- [ ] 任务", true, "- [ ] 任务  \n  "],
+    ["---", false, "---\n"],
+  ] as const)("breaks %s with shift=%s", (source, shiftKey, expected) => {
+    const editor = mount(source, { anchor: source.length })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true }))
+    expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ["body\n\n", "body"], ["body  \n", "body"], ["## title<br>", "## title"],
+    ["- ", ""], ["  - ", "- "],
+  ])("erases one live separator in %s", (doc, expected) => {
+    const editor = mount(doc, { anchor: doc.length })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
+    expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it.each([["1. text  \n   next", "2. "], ["- [x] text  \n  next", "- [ ] "]])("continues wrapped %s", (doc, next) => {
+    const editor = mount(doc, { anchor: doc.length })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(editor.state.doc.toString()).toBe(doc + "\n" + next)
+  })
+
+  it("keeps source mode Enter literal", () => {
+    const editor = mount("正文", { anchor: 2 })
+    editor.dispatch({ effects: modeEffects(true, "") })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(editor.state.doc.toString()).toBe("正文\n")
   })
 
   it("inserts a Markdown hard break inside a quoted list", () => {

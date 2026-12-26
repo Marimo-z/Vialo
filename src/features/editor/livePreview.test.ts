@@ -7,7 +7,7 @@ import { resolveCodeLanguage } from "./codeHighlight"
 import { editorBridge } from "./bridge"
 import { htmlEditField } from "./htmlEdit"
 import { findTableAt, parseTableSource, serializeTable, tableEditField } from "./tableOps"
-import { previewOptionsFacet } from "./livePreview"
+import { commitPendingTable, previewOptionsFacet } from "./livePreview"
 import { editorExtensions, modeEffects, previewOptionsCompartment } from "./setup"
 
 let view: EditorView | null = null
@@ -32,6 +32,160 @@ function mount(doc: string) {
 }
 
 describe("live preview", () => {
+  it("targets the right-clicked cell without entering edit mode", () => {
+    const editor = mount("intro\n\n| A | B |\n| --- | --- |\n| a | b |")
+    const show = vi.spyOn(editorBridge, "onContextMenu").mockImplementation(() => undefined)
+    try {
+      const cell = editor.dom.querySelector<HTMLTableCellElement>("td:last-child")!
+      for (const type of ["mousedown", "contextmenu"]) {
+        cell.dispatchEvent(new MouseEvent(type, { button: 2, bubbles: true, cancelable: true }))
+      }
+      expect(show).toHaveBeenCalledWith(expect.objectContaining({ table: true }))
+      expect(editor.state.field(tableEditField)).toBeNull()
+      expect(findTableAt(editor.state.doc, editor.state.selection.main.head)).toMatchObject({ row: 1, col: 1 })
+    } finally {
+      show.mockRestore()
+    }
+  })
+
+  it.each(["---", "***", "___", "---  "])("keeps the end of %s editable until leaving the line", marker => {
+    const editor = mount("intro\n\n")
+    for (const char of marker) {
+      const from = editor.state.doc.length
+      editor.dispatch({ changes: { from, insert: char }, selection: { anchor: from + 1 } })
+    }
+    const end = editor.state.doc.length
+    expect(editor.dom.querySelector(".vp-hr")).toBeNull()
+    editor.dispatch({ changes: { from: end, insert: "\n" }, selection: { anchor: end + 1 } })
+    expect(editor.dom.querySelector(".vp-hr")).toBeTruthy()
+    expect(editor.contentDOM.lastElementChild?.classList.contains("cm-line")).toBe(true)
+    editor.dispatch({ selection: { anchor: end } })
+    expect(editor.dom.querySelector(".vp-hr")).toBeNull()
+    editor.dispatch({ changes: { from: end - 1, to: end } })
+    expect(editor.state.doc.toString()).toBe("intro\n\n" + marker.slice(0,-1) + "\n")
+  })
+
+  it.each(["*", "_"])("turns paired %s emphasis into a literal rule on the third keystroke", marker => {
+    const editor = mount("")
+    for (let n = 0; n < 3; n++) {
+      const pos = editor.state.selection.main.head
+      const insert = () => editor.state.update({ changes: { from: pos, insert: marker }, selection: { anchor: pos + 1 } })
+      const handled = editor.state.facet(EditorView.inputHandler).some(handle => handle(editor, pos, pos, marker, insert))
+      if (!handled) editor.dispatch(insert())
+    }
+    expect(editor.state.doc.toString()).toBe(marker.repeat(3))
+    expect(editor.state.selection.main.head).toBe(3)
+    expect(editor.dom.querySelector(".vp-hr")).toBeNull()
+  })
+
+  it("does not draw an HTML card for the end of a details wrapper", () => {
+    const source = "<details>\n<summary>项目结构</summary>\n\n| A | B |\n| --- | --- |\n| x | y |\n\n</details>\n\n## 参与贡献"
+    const editor = mount(source)
+    expect(editor.dom.querySelectorAll(".vp-html")).toHaveLength(1)
+    expect(editor.contentDOM.textContent).not.toContain("</details>")
+    expect(editor.state.doc.toString()).toBe(source)
+  })
+
+  it.each(["</details>", "</div>"])("keeps input out of %s after a table", closing => {
+    const table = "| A | B |\n| --- | --- |\n| x | y |"
+    const doc = table + "\n\n" + closing + "\n\n## Title"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.indexOf(closing) + closing.length } })
+    editor.dispatch(editor.state.replaceSelection("q"), { userEvent: "input.type" })
+    expect(editor.state.doc.toString()).toBe(table + "\n\n" + closing + "\n\nq\n## Title")
+    expect(editor.dom.querySelector(".vp-html")).toBeNull()
+    expect(editor.contentDOM.textContent).toContain("q")
+    undo(editor)
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
+  it("redirects a restored cursor inside a hidden tag without changing the tag", () => {
+    const editor = mount("")
+    const doc = "intro\n\n</details>\n\n## Title"
+    editor.dispatch({ changes: { from: 0, insert: doc }, selection: { anchor: doc.indexOf("details") + 2 } })
+    editor.dispatch(editor.state.replaceSelection("正文"), { userEvent: "input.type" })
+    expect(editor.state.doc.toString()).toBe("intro\n\n</details>\n\n正文\n## Title")
+  })
+
+  it("allows input at the end of a note ending in a wrapper", () => {
+    const doc = "intro\n\n</details>"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length } })
+    editor.dispatch(editor.state.replaceSelection("q"), { userEvent: "input.type" })
+    expect(editor.state.doc.toString()).toBe(doc + "\n\nq")
+  })
+
+  it("keeps a table separator when typing immediately below the last row", () => {
+    const table = "| A | B |\n| --- | --- |\n| x | y |"
+    const editor = mount(table + "\n\nnext")
+    editor.dispatch({ selection: { anchor: table.length + 1 } })
+    editor.dispatch(editor.state.replaceSelection("正文"), { userEvent: "input.type" })
+    expect(editor.state.doc.toString()).toBe(table + "\n\n正文\nnext")
+    expect(editor.dom.querySelectorAll("tbody tr")).toHaveLength(1)
+  })
+
+  it("keeps existing text after a closing tag editable without an HTML card", () => {
+    const editor = mount("intro\n\n</details>q\n\n## Title")
+    expect(editor.dom.querySelector(".vp-html")).toBeNull()
+    expect(editor.contentDOM.textContent).toContain("q")
+  })
+
+  it.each(["![logo](pic.png)", "| A | B |\n| --- | --- |\n| x | y |"])("protects %s against a single backspace", source => {
+    const doc = "intro\n\n" + source + "\n"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length } })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
+    expect(editor.state.doc.toString()).toBe(doc)
+    expect(editor.state.selection.main.from).toBe(7)
+    expect(editor.state.selection.main.to).toBe(doc.length - 1)
+  })
+
+  it("adds a row on final Tab and preserves pipes, spaces and undo", async () => {
+    const doc = "| A | B |\n| --- | --- |\n| x | y |\n"
+    const editor = mount(doc)
+    const cell = editor.dom.querySelector<HTMLTableCellElement>("td:last-child")!
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    cell.textContent = "a|b  c"
+    cell.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }))
+    await Promise.resolve()
+    expect(parseTableSource(editor.state.doc.toString())?.rows).toEqual([["x", "a\\|b  c"], ["", ""]])
+    undo(editor)
+    expect(editor.state.doc.toString()).toBe(doc)
+  })
+
+  it("returns from the last blank line to an editable rule with ArrowUp", () => {
+    const editor = mount("intro\n\n---\n")
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))
+    expect(editor.state.selection.main.head).toBe(editor.state.doc.length - 1)
+    expect(editor.dom.querySelector(".vp-hr")).toBeNull()
+  })
+
+  it("waits for composition before capturing a cell", async () => {
+    const editor = mount(serializeTable(["名称", "单位"], [], [["收入", "元"]]))
+    const cell = editor.dom.querySelector<HTMLTableCellElement>("td:last-child")!
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    cell.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }))
+    cell.textContent = "wan"
+    const pending = commitPendingTable(editor)
+    expect(editor.state.doc.toString()).not.toContain("wan")
+    cell.textContent = "万元"
+    cell.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }))
+    await pending
+    expect(editor.state.doc.toString()).toContain("万元")
+  })
+
+  it("commits a pending cell before saving without blur and undoes it once", () => {
+    const editor = mount(serializeTable(["名称", "单位"], [], [["收入", "元"]]))
+    const cell = editor.dom.querySelector<HTMLTableCellElement>("td:last-child")!
+    cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+    cell.textContent = "万元"
+    commitPendingTable(editor)
+    expect(editor.state.doc.toString()).toContain("万元")
+    undo(editor)
+    expect(editor.state.doc.toString()).not.toContain("万元")
+  })
+
   it("renders document properties without losing custom metadata or changing the source", () => {
     const source = "---\ntitle: Sample\ndate: 2026-11-12\ntags: [one, two]\nauthor: Ada\n---\n\nBody"
     const editor = mount(source)

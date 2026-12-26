@@ -1017,8 +1017,9 @@
 .preview-article p,
 .preview-article ul,
 .preview-article ol {
-  margin: 0.48em 0;
+  margin: var(--block-gap, .6em) 0;
 }
+.preview-article li > :is(ul, ol, p) { margin-block: .18em; }
 .preview-article { overflow-wrap: anywhere; }
 .preview-article :is(ul, ol) { padding-inline-start: 1.65em; }
 .preview-article li { margin: 0.14em 0; padding-inline-start: .12em; }
@@ -1043,7 +1044,7 @@
   font-size: 0.9em;
   color: var(--inline-code-fg);
   background: var(--inline-code-bg);
-  padding: 0.1em 0.34em;
+  padding: 0.08em 0.32em;
   border-radius: 4px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--inline-code-fg) 18%, transparent);
 }
@@ -1059,7 +1060,7 @@
 .preview-article pre code { background: transparent; padding: 0; box-shadow: none; }
 .preview-article blockquote {
   margin: 0.65em 0;
-  padding: 0.08em 0 0.08em 0.85em;
+  padding: .08em 0 .08em calc(.85em - 3px);
   border-left: 3px solid color-mix(in srgb, var(--accent) 68%, var(--line));
   color: color-mix(in srgb, var(--ink) 80%, var(--muted));
 }
@@ -1225,7 +1226,7 @@
   min-width: 0;
   box-sizing: border-box;
   padding-top: var(--content-pad-y, 56px);
-  padding-bottom: max(48px, 12vh);
+  padding-bottom: max(48px, 35vh);
   padding-inline: var(--prose-inset);
   caret-color: var(--caret);
 }
@@ -1462,7 +1463,7 @@
   text-indent: calc(-1 * var(--prefix-width));
 }
 .cm-line.vp-list + .cm-line.vp-list:has(.vp-number, .vp-bullet, .vp-bullet-source) {
-  padding-top: .25em;
+  padding-top: .18em;
 }
 /* Line-owned card chrome — stays in sync with findFences body lines. */
 .cm-line.vp-code-line {
@@ -1586,7 +1587,7 @@ a.vp-link:hover,
 }
 .vp-bullet {
   display: inline-block;
-  color: var(--ink);
+  color: color-mix(in srgb, var(--ink) 72%, var(--paper));
   min-width: calc(var(--marker-width, 1.45em) - .45em);
   margin-right: 0.45em;
   text-indent: 0;
@@ -1600,7 +1601,7 @@ a.vp-link:hover,
   /* Same em-size as body so hover/active line highlight doesn’t shift baseline. */
   display: inline-block;
   box-sizing: border-box;
-  color: var(--ink);
+  color: color-mix(in srgb, var(--ink) 72%, var(--paper));
   min-width: calc(var(--marker-width, 1.7em) - .4em);
   margin-right: 0.4em;
   text-indent: 0;
@@ -1677,6 +1678,10 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   line-height: 1;
   min-height: 0;
   padding-block: 0;
+}
+.cm-editor.is-live .cm-content { overflow-wrap: anywhere; }
+.cm-editor .cm-content ::selection, .preview-article ::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 .vp-html {
   /* CM content uses pre-wrap; HTML previews must collapse source newlines.
@@ -1906,17 +1911,50 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   line-height: 1.55;
 }
 :is(.preview-pane .md-table-wrap, .vp-table-wrap) :is(th, td) {
-  min-width: var(--cell-min, 4.25em);
+  min-width: var(--cell-min, 4.5em);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
   /* Limit the influence of long descriptions on automatic column sizing. */
   max-width: 21em;
-  padding: .42em .72em;
+  padding: .44em .72em;
+  border-color: color-mix(in srgb, var(--ink) 13%, var(--paper));
   vertical-align: top;
 }
-:is(.preview-pane .md-table-wrap, .vp-table-wrap) tr > :first-child {
+/* Table row height is a minimum. Keep a blank row as tall as a filled one. */
+:is(.preview-pane .md-table-wrap, .vp-table-wrap) tr {
+  height: max(36px, 2.5em);
+}
+/* Only reserve extra space for row labels once the table has longer values. */
+:is(.preview-pane .md-table-wrap, .vp-table-wrap) table:has([data-cell-size]) tr > :first-child {
   min-width: max(7.5em, var(--cell-min, 0em));
 }
 :is(.preview-pane .md-table-wrap, .vp-table-wrap) [data-cell-size="label"] { --cell-min: 6em; }
 :is(.preview-pane .md-table-wrap, .vp-table-wrap) [data-cell-size="prose"] { --cell-min: 11em; }
+/* Short values stay intact. A longer value in the same column can wrap. */
+:is(.preview-pane .md-table-wrap, .vp-table-wrap) :is(th, td):not([data-cell-size], .is-editing) {
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+:is(.preview-pane .md-table-wrap, .vp-table-wrap) th {
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  font-weight: 600;
+}
+:is(.vp-table-wrap, .preview-pane .md-table-wrap):has(tbody tr:nth-child(15)) {
+  max-height: 68vh;
+  overflow: auto;
+  scroll-padding-top: 3em;
+}
+:is(.vp-table-wrap, .preview-pane .md-table-wrap) thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.vp-table-wrap tbody tr:hover > td:not(.is-editing, .is-cell-on) {
+  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+}
+.vp-table-wrap td { white-space: pre-wrap; }
+.cm-content .is-block-selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cm-content .is-block-selected img { opacity: .78; }
 .vp-table-wrap.is-readonly { user-select: text; }
 .vp-table-wrap :is(strong, b) { font-weight: 700; }
 .vp-table-wrap :is(em, i) { font-style: italic; }
@@ -1939,6 +1977,7 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
 .vp-table-wrap td.is-editing,
 .vp-table-wrap th[contenteditable="true"],
 .vp-table-wrap td[contenteditable="true"] {
+  white-space: pre-wrap;
   outline: none;
   caret-color: var(--caret);
   background: var(--paper);
@@ -3166,147 +3205,58 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   z-index: 34;
 }
 
-.ctx-menu {
+/* Editor context menu. Keep the label column aligned across groups. */
+.ctx-menu, .ctx-sub {
   position: fixed;
+  box-sizing: border-box;
   z-index: 45;
-  width: 228px;
-  padding: 6px;
+  width: min(268px, calc(100vw - 20px));
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
   background: var(--paper);
+  color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 11px;
   box-shadow: var(--shadow-menu);
-  overflow: visible;
-  font-size: 13px;
-  line-height: 1.45;
+  font: 13px/1.4 var(--font-ui);
 }
-/* Opacity-only: transform on this node would trap position:fixed submenus. */
-.ctx-menu.origin-top,
-.ctx-menu.origin-bottom { animation: ctx-fade var(--dur-tip) var(--ease-out) both; }
-.ctx-icons,
-.ctx-format {
-  display: grid;
-  gap: 2px;
-}
-.ctx-icons {
-  grid-template-columns: repeat(4, 1fr);
-}
-.ctx-format {
-  grid-template-columns: repeat(5, 1fr);
-}
-.ctx-menu.is-readonly .ctx-format button:disabled,
-.ctx-menu.is-readonly .ctx-row > button:disabled,
-.ctx-menu.is-readonly .ctx-stack button:disabled,
-.ctx-menu.is-readonly .ctx-icons button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.ctx-icons button,
-.ctx-format button {
-  border: 0;
-  background: transparent;
-  border-radius: 8px;
-  min-height: 34px;
-  color: var(--ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.ctx-icons button svg,
-.ctx-format button svg {
-  width: 16px;
-  height: 16px;
-}
-.ctx-icons button:hover,
-.ctx-format button:hover,
-.ctx-row > button:hover,
-.ctx-row > button.is-open,
-.ctx-sub button:hover {
-  background: var(--accent-soft);
-}
-.ctx-sep {
-  height: 1px;
-  background: var(--line);
-  margin: 5px 2px;
-}
-.ctx-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ctx-stack > button {
+.ctx-menu:focus { outline: none; }
+.ctx-sub { z-index: 46; width: max-content; min-width: 214px; max-width: min(320px, calc(100vw - 20px)); }
+/* A transform would trap the fixed flyouts inside the main menu. */
+.ctx-menu.origin-top, .ctx-menu.origin-bottom { animation: ctx-fade var(--dur-tip) var(--ease-out) both; }
+.ctx-menu button {
   width: 100%;
-  border: 0;
-  background: transparent;
-  border-radius: 8px;
-  padding: 8px 10px;
+  min-height: 31px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  color: var(--ink);
-  text-align: left;
-}
-.ctx-stack > button:hover {
-  background: var(--accent-soft);
-}
-.ctx-stack kbd {
-  color: var(--muted);
-  font-size: 12px;
-}
-.ctx-row {
-  position: relative;
-}
-.ctx-row > button {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  border-radius: 8px;
-  padding: 8px 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--ink);
-  text-align: left;
-}
-.ctx-arrow {
-  color: var(--muted);
-}
-.ctx-sub {
-  position: fixed;
-  z-index: 46;
-  min-width: 220px;
-  max-height: none;
-  overflow: visible;
-  padding: 6px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-menu);
-}
-/* Invisible bridge so the pointer can cross the gap into the flyout. */
-.ctx-sub::before {
-  content: "";
-  position: absolute;
-  inset: -8px;
-  z-index: -1;
-}
-.ctx-sub button {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  border-radius: 8px;
-  padding: 8px 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  color: var(--ink);
+  border: none;
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font: inherit;
   text-align: left;
 }
-.ctx-sub kbd {
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 12px;
-}
+.ctx-menu :is(.ctx-stack,.ctx-row) > button { position: relative; padding-inline-start: 34px; }
+.ctx-menu button svg { flex: none; width: 16px; height: 16px; }
+.ctx-menu :is(.ctx-stack,.ctx-row) > button svg { position: absolute; left: 10px; color: var(--control-label); }
+.ctx-menu .ctx-sub button { gap: 10px; }
+.ctx-sub button[aria-current=true] { background: var(--accent-soft); font-weight: 600; }
+.ctx-menu .ctx-sub { max-height: calc(100vh - 24px); }
+.ctx-menu button:disabled { opacity: .45; cursor: default; }
+.ctx-menu button:is(:hover,:focus-visible,.is-open):enabled { background: var(--accent-soft); }
+.ctx-menu .ctx-danger:is(:hover,:focus-visible):enabled { color: var(--danger, #ce4d49); background: #d8525214; }
+.ctx-menu kbd, .ctx-arrow { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
+.ctx-menu kbd { font: 12px var(--font-ui); }
+.ctx-arrow { font-size: 18px; line-height: 1; }
+.ctx-sep { height: 1px; background: var(--line); margin: 5px 6px; }
+.ctx-format { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; }
+.ctx-format button { justify-content: center; min-height: 32px; padding: 4px; }
+.ctx-format button svg { width: 17px; height: 17px; }
+
 .ctx-lang {
   width: 220px;
 }
@@ -3364,7 +3314,6 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .tab-close:active,
 .settings-choices button:where(:enabled):active,
 .settings-nav button:active,
-.ctx-icons button:active,
 .ctx-format button:active,
 .ctx-row > button:active,
 .vp-table-bar button:active,
@@ -3389,7 +3338,6 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   .settings-ai-row-actions .icon-button svg,
   .settings-ai-block-head .icon-button svg,
   .folder-panel-sort-icons button svg,
-  .ctx-icons button svg,
   .vp-table-bar button svg,
   .statusbar .icon-button svg {
     transition: transform var(--dur-hover) var(--ease-out);
@@ -3399,7 +3347,6 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   .settings-ai-row-actions .icon-button:where(:enabled):hover svg,
   .settings-ai-block-head .icon-button:where(:enabled):hover svg,
   .folder-panel-sort-icons button:hover svg,
-  .ctx-icons button:hover svg,
   .vp-table-bar button:hover svg,
   .statusbar .icon-button:where(:enabled):hover svg {
     transform: translateY(-1px);

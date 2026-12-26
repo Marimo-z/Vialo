@@ -24,6 +24,39 @@ export function usePreviewScroll(
   paneRef: RefObject<HTMLDivElement | null>,
   articleRef: RefObject<HTMLElement | null>,
 ) {
+  // Detached scroll containers report zero. Capture offsets while mounted,
+  // and only match unchanged, unambiguous tables within the same document.
+  const horizontal = useRef(new Map<string, number>())
+  useLayoutEffect(() => { horizontal.current.clear() }, [id])
+  useLayoutEffect(() => {
+    const article = articleRef.current
+    if (!article || !html) return
+    const unique = new Map<string, HTMLElement | null>()
+    for (const table of article.querySelectorAll<HTMLElement>(".md-table-wrap")) {
+      const key = JSON.stringify(Array.from(table.querySelectorAll("tr"), row =>
+        Array.from(row.cells, cell => cell.textContent)))
+      unique.set(key, unique.has(key) ? null : table)
+    }
+    const keys = new WeakMap<HTMLElement, string>()
+    const previous = horizontal.current
+    const offsets = horizontal.current = new Map<string, number>()
+    for (const [key, table] of unique) {
+      if (!table) continue
+      keys.set(table, key)
+      const left = previous.get(key)
+      if (left) {
+        table.scrollLeft = left
+        offsets.set(key, table.scrollLeft)
+      }
+    }
+    function rememberTable(event: Event) {
+      if (!(event.target instanceof HTMLElement)) return
+      const key = keys.get(event.target)
+      if (key) offsets.set(key, event.target.scrollLeft)
+    }
+    article.addEventListener("scroll", rememberTable, true)
+    return () => article.removeEventListener("scroll", rememberTable, true)
+  }, [id, html, articleRef])
   const paused = useRef(false)
   useLayoutEffect(() => {
     paused.current = false

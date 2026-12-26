@@ -1,12 +1,13 @@
+import { isolateHistory } from "@codemirror/commands"
 import type { SyntaxNode } from "@lezer/common"
 import { syntaxTree } from "@codemirror/language"
 import { insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown"
 import { Facet, Prec, type EditorState } from "@codemirror/state"
 import { keymap, type EditorView } from "@codemirror/view"
 
-export function inCode(state: EditorState, pos: number) {
+export function inCode(state: EditorState, pos: number, afterInline = false) {
   for (let node: SyntaxNode | null = syntaxTree(state).resolve(pos, -1); node; node = node.parent) {
-    if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") return true
+    if (node.name === "FencedCode" || node.name === "CodeBlock" || (node.name === "InlineCode" && !(afterInline && pos === node.to))) return true
   }
   return false
 }
@@ -15,10 +16,37 @@ export const pairFences = Facet.define<boolean, boolean>({ combine: (values) => 
 
 const continueMarkdown = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 
+function insertBreak(view: EditorView, insert: string) {
+  const { from, to } = view.state.selection.main
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    annotations: isolateHistory.of("full"),
+    userEvent: "input",
+    scrollIntoView: true,
+  })
+  return true
+}
+
+// Avoid applying paragraph spacing to structural Markdown lines.
+function inParagraph(state: EditorState, pos: number) {
+  let paragraph = false
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
+    if (node.name === "ListItem" || node.name === "FencedCode") return false
+    if (node.name === "Paragraph") paragraph = true
+  }
+  return paragraph
+}
+
 function enter(view: EditorView) {
   const { state } = view
   const selection = state.selection.main
-  if (state.readOnly || view.composing || !selection.empty || state.selection.ranges.length !== 1) return false
+  if (state.readOnly || view.composing || state.selection.ranges.length !== 1) return false
+  const live = view.dom.classList.contains("is-live")
+  if (!selection.empty) {
+    return live && inParagraph(state, selection.from) && !inCode(state, selection.from, true)
+      && insertBreak(view, "\n\n")
+  }
   const line = state.doc.lineAt(selection.head)
   const prefix = line.text.slice(0, selection.head - line.from)
   if (selection.head === line.to && state.facet(pairFences)) {
@@ -33,6 +61,7 @@ function enter(view: EditorView) {
         view.dispatch({
           changes: { from: line.to, insert },
           selection: { anchor: line.to + 1 + indent.length },
+          annotations: isolateHistory.of("full"),
           userEvent: "input",
           scrollIntoView: true,
         })
@@ -40,7 +69,20 @@ function enter(view: EditorView) {
       }
     }
   }
-  if (inCode(state, selection.head)) return false
+  if (inCode(state, selection.head, live)) return false
+
+  // Continue the owning list after one or more hard-wrapped lines.
+  if (live && prefix.trim() && selection.head === line.to && line.number > 1 && !inParagraph(state, selection.head)) {
+    let first = line
+    while (first.number > 1 && state.doc.line(first.number - 1).text.endsWith("  ")) first = state.doc.line(first.number - 1)
+    if (first.number !== line.number) {
+      const entry = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-+*]|(\d+)[.)])[ \t]+(\[[xX ]\][ \t]+)?/.exec(first.text)
+      if (entry) {
+        const mark = entry[3] ? String(Number(entry[3]) + 1) + entry[2].slice(-1) : entry[2]
+        return insertBreak(view, "\n" + entry[1] + mark + " " + (entry[4] ? "[ ] " : ""))
+      }
+    }
+  }
 
   // A new task is always unchecked, even when continuing a completed one.
   const task = /^((?:[ \t]*>[ \t]?)*[ \t]*[-+*][ \t]+)\[[xX ]\][ \t]+/.exec(prefix)
@@ -52,6 +94,7 @@ function enter(view: EditorView) {
       changes: { from, to: empty ? line.to : from, insert },
       selection: { anchor: from + insert.length },
       scrollIntoView: true,
+      annotations: isolateHistory.of("full"),
       userEvent: "input",
     })
     return true
@@ -61,31 +104,87 @@ function enter(view: EditorView) {
     view.dispatch({ changes: { from, to: line.to }, selection: { anchor: from }, userEvent: "input" })
     return true
   }
+  if (live && prefix.trim() && inParagraph(state, selection.head)) {
+    const quote = /^(?: {0,3}> ?)+/.exec(prefix)?.[0]
+    return insertBreak(view, quote ? "\n" + quote.trimEnd() + "\n" + quote : "\n\n")
+  }
   return continueMarkdown(view)
 }
 
 function hardBreak(view: EditorView) {
   const { state } = view
   const { from, empty } = state.selection.main
-  if (state.readOnly || view.composing || !empty || state.selection.ranges.length !== 1 || inCode(state, from)) return false
+  if (state.readOnly || view.composing || !empty || state.selection.ranges.length !== 1 || inCode(state, from, view.dom.classList.contains("is-live"))) return false
   const line = state.doc.lineAt(from)
   const before = line.text.slice(0, from - line.from)
+  if (view.dom.classList.contains("is-live") && /^(?: {0,3}> ?)*[ \t]*(?:[-+*]|\d+[.)])\s+(?:\[[xX ]\]\s+)?$/.test(line.text)) return true
   if (!before.trim()) return false
   const quote = /^(?: {0,3}> ?)*/.exec(before)![0]
+  if (view.dom.classList.contains("is-live") && /^ {0,3}#{1,6}\s/.test(before.slice(quote.length))) {
+    return insertBreak(view, "<br>")
+  }
   const marker = /^[ \t]*(?:[-+*]|\d+[.)])[ \t]+/.exec(before.slice(quote.length))
-  const indent = marker ? " ".repeat(marker[0].length) : ""
+  const indent = marker ? " ".repeat(marker[0].length) : /^[ \t]*/.exec(before.slice(quote.length))![0]
   const insert = "  \n" + quote + indent
   const start = line.from + before.trimEnd().length
   view.dispatch({
     changes: { from: start, to: from, insert },
     selection: { anchor: start + insert.length },
+    annotations: isolateHistory.of("full"),
     userEvent: "input",
     scrollIntoView: true,
   })
   return true
 }
 
+// Treat generated Markdown separators as one editing operation in live mode.
+function eraseBreak(view: EditorView, backward: boolean) {
+  const { state } = view
+  const { empty, head } = state.selection.main
+  if (!empty || state.selection.ranges.length !== 1 || state.readOnly || view.composing ||
+      !view.dom.classList.contains("is-live") || inCode(state, head, true)) return false
+  const line = state.doc.lineAt(head)
+  const erase = (from: number, to: number) => {
+    view.dispatch({ changes: { from, to }, selection: { anchor: from }, scrollIntoView: true,
+      userEvent: backward ? "delete.backward" : "delete.forward" })
+    return true
+  }
+  const before = line.text.slice(0, head - line.from)
+  const after = line.text.slice(head - line.from)
+  if (/^(?:> *)* *#{1,6} /.test(line.text) && (backward ? before.endsWith("<br>") : after.startsWith("<br>"))) {
+    return backward ? erase(head - 4, head) : erase(head, head + 4)
+  }
+  if (backward) {
+    const heading = /^ {0,3}#{1,6}[ \t]+/.exec(line.text)
+    if (heading && (head === line.from || before === heading[0])) return erase(line.from, line.from + heading[0].length)
+    const quote = /^ {0,3}> ?/.exec(line.text)
+    if (quote && (head === line.from || before === quote[0])) return erase(line.from, line.from + quote[0].length)
+    const item = /^([ \t]*)(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/.exec(line.text)
+    if (item && (before === item[0] || !before)) {
+      const indent = item[1]
+      return erase(line.from, line.from + (indent ? Math.min(2, indent.length) : item[0].length))
+    }
+  }
+  const { doc } = state
+  if (backward && line.number > 1 && /^(?:> ?)*[ \t]*$/.test(before)) {
+    const prev = doc.line(line.number - 1)
+    if (prev.text.endsWith("  ") && prev.text.trim() && inCode(state, prev.to) === false) return erase(prev.to - 2, head)
+    if (!before && !prev.length && prev.number > 1) {
+      const start = doc.line(prev.number - 1)
+      if (start.length && inParagraph(state, start.to)) return erase(start.to, head)
+    }
+  }
+  if (!backward && line.number < doc.lines && inParagraph(state, head)) {
+    const next = doc.line(line.number + 1)
+    if (after === "  ") return erase(head, next.from)
+    if (!after && !next.length && next.number < doc.lines) return erase(head, next.to + 1)
+  }
+  return false
+}
+
 export const writingKeys = Prec.highest(keymap.of([
+  { key: "Backspace", run: view => eraseBreak(view, true) },
+  { key: "Delete", run: view => eraseBreak(view, false) },
   { key: "Enter", run: enter },
   { key: "Shift-Enter", run: hardBreak },
 ]))

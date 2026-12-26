@@ -1,3 +1,4 @@
+import MarkdownIt from "markdown-it"
 import type { EditorView } from "@codemirror/view"
 import { smartPasteForSelection } from "./smartPaste"
 
@@ -64,8 +65,30 @@ export async function copyAsHtml(view: EditorView) {
   await writeClipboard(await finalizeRenderedMarkdown(source, workspaceRenderOptions()))
 }
 
+const plainRenderer = new MarkdownIt({ html: false })
+
+export function plainText(source: string) {
+  const template = document.createElement("template")
+  template.innerHTML = plainRenderer.render(source)
+  const root = template.content
+  for (const img of root.querySelectorAll("img")) img.replaceWith(img.alt)
+  for (const br of root.querySelectorAll("br")) br.remove()
+  for (const row of root.querySelectorAll("tr")) {
+    row.replaceWith(Array.from(row.cells, cell => cell.textContent).join("\t"))
+  }
+  for (const list of root.querySelectorAll("ol, ul")) {
+    let i = Number(list.getAttribute("start") ?? 1)
+    for (const item of list.querySelectorAll(":scope > li")) item.prepend(list.tagName === "OL" ? (i++) + ". " : "• ")
+  }
+  for (const node of root.querySelectorAll("p")) node.append("\n")
+  for (const node of root.querySelectorAll("pre > code")) {
+    node.textContent = node.textContent?.replace(/\n$/, "") ?? ""
+  }
+  return (root.textContent ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/\n{3,}/g, "\n\n").trim()
+}
+
 export async function copyAsPlain(view: EditorView) {
-  await writeClipboard(selectedOrDoc(view))
+  await writeClipboard(plainText(selectedOrDoc(view)))
 }
 
 export async function pasteAsPlain(view: EditorView) {

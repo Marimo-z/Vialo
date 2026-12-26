@@ -209,6 +209,7 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
   }
   if (activeReadOnly(useWorkspace.getState())) return
   if (key === "v" && event.shiftKey) {
+    if (event.target instanceof HTMLElement && event.target.closest(".vp-table-wrap .is-editing")) return
     event.preventDefault()
     editorBridge.current?.pasteAsPlain()
     return

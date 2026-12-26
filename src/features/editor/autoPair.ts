@@ -1,3 +1,4 @@
+import { isolateHistory } from "@codemirror/commands"
 import { EditorSelection, MapMode, StateEffect, StateField, type Extension } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { inCode } from "./writing"
@@ -70,6 +71,19 @@ export function autoPair(): Extension {
       const close = PAIRS[text]
       const next = state.doc.sliceString(to, to + 1)
       const previous = state.doc.sliceString(Math.max(0, from - 1), from)
+      // A third marker on an otherwise empty line completes a rule. Consume
+      // only our two generated closers, never characters supplied by the user.
+      if (selection.empty && (text === "*" || text === "_") && previous === text) {
+        const line = state.doc.lineAt(from)
+        const prefix = line.text.slice(0, from - line.from).trimStart()
+        if (prefix === text.repeat(2) && line.to === from + 2 &&
+            line.text.endsWith(text.repeat(2)) && state.field(closers).fresh === from &&
+            state.field(closers).positions.includes(from + 1)) {
+          view.dispatch({ changes: { from, to: line.to, insert: text }, selection: { anchor: from + 1 }, userEvent: "input.type" })
+          return true
+        }
+        if (prefix.length >= 3 && prefix === text.repeat(prefix.length) && from === line.to) return false
+      }
       if (selection.empty && text === next && state.field(closers).positions.includes(to)) {
         // A second star opens strong emphasis. Three backticks start a literal fence.
         const double = state.field(closers).fresh === from && previous === text && (text === "*" || text === "_") &&
@@ -91,6 +105,7 @@ export function autoPair(): Extension {
         if (text === "`" && previous === "`") return false
         if (/[\p{L}\p{N}]/u.test(next)) return false
         view.dispatch({
+          annotations: isolateHistory.of("full"),
           changes: { from, to, insert: text + close },
           selection: { anchor: from + 1 },
           effects: addCloser.of(from + 1),

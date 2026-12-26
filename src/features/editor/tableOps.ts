@@ -1,8 +1,19 @@
+import { isolateHistory } from "@codemirror/commands"
 import { StateEffect, StateField, type Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
 import MarkdownIt from "markdown-it"
 
 const cellMarkdown = new MarkdownIt({ html: false, linkify: true, breaks: false })
+
+// Only allow explicit breaks. Markdown code spans and escaped tags stay literal.
+cellMarkdown.inline.ruler.before("html_inline", "cell_break", (state, silent) => {
+  if (state.src[state.pos] !== "<") return false
+  const tag = /^<br\s*\/?>/i.exec(state.src.slice(state.pos))
+  if (!tag) return false
+  if (!silent) state.push("hardbreak", "br", 0)
+  state.pos += tag[0].length
+  return true
+})
 
 /** Render one table cell's Markdown (bold/italic/code/links) for live preview. */
 export function renderTableCellHtml(source: string): string {
@@ -257,6 +268,7 @@ function applyTable(view: EditorView, table: MdTable, header: string[], aligns: 
   while (offset < line.length && line[offset] === " ") offset += 1
   const top = view.scrollDOM.scrollTop
   view.dispatch({
+    annotations: isolateHistory.of("full"),
     changes: { from: table.from, to: table.to, insert: text },
     selection: { anchor: anchor + Math.min(offset, line.length) },
     scrollIntoView: false,
@@ -352,16 +364,55 @@ export function setColumnAlign(view: EditorView, table: MdTable, align: ColAlign
   return true
 }
 
-export function setCellValue(view: EditorView, tablePos: number, row: number, col: number, value: string): boolean {
+export function cellSource(value: string) {
+  return value.trim().replace(/\r?\n/g, "<br>").replace(/(\\*)\|/g, (match, slashes) =>
+    slashes.length % 2 ? match : slashes + "\\|")
+}
+
+// Excel quotes fields containing line breaks and doubles embedded quotes.
+export function sheetRows(text: string): string[][] | null {
+  if (!text.includes("\t") || text.length > 1_000_000) return null
+  const raw = text.replace(/\r\n?/g, "\n").replace(/\n$/, "")
+  const rows: string[][] = [[]]
+  let value = "", quoted = false
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (ch === '"' && (quoted || !value)) {
+      if (quoted && raw[i + 1] === '"') { value += '"'; i++ }
+      else quoted = !quoted
+    } else if (!quoted && (ch === "\n" || ch === "\t")) {
+      rows[rows.length - 1].push(cellSource(value))
+      value = ""
+      if (ch === "\n") rows.push([])
+    } else value += ch
+  }
+  rows[rows.length - 1].push(cellSource(value))
+  return !quoted && rows.length <= 5000 && rows[0].length <= 256 && rows[0].length > 1 && rows.every(r => r.length === rows[0].length) ? rows : null
+}
+
+export function pasteCells(view: EditorView, pos: number, row: number, col: number, values: string[][]) {
+  const table = findTableAt(view.state.doc, pos)
+  if (!table || view.state.readOnly) return false
+  const grid = [table.header, ...table.rows]
+  const width = Math.max(table.header.length, col + values[0].length)
+  while (grid.length < row + values.length) grid.push([])
+  const padded = grid.map(line => fitRow(line, width))
+  values.forEach((cells, y) => cells.forEach((value, x) => { padded[row + y][col + x] = value }))
+  applyTable(view, table, padded[0], table.aligns, padded.slice(1), { row, col })
+  return true
+}
+
+export function setCellValue(view: EditorView, tablePos: number, row: number, col: number, value: string, append = false): boolean {
   if (view.state.readOnly) return false
   const table = findTableAt(view.state.doc, tablePos)
   if (!table) return false
   const width = normalizeWidth(table.header, table.rows)
   const targetRow = Math.max(0, Math.min(row, table.rows.length))
   const targetCol = Math.max(0, Math.min(col, width - 1))
-  const clean = value.replace(/\|/g, "").replace(/\s+/g, " ").trim()
+  const clean = cellSource(value)
   const header = [...table.header]
   const rows = table.rows.map((item) => [...item])
+  if (append) rows.push(Array(width).fill(""))
   if (targetRow === 0) header[targetCol] = clean
   else rows[targetRow - 1][targetCol] = clean
   applyTable(view, table, header, table.aligns, rows, { row: targetRow, col: targetCol })

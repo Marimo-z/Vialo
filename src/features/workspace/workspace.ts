@@ -25,7 +25,7 @@ import {
   normalizeMonoFont,
 } from "../settings/appearance"
 import { documents, type Doc } from "../../shared/docs"
-import { editorBridge } from "../editor/bridge"
+import { editorBridge, flushCell } from "../editor/bridge"
 import { decodeFragment, parseOutline } from "../editor/outline"
 import { bindLocaleReader, languageChoices, loadPacks, t } from "../../shared/i18n"
 import {
@@ -634,6 +634,7 @@ export function toggleAutoSave() {
 export async function saveActive() {
   const tab = activeTab()
   if (!tab || tab.id === GUIDE_ID) return
+  await flushCell(tab.id)
   if (!tab.path) {
     await saveActiveAs()
     return
@@ -649,6 +650,7 @@ export async function saveActive() {
 export async function saveActiveAs() {
   const tab = activeTab()
   if (!tab || tab.id === GUIDE_ID) return false
+  await flushCell(tab.id)
   return documentWrites.run(tab.id, () => saveAs(tab.id))
 }
 
@@ -711,6 +713,8 @@ async function saveAs(id: string) {
 }
 
 async function confirmCloseDirty(id: string): Promise<boolean> {
+  const pending = flushCell(id)
+  if (pending) await pending
   await documentWrites.settle(id)
   if (!documents.isDirty(id)) return true
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
@@ -804,6 +808,8 @@ export async function closeTabsToRight(id: string) {
 }
 
 export async function closeSavedTabs() {
+  const pending = flushCell()
+  if (pending) await pending
   for (const tab of [...useWorkspace.getState().tabs]) {
     if (documents.isDirty(tab.id)) continue
     if (!(await closeTab(tab.id))) break
@@ -817,6 +823,8 @@ export async function closeAllTabs() {
 }
 
 export async function activateTab(id: string) {
+  const pending = flushCell()
+  if (pending) await pending
   if (useWorkspace.getState().activeId === id) return
   useWorkspace.getState().setActive(id)
   syncWindowTitle()
@@ -1326,6 +1334,8 @@ async function saveBeforeExit(id: string): Promise<boolean> {
 }
 
 export async function prepareToQuit(): Promise<boolean> {
+  const pending = flushCell()
+  if (pending) await pending
   let ready = false
   try {
     for (;;) {

@@ -23,7 +23,7 @@ import { editorBridge } from "./bridge"
 import { fenceLangPicker } from "./fenceLangPicker"
 import { fenceAt } from "./format"
 import { htmlEditField } from "./htmlEdit"
-import { tableAction, tableEditField } from "./tableOps"
+import { positionForTableCell, tableAction, tableEditField } from "./tableOps"
 import { tableToolbar } from "./tableToolbar"
 import {
   defaultPreviewOptions,
@@ -34,8 +34,8 @@ import {
   type PreviewOptions,
 } from "./livePreview"
 import { findHighlight } from "./find"
-import { smartPasteForSelection } from "./smartPaste"
-import { pairFences, writingKeys } from "./writing"
+import { smartPasteForSelection, webPaste } from "./smartPaste"
+import { inCode, pairFences, writingKeys } from "./writing"
 import { typewriterExtension } from "./typewriter"
 
 export const liveCompartment = new Compartment()
@@ -94,7 +94,11 @@ export function behaviorExtensions(autoPairOn: boolean, smartPasteOn: boolean): 
           const text = event.clipboardData?.getData("text/plain")
           if (!text) return false
           const selection = view.state.selection.main
-          const next = smartPasteForSelection(view.state, text)
+          const html = event.clipboardData?.getData("text/html")
+          const web = html && !text.includes("\t") && selection.empty && !inCode(view.state, selection.head)
+            && view.dom.classList.contains("is-live") && !view.state.doc.lineAt(selection.head).text.trim()
+            ? webPaste(html) : null
+          const next = web ?? smartPasteForSelection(view.state, text)
           if (!next) return false
           event.preventDefault()
           view.dispatch({
@@ -186,6 +190,7 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
     htmlEditField,
     findHighlight(),
     liveCompartment.of(livePreview()),
+    EditorView.scrollMargins.of(view => ({ bottom: Math.min(80, view.scrollDOM.clientHeight * .15) })),
     imageCompartment.of(imageExtensions("")),
     gutterCompartment.of([]),
     appearanceCompartment.of(EditorView.editorAttributes.of({ class: "is-live" })),
@@ -267,11 +272,13 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
       },
       contextmenu(event, view) {
         event.preventDefault()
-        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+        const cell = event.target instanceof Element ? event.target.closest<HTMLElement>(".vp-table-wrap [data-col]") : null
+        const pos = cell ? positionForTableCell(view.state.doc, Number(cell.closest<HTMLElement>("[data-table-from]")?.dataset.tableFrom),
+          Number(cell.dataset.row), Number(cell.dataset.col)) : view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos != null) {
           const line = view.state.doc.lineAt(pos)
           const selection = view.state.selection.main
-          if (selection.empty || pos < selection.from || pos > selection.to) {
+          if (cell || selection.empty || pos < selection.from || pos > selection.to) {
             view.dispatch({ selection: { anchor: Math.min(Math.max(pos, line.from), line.to) } })
           }
         }
@@ -280,7 +287,8 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
           x: event.clientX,
           y: event.clientY,
           fence: fenceAt(view, head),
-          spelling: spellingAt(view, pos ?? head),
+          table: !!cell,
+          spelling: cell ? undefined : spellingAt(view, pos ?? head),
         })
         return true
       },

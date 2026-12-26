@@ -1,3 +1,4 @@
+import { tableEditEffect } from "./tableOps"
 import { syntaxTree } from "@codemirror/language"
 import { EditorSelection, type ChangeSet, type Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
@@ -303,11 +304,27 @@ export function insertMathBlock(view: EditorView): boolean {
 export function insertTable(view: EditorView): boolean {
   if (!canEdit(view)) return false
   const selection = view.state.selection.main
-  const insert = "|  |  |\n| --- | --- |\n|  |  |\n"
+  const { doc } = view.state
+  // Isolate the table so adjacent paragraphs cannot become headers or rows.
+  const before = doc.sliceString(Math.max(0, selection.from - 2), selection.from)
+  const after = doc.sliceString(selection.to, selection.to + 2)
+  const prefix = !before || before === "\n" || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"
+  const suffix = !after || after.startsWith("\n") ? "\n" : "\n\n"
+  const start = selection.from + prefix.length
+  const insert = prefix + "|  |  |\n| --- | --- |\n|  |  |" + suffix
   view.dispatch({
     changes: { from: selection.from, to: selection.to, insert },
-    selection: { anchor: selection.from + 2 },
+    selection: { anchor: start + 2 },
+    scrollIntoView: true,
+    userEvent: "input.format",
   })
+  // The cell must be mounted before the focus painter can activate it.
+  if (view.dom.classList.contains("is-live")) {
+    view.dispatch({
+      selection: { anchor: start + 2 },
+      effects: tableEditEffect.of({ from: start, row: 0, col: 0 }),
+    })
+  }
   return true
 }
 

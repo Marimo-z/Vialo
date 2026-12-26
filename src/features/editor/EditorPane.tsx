@@ -37,7 +37,7 @@ import {
   toggleStrike,
   toggleTask,
 } from "./format"
-import type { PreviewOptions } from "./livePreview"
+import { commitPendingTable, type PreviewOptions } from "./livePreview"
 import { tableEditEffect } from "./tableOps"
 import { recordJump } from "../workspace/navigation"
 import { createState, editorExtensions, modeEffects, spellcheckCompartment, spellcheckExtension } from "./setup"
@@ -89,11 +89,13 @@ function createHandle(parent: HTMLElement): EditorHandle {
 
   return {
     view,
+    commitCell: () => commitPendingTable(view),
     getDocument() {
       return currentId ? { id: currentId, generation: generations.get(currentId) ?? 0 } : null
     },
     open(spec: OpenSpec) {
       const switching = spec.id !== currentId
+      if (switching && currentId) commitPendingTable(view)
       const restoreFocus = switching && !document.activeElement?.matches("input, textarea, [contenteditable=true]:not(.cm-content), [role=dialog] *")
       if (switching && currentId === GUIDE_ID && generations.has(currentId)) guidePosition(currentId, view)
       if (currentId) rememberScroll(currentId)
