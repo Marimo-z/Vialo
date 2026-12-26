@@ -58,12 +58,6 @@ where
     }
 }
 
-fn allow_assets(app: &AppHandle, directory: &Path) -> Result<(), String> {
-    app.asset_protocol_scope()
-        .allow_directory(directory, true)
-        .map_err(|error| error.to_string())
-}
-
 fn owning_root(state: &AppState, path: &Path) -> Result<Option<PathBuf>, String> {
     let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
     Ok(roots
@@ -84,7 +78,6 @@ pub(crate) fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Resul
             roots.push(canonical.clone());
         }
     }
-    allow_assets(app, &canonical)?;
     let roots = state.roots.lock().map_err(|_| "lock".to_string())?.clone();
     watcher::watch_roots(app, state, &roots)?;
     settings::remember_root(app, &canonical)?;
