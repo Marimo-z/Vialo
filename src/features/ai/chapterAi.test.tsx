@@ -39,7 +39,7 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 let scrolled: string[]
 let handlers: Parameters<typeof stream.start>[2][]
-let dispose: ReturnType<typeof vi.fn>
+let dispose: ReturnType<typeof vi.fn<() => void>>
 
 beforeEach(async () => {
   vi.spyOn(api, "isAlwaysOnTop").mockResolvedValue(false)
@@ -402,12 +402,12 @@ it("keeps the window pin accessible with no open files and reflects native failu
   const toggle = vi.spyOn(api, "setAlwaysOnTop").mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error())
   const pin = host.querySelector<HTMLButtonElement>(".menubar .icon-button")!
   await vi.waitFor(() => expect(pin.disabled).toBe(false))
-  expect(pin.style.background).toBe("transparent")
+  expect(getComputedStyle(pin).backgroundColor).toBe("rgba(0, 0, 0, 0)")
   pin.click()
   await vi.waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("true"))
   flushSync(() => useWorkspace.setState({ activeId: null, tabs: [] }))
   expect(pin.isConnected).toBe(true)
-  expect(pin.style.background).toBe("transparent")
+  expect(getComputedStyle(pin).backgroundColor).toBe("rgba(0, 0, 0, 0)")
   expect(pin.style.color).toBe("var(--accent)")
   pin.click()
   await vi.waitFor(() => expect(useWorkspace.getState().toast).toBe(t("commandFailed")))
