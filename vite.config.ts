@@ -46,6 +46,11 @@ export default defineConfig({
       },
     },
   ],
+  optimizeDeps: {
+    // Let Vite handle the local ELK wrapper's worker URL outside esbuild.
+    exclude: ["elkjs/lib/elk.bundled.js"],
+    include: ["elkjs/lib/elk-api.js"],
+  },
   resolve: {
     dedupe: ["katex"],
     alias: {
