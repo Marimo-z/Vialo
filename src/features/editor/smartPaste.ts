@@ -1,5 +1,5 @@
 import type { EditorState } from "@codemirror/state"
-import { serializeTable, sheetRows } from "./tableOps"
+import { nestedTableInsert, parseTableSource, serializeTable, sheetRows } from "./tableOps"
 import { inCode } from "./writing"
 
 export function isUrl(text: string): boolean {
@@ -46,7 +46,29 @@ export function smartPasteForSelection(state: EditorState, text: string) {
   const after = state.doc.sliceString(to, state.doc.lineAt(to).to)
   // Preserve a link destination, including the selected "url" placeholder from Ctrl+K.
   if (/\]\([^)]*$/.test(before) || /<$/.test(before) && /^>/.test(after)) return null
-  if (text.trim().includes("\n") && (before || after)) return null
+  if (text.trim().includes("\n") && (before || after)) {
+    if (after || from !== to) return null
+    const raw = text.replace(/\r\n?/g, "\n").trimEnd()
+    const grid = sheetRows(text)
+    const table = grid && grid.length > 1 ? serializeTable(grid[0], [], grid.slice(1))
+      : raw.split("\n").every(line => /^\s*\|/.test(line)) && parseTableSource(raw) ? raw : null
+    if (table) {
+      const nested = nestedTableInsert(state, table)
+      return nested ? nested.text + "\n" : null
+    }
+    // Pasting short phrases into an empty item should not add a second marker.
+    const item = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-+*]|(\d{1,9})[.)])([ \t]+)(\[[ xX]\][ \t]+)?$/.exec(before)
+    if (!item || /[\t|]/.test(text)) return null
+    const list = formatSmartPaste(text, "")
+    if (!list?.startsWith("- ")) return null
+    const [, indent, marker, number, space, task] = item
+    return list.split("\n").map((line, index) => {
+      const content = line.slice(2)
+      if (!index) return content
+      const next = number ? String(Number(number) + index) + marker.slice(-1) : marker
+      return indent + next + space + (task ? "[ ] " : "") + content
+    }).join("\n")
+  }
   return formatSmartPaste(text, state.doc.sliceString(from, to))
 }
 

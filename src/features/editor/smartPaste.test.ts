@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { formatSmartPaste, isUrl } from "./smartPaste"
+import { EditorState } from "@codemirror/state"
+import { formatSmartPaste, isUrl, smartPasteForSelection } from "./smartPaste"
 
 describe("smartPaste", () => {
   it("detects urls", () => {
@@ -38,3 +39,27 @@ describe("smartPaste", () => {
 it.each(["alpha\n\nbeta", "  a\n  b", "~~~ts\nx\n~~~", "![alt](a.png)\ntext", "Title\n==="])(
   "preserves structured text %s", (source) => expect(formatSmartPaste(source, "")).toBeNull(),
 )
+
+it.each([["3. 计划", "   "], ["> - 审核", ">   "], ["- [ ] 任务", "  "]])("keeps spreadsheet rows under %s", (doc, prefix) => {
+  const state = EditorState.create({ doc, selection: { anchor: doc.length } })
+  const result = smartPasteForSelection(state, "名称\t数量\r\n甲|乙\t2")
+  const rows = result!.trimEnd().split("\n").slice(-3)
+  expect(rows.every(row => row.startsWith(prefix + "|"))).toBe(true)
+  expect(rows[2]).toContain("甲\\|乙")
+})
+
+it.each([
+  ["   - ", "甲\n   - 乙"],
+  ["> 9) ", "甲\n> 10) 乙"],
+  ["  * [x] ", "甲\n  * [ ] 乙"],
+])("continues an empty list marker %s for short pasted items", (doc, expected) => {
+  const state = EditorState.create({ doc, selection: { anchor: doc.length } })
+  expect(smartPasteForSelection(state, "甲\n乙")).toBe(expected)
+  expect(smartPasteForSelection(state, "甲。\n乙。")).toBeNull()
+})
+
+it("preserves Markdown cells and quote depth when pasting a pipe table", () => {
+  const doc = "> > "
+  const state = EditorState.create({ doc, selection: { anchor: doc.length } })
+  expect(smartPasteForSelection(state, "| A |\n| --- |\n| **B** |")).toBe("| A |\n> > | --- |\n> > | **B** |\n")
+})

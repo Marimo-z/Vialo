@@ -16,6 +16,28 @@ export const pairFences = Facet.define<boolean, boolean>({ combine: (values) => 
 
 const continueMarkdown = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 
+// Backspace clears the entire empty item. Enter follows the Markdown list hierarchy.
+const emptyItem = /^((?:[ \t]*>[ \t]?)*)[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+(?:\[[xX ]\][ \t]*)?$/
+
+function exitEmptyItem(view: EditorView, backward: boolean) {
+  const { head } = view.state.selection.main
+  const line = view.state.doc.lineAt(head)
+  if (head !== line.to && !(backward && head === line.from)) return false
+  const match = emptyItem.exec(line.text)
+  if (!match) return false
+  // Let CodeMirror restore the parent marker and renumber following siblings.
+  if (!backward && continueMarkdown(view)) return true
+  const from = line.from + match[1].length
+  view.dispatch({
+    changes: { from, to: line.to },
+    selection: { anchor: from },
+    annotations: isolateHistory.of("full"),
+    userEvent: backward ? "delete.backward" : "input",
+    scrollIntoView: true,
+  })
+  return true
+}
+
 function insertBreak(view: EditorView, insert: string) {
   const { from, to } = view.state.selection.main
   view.dispatch({
@@ -70,6 +92,7 @@ function enter(view: EditorView) {
     }
   }
   if (inCode(state, selection.head, live)) return false
+  if (live && exitEmptyItem(view, false)) return true
 
   // Continue the owning list after one or more hard-wrapped lines.
   if (live && prefix.trim() && selection.head === line.to && line.number > 1 && !inParagraph(state, selection.head)) {
@@ -117,7 +140,7 @@ function hardBreak(view: EditorView) {
   if (state.readOnly || view.composing || !empty || state.selection.ranges.length !== 1 || inCode(state, from, view.dom.classList.contains("is-live"))) return false
   const line = state.doc.lineAt(from)
   const before = line.text.slice(0, from - line.from)
-  if (view.dom.classList.contains("is-live") && /^(?: {0,3}> ?)*[ \t]*(?:[-+*]|\d+[.)])\s+(?:\[[xX ]\]\s+)?$/.test(line.text)) return true
+  if (view.dom.classList.contains("is-live") && emptyItem.test(line.text)) return true
   if (!before.trim()) return false
   const quote = /^(?: {0,3}> ?)*/.exec(before)![0]
   if (view.dom.classList.contains("is-live") && /^ {0,3}#{1,6}\s/.test(before.slice(quote.length))) {
@@ -155,6 +178,7 @@ function eraseBreak(view: EditorView, backward: boolean) {
     return backward ? erase(head - 4, head) : erase(head, head + 4)
   }
   if (backward) {
+    if (exitEmptyItem(view, true)) return true
     const heading = /^ {0,3}#{1,6}[ \t]+/.exec(line.text)
     if (heading && (head === line.from || before === heading[0])) return erase(line.from, line.from + heading[0].length)
     const quote = /^ {0,3}> ?/.exec(line.text)

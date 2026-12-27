@@ -18,6 +18,7 @@ import { isTocLine, parseOutline, renderToc, type AnchoredHeading } from "./outl
 import { useWorkspace } from "../workspace/store"
 import {
   findTableAt,
+  tableEnd,
   parseTableSource,
   positionForTableCell,
   renderTableCellHtml,
@@ -600,6 +601,11 @@ class TableWidget extends WidgetType {
     wrap.className = this.readOnly ? "vp-table-wrap is-readonly" : "vp-table-wrap"
     if (this.readOnly) wrap.tabIndex = -1
     wrap.dataset.tableFrom = String(this.from)
+    const prefix = view.state.sliceDoc(view.state.doc.lineAt(this.from).from, this.from)
+    if (prefix) {
+      wrap.style.setProperty("--table-inset", `min(${prefix.replace(/\t/g, "    ").length}ch, 30%)`)
+      if (prefix.includes(">")) wrap.classList.add("is-quoted")
+    }
     const parsed = parseTableSource(this.source)
     if (!parsed) {
       wrap.textContent = this.source
@@ -636,7 +642,7 @@ class TableWidget extends WidgetType {
       return { row, col }
     }
     const selectCell = (row: number, col: number, edit: boolean) => {
-      const pos = positionForTableCell(view.state.doc, this.from, row, col)
+      const pos = positionForTableCell(view.state, this.from, row, col)
       dispatchTableStable(view, {
         selection: { anchor: pos },
         effects: edit ? tableEditEffect.of({ from: this.from, row, col }) : tableEditEffect.of(null),
@@ -663,10 +669,10 @@ class TableWidget extends WidgetType {
       if (Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top
       if (next) {
         queueMicrotask(() => {
-          const table = findTableAt(view.state.doc, view.state.selection.main.head)
+          const table = findTableAt(view.state, view.state.selection.main.head)
           if (!table || table.from !== this.from) return
           const from = table.from
-          dispatchTableStable(view, { selection: { anchor: positionForTableCell(view.state.doc, from, next.row, next.col) }, effects: tableEditEffect.of({ from, row: next.row, col: next.col }) })
+          dispatchTableStable(view, { selection: { anchor: positionForTableCell(view.state, from, next.row, next.col) }, effects: tableEditEffect.of({ from, row: next.row, col: next.col }) })
         })
       } else {
         dispatchTableStable(view, { effects: tableEditEffect.of(null) })
@@ -1028,7 +1034,7 @@ function docHasDollar(doc: EditorState["doc"]): boolean {
 /** Highlight the caret cell without rebuilding table decorations. */
 function paintTableFocus(view: EditorView) {
   const selection = view.state.selection.main
-  const focus = selection.empty ? findTableAt(view.state.doc, selection.head) : null
+  const focus = selection.empty ? findTableAt(view.state, selection.head) : null
   const edit = view.state.field(tableEditField, false)
   for (const wrap of view.contentDOM.querySelectorAll(".vp-table-wrap")) {
     if (!(wrap instanceof HTMLElement)) continue
@@ -1038,7 +1044,7 @@ function paintTableFocus(view: EditorView) {
     wrap.classList.remove("is-active")
     wrap.classList.toggle("is-media-on", on)
     wrap.classList.toggle("is-block-selected", !selection.empty && selection.from <= from &&
-      selection.to >= (findTableAt(view.state.doc, from)?.to ?? from))
+      selection.to >= (findTableAt(view.state, from)?.to ?? from))
     for (const cell of wrap.querySelectorAll("th, td")) {
       if (!(cell instanceof HTMLElement)) continue
       const row = Number(cell.dataset.row ?? "-1")
@@ -1049,7 +1055,7 @@ function paintTableFocus(view: EditorView) {
     if (!Number.isFinite(from)) continue
     const source = view.state.doc.sliceString(
       from,
-      findTableAt(view.state.doc, from)?.to ?? from,
+      findTableAt(view.state, from)?.to ?? from,
     )
     const focusCell = syncTableEditing(wrap, view, {
       from,
@@ -1477,12 +1483,15 @@ function build(state: EditorState): DecorationSet {
       // Cell edit chrome is painted by TableFocusPainter — keep editing out of eq()
       // so clicking cells does not remount the widget.
       if (node.name === "Table") {
+        const to = tableEnd(doc, node.from, node.to)
+        const line = doc.lineAt(node.from)
+        const prefix = line.text.slice(0, node.from - line.from)
         replaces.push({
-          from: node.from,
-          to: node.to,
+          from: /^[\s>]*$/.test(prefix) ? line.from : node.from,
+          to,
           deco: Decoration.replace({
             widget: new TableWidget(
-              doc.sliceString(node.from, node.to),
+              doc.sliceString(node.from, to),
               node.from,
               null,
               readingOnly,
@@ -1757,11 +1766,11 @@ function moveCell(view: EditorView, dy: number, dx: number) {
   const { state } = view
   if (view.composing || isReadingOnly(state) || !state.selection.main.empty || state.field(tableEditField)) return false
   const head = state.selection.main.head
-  const table = findTableAt(state.doc, head)
+  const table = findTableAt(state, head)
   if (!table || head > table.to || !view.contentDOM.querySelector('[data-table-from="' + table.from + '"]')) return false
   const row = table.row + dy, col = table.col + dx
   if (row < 0 || row > table.rows.length || col < 0 || col >= table.header.length) return false
-  view.dispatch({ selection: { anchor: positionForTableCell(state.doc, table.from, row, col) } })
+  view.dispatch({ selection: { anchor: positionForTableCell(state, table.from, row, col) } })
   view.contentDOM.querySelector<HTMLElement>(".vp-table-wrap .is-cell-on")?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
   return true
 }

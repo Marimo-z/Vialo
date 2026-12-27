@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { resolveCodeLanguage } from "./codeHighlight"
 import { editorBridge } from "./bridge"
 import { htmlEditField } from "./htmlEdit"
-import { findTableAt, parseTableSource, serializeTable, tableEditField } from "./tableOps"
+import { deleteTable, setCellValue, positionForTableCell, findTableAt, parseTableSource, serializeTable, tableEditField } from "./tableOps"
 import { commitPendingTable, previewOptionsFacet } from "./livePreview"
 import { editorExtensions, modeEffects, previewOptionsCompartment } from "./setup"
 
@@ -867,4 +867,55 @@ describe("live preview", () => {
     expect(editor.dom.querySelector(".vp-table-wrap")).toBeTruthy()
     expect(editor.dom.textContent).not.toContain("| ---")
   })
+})
+
+it.each([
+  ["1. 计划\n\n", "   ", "2. 后续 | 原文"],
+  ["- [x] 已确认\n\n", "  ", "- 下一项 | 原文"],
+  ["> 引用\n>\n", "> ", "- 外层 | 原文"],
+  ["> 1. 计划\n>\n", ">    ", "> 2. 后续 | 原文"],
+  ["", "> > ", "正文"],
+])("edits a table inside %s%s without absorbing %s", (before, prefix, after) => {
+  const body = ["| A | B |", "| :-- | --: |", "| 甲 | 乙 |"].map(line => prefix + line).join("\n")
+  const source = before + body + "\n" + after
+  const editor = mount(source)
+  const from = source.indexOf("| A")
+  expect(editor.dom.querySelectorAll("th")).toHaveLength(2)
+  expect(editor.dom.querySelector("td:last-child")?.textContent).toBe("乙")
+  expect(positionForTableCell(editor.state, from, 1, 1)).toBe(source.indexOf("乙"))
+  expect(findTableAt(editor.state, source.indexOf(after))).toBeNull()
+  expect(setCellValue(editor, from, 1, 1, "变更", true)).toBe(true)
+  const lines = editor.state.doc.toString().slice(before.length).split("\n")
+  expect(lines.pop()).toBe(after)
+  expect(lines).toHaveLength(4)
+  expect(lines.every(line => line.startsWith(prefix + "|"))).toBe(true)
+  expect(editor.dom.querySelectorAll("tbody tr")).toHaveLength(2)
+  expect(findTableAt(editor.state, editor.state.selection.main.head)?.col).toBe(1)
+  deleteTable(editor, findTableAt(editor.state, from)!)
+  expect(editor.state.doc.toString()).toBe(before + after)
+  undo(editor)
+  expect(editor.state.doc.toString()).toContain("变更")
+})
+
+it("keeps single-column tables editable and excludes fenced examples", () => {
+  const source = "| A |\n| - |\n| x |"
+  const editor = mount(source + "\n\n```md\n" + source + "\n```")
+  expect(editor.dom.querySelectorAll("td")).toHaveLength(1)
+  expect(findTableAt(editor.state, editor.state.doc.toString().lastIndexOf("x"))).toBeNull()
+})
+
+it("appends a quoted task table row with Tab and undoes the edit as one step", async () => {
+  const source = "> - [ ] 计划\n>\n>   | A | B |\n>   | --- | --- |\n>   | x | y |\n> - 继续"
+  const editor = mount(source)
+  const cell = editor.dom.querySelector<HTMLTableCellElement>("td:last-child")!
+  cell.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+  cell.textContent = "甲|乙"
+  cell.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }))
+  await Promise.resolve()
+  expect(editor.state.doc.toString()).toContain("甲\\|乙")
+  expect(editor.state.doc.line(6).text).toMatch(/^>   \|/)
+  expect(editor.state.doc.line(7).text).toBe("> - 继续")
+  expect(editor.dom.querySelector("tbody tr:last-child td:first-child.is-editing")).toBeTruthy()
+  undo(editor)
+  expect(editor.state.doc.toString()).toBe(source)
 })

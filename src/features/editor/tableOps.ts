@@ -1,5 +1,7 @@
+import { syntaxTree, language } from "@codemirror/language"
+import { GFM, parser } from "@lezer/markdown"
 import { isolateHistory } from "@codemirror/commands"
-import { StateEffect, StateField, type Text } from "@codemirror/state"
+import { StateEffect, StateField, type EditorState, type Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
 import MarkdownIt from "markdown-it"
 
@@ -40,7 +42,7 @@ export const tableEditField = StateField.define<TableEdit | null>({
     }
     if (transaction.selection) {
       const head = transaction.state.selection.main.head
-      const table = findTableAt(transaction.state.doc, head)
+      const table = findTableAt(transaction.state, head)
       if (!table || head < table.from || head > table.to) return null
     }
     return value
@@ -59,13 +61,29 @@ export type MdTable = {
   col: number
 }
 
-function isSepLine(text: string): boolean {
-  return /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(text.trim())
+const markdownParser = parser.configure(GFM)
+
+// A table belongs to the item body, not to the checkbox or number itself.
+export function nestedTableInsert(state: EditorState, source: string) {
+  const { head, empty } = state.selection.main
+  const line = state.doc.lineAt(head)
+  if (!empty || head !== line.to) return null
+  const match = /^((?:[ \t]*>[ \t]?)*)([ \t]*)(?:([-+*]|\d{1,9}[.)])([ \t]+))?/.exec(line.text)!
+  const [, quote, indent, marker, space] = match
+  if (!quote && !marker) return null
+  const prefix = quote + indent + (marker ? " ".repeat(marker.length + space.length) : "")
+  const lead = line.text === match[0] ? "" : "\n" + quote.trimEnd() + "\n" + prefix
+  return { text: lead + source.split("\n").join("\n" + prefix), offset: lead.length }
 }
 
-function isPipeLine(text: string): boolean {
-  const trimmed = text.trim()
-  return trimmed.includes("|") && !trimmed.startsWith("```")
+// The first row starts at the syntax node. Subsequent rows include container markup.
+function continuation(line: string) {
+  return /^[ \t>]+/.exec(line)?.[0] ?? ""
+}
+
+function rowContent(line: string, prefix: string) {
+  if (line.startsWith(prefix)) return line.slice(prefix.length)
+  return prefix.includes(">") ? line.slice(continuation(line).length) : line.trimStart()
 }
 
 // GFM treats a pipe after an odd run of backslashes as cell content.
@@ -116,32 +134,39 @@ export type ParsedTableSource = {
 
 /** Parse a markdown pipe-table string into header / aligns / body rows. */
 export function parseTableSource(source: string): ParsedTableSource | null {
-  const lines = source.split("\n").map((line) => line.trim()).filter(Boolean)
+  const raw = source.split("\n")
+  const prefix = continuation(raw[1] ?? "")
+  const lines = raw.map(line => rowContent(line, prefix).trim()).filter(Boolean)
   if (lines.length < 2 || !lines[0].includes("|")) return null
-  if (!isSepLine(lines[1])) return null
+  const separators = splitRow(lines[1])
+  if (!lines[1].includes("|") || !separators.every(cell => /^:?-+:?$/.test(cell))) return null
   const header = splitRow(lines[0])
-  if (!header.length) return null
-  const aligns = fitRow(splitRow(lines[1]).map(parseAlign), header.length).map((item) => (item as ColAlign) || "none")
+  if (!header.length || separators.length !== header.length) return null
+  const aligns = separators.map(parseAlign)
   const rows = lines.slice(2).map((line) => fitRow(splitRow(line), header.length))
   return { header, aligns, rows }
 }
 
 /** Map a visual table cell to a caret position inside the matching source cell. */
-export function positionForTableCell(doc: Text, tablePos: number, row: number, col: number): number {
-  const table = findTableAt(doc, tablePos)
+function cellOffset(line: string, col: number) {
+  let offset = cellStart(line, col)
+  while (offset < line.length && line[offset] === " ") offset++
+  return Math.min(offset, line.length)
+}
+
+export function positionForTableCell(input: EditorState | Text, tablePos: number, row: number, col: number): number {
+  const table = findTableAt(input, tablePos)
   if (!table) return tablePos
-  const width = normalizeWidth(table.header, table.rows)
-  const targetRow = Math.max(0, Math.min(row, table.rows.length))
-  const targetCol = Math.max(0, Math.min(col, width - 1))
-  const text = doc.sliceString(table.from, table.to)
-  const lines = text.split("\n")
-  const lineIndex = targetRow === 0 ? 0 : targetRow + 1 // skip separator
-  const line = lines[Math.min(lineIndex, lines.length - 1)] ?? ""
-  let anchor = table.from
-  for (let index = 0; index < Math.min(lineIndex, lines.length); index += 1) anchor += lines[index].length + 1
-  let offset = cellStart(line, targetCol)
-  while (offset < line.length && line[offset] === " ") offset += 1
-  return anchor + Math.min(offset, line.length)
+  const doc = "doc" in input ? input.doc : input
+  const first = doc.lineAt(table.from)
+  const index = Math.max(0, Math.min(row, table.rows.length))
+  const line = doc.line(first.number + (index ? index + 1 : 0))
+  const content = index ? rowContent(line.text, docPrefix(doc, table)) : line.text.slice(table.from - first.from)
+  return line.to - content.length + cellOffset(content, Math.max(0, Math.min(col, table.header.length - 1)))
+}
+
+function docPrefix(doc: Text, table: MdTable) {
+  return continuation(doc.line(doc.lineAt(table.from).number + 1).text)
 }
 
 function alignToken(align: ColAlign, width = 3): string {
@@ -190,87 +215,58 @@ function columnAt(lineText: string, offsetInLine: number): number {
   return Math.max(0, boundaries.length - Number(lineText.trimStart().startsWith("|")))
 }
 
-export function findTableAt(doc: Text, pos: number): MdTable | null {
-  if (doc.length === 0) return null
-  const startLine = doc.lineAt(Math.max(0, Math.min(pos, doc.length)))
-  if (!isPipeLine(startLine.text) && pos > 0) {
-    const prev = doc.lineAt(Math.max(0, pos - 1))
-    if (!isPipeLine(prev.text)) return null
+// GFM accepts trailing prose as implicit single-cell rows. Keep that text
+// outside the editable widget so rewriting or deleting it cannot swallow prose.
+export function tableEnd(doc: Text, from: number, end: number) {
+  const separator = doc.lineAt(from).number + 1
+  let last = doc.lineAt(end)
+  while (last.number > separator && !last.text.includes("|")) last = doc.line(last.number - 1)
+  return last.to
+}
+
+// Use the same GFM boundaries as live preview. A pipe in a neighboring list
+// item, quote or code fence must never extend the editable table range.
+export function findTableAt(input: EditorState | Text, pos: number): MdTable | null {
+  const state = "doc" in input ? input : null
+  const doc = "doc" in input ? input.doc : input
+  if (pos < 0 || pos > doc.length || !doc.length) return null
+  const tree = state?.facet(language) ? syntaxTree(state) : markdownParser.parse(doc.toString())
+  const at = (side: 1 | -1) => {
+    let node = tree.resolve(pos, side)
+    while (node.name !== "Table" && node.parent) node = node.parent
+    return node.name === "Table" ? node : null
   }
-
-  let lineNo = doc.lineAt(Math.max(0, Math.min(pos, doc.length))).number
-  if (!isPipeLine(doc.line(lineNo).text)) {
-    if (lineNo > 1 && isPipeLine(doc.line(lineNo - 1).text)) lineNo -= 1
-    else return null
-  }
-
-  let top = lineNo
-  while (top > 1 && isPipeLine(doc.line(top - 1).text)) top -= 1
-  let bottom = lineNo
-  while (bottom < doc.lines && isPipeLine(doc.line(bottom + 1).text)) bottom += 1
-
-  const block: { number: number; text: string }[] = []
-  for (let number = top; number <= bottom; number += 1) {
-    block.push({ number, text: doc.line(number).text })
-  }
-  if (block.length < 2) return null
-
-  let sepIndex = block.findIndex((line) => isSepLine(line.text))
-  if (sepIndex < 0) return null
-  if (sepIndex === 0) {
-    // Rare: caret on separator with header above already included
-    return null
-  }
-
-  const header = splitRow(block[sepIndex - 1].text)
-  const aligns = splitRow(block[sepIndex].text).map(parseAlign)
-  const rows = block.slice(sepIndex + 1).map((line) => splitRow(line.text))
-  if (!header.length) return null
-
-  const from = doc.line(block[sepIndex - 1].number).from
-  const last = block[block.length - 1]
-  const to = doc.line(last.number).to
-
-  const caretLine = doc.lineAt(Math.max(from, Math.min(pos, to)))
-  const relative = block.findIndex((line) => line.number === caretLine.number)
-  let row = 0
-  if (relative < sepIndex) row = 0
-  else if (relative === sepIndex) row = 0
-  else row = relative - sepIndex
-  const col = Math.min(
-    Math.max(header.length, ...rows.map((item) => item.length)) - 1,
-    columnAt(caretLine.text, Math.max(0, pos - caretLine.from)),
-  )
-
-  return {
-    from,
-    to,
-    header,
-    aligns: fitRow(aligns, header.length).map((item) => (item as ColAlign) || "none"),
-    rows: rows.map((item) => fitRow(item, header.length)),
-    row: Math.max(0, Math.min(row, rows.length)),
-    col: Math.max(0, col),
-  }
+  const node = at(1) ?? at(-1)
+  if (!node) return null
+  const from = node.from
+  const to = tableEnd(doc, from, node.to)
+  if (pos > to) return null
+  const first = doc.lineAt(from)
+  const caret = doc.lineAt(pos)
+  const parsed = parseTableSource(doc.sliceString(from, to))
+  if (!parsed) return null
+  const prefix = continuation(doc.line(first.number + 1).text)
+  const content = caret.number === first.number ? caret.text.slice(from - first.from) : rowContent(caret.text, prefix)
+  const col = columnAt(content, pos - (caret.to - content.length))
+  const row = Math.max(0, caret.number - first.number - 1)
+  return { from, to, ...parsed, row, col: Math.min(col, parsed.header.length - 1) }
 }
 
 function applyTable(view: EditorView, table: MdTable, header: string[], aligns: ColAlign[], rows: string[][], prefer: { row: number; col: number }) {
-  const text = serializeTable(header, aligns, rows)
+  const prefix = docPrefix(view.state.doc, table)
+  const lines = serializeTable(header, aligns, rows).split("\n")
+  const text = lines.join("\n" + prefix)
   const width = normalizeWidth(header, rows)
   const targetRow = Math.max(0, Math.min(prefer.row, rows.length))
   const targetCol = Math.max(0, Math.min(prefer.col, width - 1))
-  // Place caret roughly in the chosen cell of the serialized table.
-  const lines = text.split("\n")
-  const lineIndex = targetRow === 0 ? 0 : targetRow + 1 // skip separator
-  const line = lines[Math.min(lineIndex, lines.length - 1)] ?? ""
-  let anchor = table.from
-  for (let index = 0; index < Math.min(lineIndex, lines.length); index += 1) anchor += lines[index].length + 1
-  let offset = cellStart(line, targetCol)
-  while (offset < line.length && line[offset] === " ") offset += 1
+  const index = targetRow ? targetRow + 1 : 0
+  const anchor = table.from + text.length - lines.slice(index).join("\n" + prefix).length
+    + cellOffset(lines[index], targetCol)
   const top = view.scrollDOM.scrollTop
   view.dispatch({
     annotations: isolateHistory.of("full"),
     changes: { from: table.from, to: table.to, insert: text },
-    selection: { anchor: anchor + Math.min(offset, line.length) },
+    selection: { anchor },
     scrollIntoView: false,
   })
   if (Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top
@@ -391,7 +387,7 @@ export function sheetRows(text: string): string[][] | null {
 }
 
 export function pasteCells(view: EditorView, pos: number, row: number, col: number, values: string[][]) {
-  const table = findTableAt(view.state.doc, pos)
+  const table = findTableAt(view.state, pos)
   if (!table || view.state.readOnly) return false
   const grid = [table.header, ...table.rows]
   const width = Math.max(table.header.length, col + values[0].length)
@@ -404,7 +400,7 @@ export function pasteCells(view: EditorView, pos: number, row: number, col: numb
 
 export function setCellValue(view: EditorView, tablePos: number, row: number, col: number, value: string, append = false): boolean {
   if (view.state.readOnly) return false
-  const table = findTableAt(view.state.doc, tablePos)
+  const table = findTableAt(view.state, tablePos)
   if (!table) return false
   const width = normalizeWidth(table.header, table.rows)
   const targetRow = Math.max(0, Math.min(row, table.rows.length))
@@ -425,12 +421,11 @@ export function formatTable(view: EditorView, table: MdTable): boolean {
 }
 
 export function deleteTable(view: EditorView, table: MdTable): boolean {
-  const before = table.from > 0 ? view.state.doc.sliceString(table.from - 1, table.from) : ""
-  const after = table.to < view.state.doc.length ? view.state.doc.sliceString(table.to, table.to + 1) : ""
-  let from = table.from
-  let to = table.to
-  if (before === "\n") from -= 1
-  if (after === "\n") to += 1
+  const doc = view.state.doc
+  const first = doc.lineAt(table.from)
+  // Remove one line break only. Keep adjacent list items on separate lines.
+  const from = first.from
+  const to = Math.min(doc.length, table.to + 1)
   view.dispatch({
     changes: { from, to, insert: "" },
     selection: { anchor: Math.max(0, from) },
@@ -440,7 +435,9 @@ export function deleteTable(view: EditorView, table: MdTable): boolean {
 }
 
 export function copyTable(view: EditorView, table: MdTable): boolean {
-  const text = view.state.doc.sliceString(table.from, table.to)
+  const prefix = docPrefix(view.state.doc, table)
+  const text = view.state.sliceDoc(table.from, table.to).split("\n")
+    .map((line, i) => i ? rowContent(line, prefix) : line).join("\n")
   void navigator.clipboard.writeText(text)
   return true
 }
@@ -479,7 +476,7 @@ export function tableAction(
 ): boolean {
   // Copy is fine while reading; every mutating table op must respect read-only.
   if (view.state.readOnly && action !== "copy") return false
-  const table = findTableAt(view.state.doc, view.state.selection.main.head)
+  const table = findTableAt(view.state, view.state.selection.main.head)
   if (!table || !canTableAction(table, action)) return false
   switch (action) {
     case "rowAbove":

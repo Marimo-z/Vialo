@@ -1184,11 +1184,17 @@
 .preview-pane li > :is(ul, ol) { margin-top: .3em; }
 .preview-pane ul { list-style-type: disc; }
 .preview-pane li::marker { color: var(--ink); }
-.preview-pane li:has(> input[type="checkbox"]:first-child) {
+.preview-pane ul > li:has(> input[type="checkbox"]:first-child, > p:first-child > input[type="checkbox"]:first-child) {
+  list-style: none;
+  margin-inline-start: -1.35em;
+}
+.preview-pane li:has(> input[type="checkbox"]:first-child),
+.preview-pane li > p:first-child:has(> input[type="checkbox"]:first-child) {
   padding-inline-start: 1.35em;
   text-indent: -1.35em;
 }
-.preview-pane li > input[type="checkbox"] { margin: 0; width: 1em; height: 1em; }
+.preview-pane li > :is(ul, ol, .md-table-wrap, blockquote, pre) { text-indent: 0; }
+.preview-pane li input[type="checkbox"] { margin: 0; width: 1em; height: 1em; }
 .preview-pane code { font-family: var(--font-mono); }
 .preview-pane pre { line-height: 1.55; }
 /* Keep display:table — display:block breaks column stretch and clips the
@@ -1457,6 +1463,9 @@
 .cm-line.vp-list-task { --task-width: 1.35em; }
 .cm-line.vp-hang-number { --marker-width: max(1.7em, calc(var(--number-width, 1ch) + .9em)); }
 .cm-line.vp-hang-bullet { --marker-width: 1.45em; }
+.cm-line.vp-list-task:has(.vp-task) .vp-bullet { display: none; }
+.cm-line.vp-hang-bullet.vp-list-task:has(.vp-task):has(.vp-bullet) { --marker-width: 0em; }
+.cm-line.vp-quote.vp-list { padding-inline-start: calc(.85em + var(--list-inset, 0em)); }
 .cm-line:is(.vp-hang-number, .vp-hang-bullet) {
   --prefix-width: calc(var(--marker-width) + var(--task-width, 0em));
   padding-left: calc(var(--list-inset, 0em) + var(--prefix-width));
@@ -1861,6 +1870,11 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   padding: .25em 0;
   border: 0;
   background: transparent;
+}
+.vp-table-wrap:not(.is-quoted) { margin-inline-start: var(--table-inset, 0); }
+.vp-table-wrap.is-quoted {
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 68%, var(--line));
+  padding-inline-start: max(.85em, var(--table-inset, 0em));
 }
 .vp-table-wrap table {
   width: 100%;

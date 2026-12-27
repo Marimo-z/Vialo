@@ -94,7 +94,7 @@ class TableToolbarHost {
       read: (view) => {
         if (view.state.readOnly) return null
         const selection = view.state.selection.main
-        const table = findTableAt(view.state.doc, selection.head)
+        const table = findTableAt(view.state, selection.head)
         if (!table) return null
         if (!selection.empty && (selection.from < table.from || selection.to > table.to)) return null
         const box = measureTable(view, table)

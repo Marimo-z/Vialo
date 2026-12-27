@@ -258,11 +258,41 @@ describe("writing shortcuts", () => {
 
   it.each([
     ["body\n\n", "body"], ["body  \n", "body"], ["## title<br>", "## title"],
-    ["- ", ""], ["  - ", "- "],
+    ["- ", ""], ["  - ", ""], ["  - [x] ", ""],
+    ["> > - [ ] ", "> > "], ["> 1) ", "> "],
   ])("erases one live separator in %s", (doc, expected) => {
     const editor = mount(doc, { anchor: doc.length })
     editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
     expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it("still outdents a populated item without removing its marker", () => {
+    const editor = mount("  - 正文", { anchor: 4 })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
+    expect(editor.state.doc.toString()).toBe("- 正文")
+  })
+
+  it.each([
+    ["3. **运维智能体**\n   - 做法\n   - 关键点", ["   - ", "4. ", ""]],
+    ["- 父项\n  - 子项\n    * 内容", ["    * ", "  - ", "- ", ""]],
+    ["- 父项\n  1. 内容", ["  2. ", "- ", ""]],
+    ["- 父项\n  + [x] 完成", ["  + [ ] ", "- ", ""]],
+    ["9) 父项\n   - 子项", ["   - ", "10) ", ""]],
+    ["- [x] 父项\n  - 子项", ["  - ", "- [ ] ", ""]],
+    ["> - 引用", ["> - ", "> ", ""]],
+  ] as const)("steps through parent lists on Enter and clears on Backspace: %s", (source, steps) => {
+    const editor = mount(source, { anchor: source.length })
+    const press = (key: string) => editor.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+    for (const suffix of steps) {
+      press("Enter")
+      expect(editor.state.doc.toString()).toBe(source + "\n" + suffix)
+      expect(editor.state.selection.main.head).toBe(editor.state.doc.length)
+    }
+    editor.dispatch({ changes: { from: source.length + 1, insert: steps[0] },
+      selection: { anchor: source.length + 1 + steps[0].length } })
+    press("Backspace")
+    expect(editor.state.doc.toString()).toBe(source + "\n" + (source.startsWith(">") ? "> " : ""))
   })
 
   it.each([["1. text  \n   next", "2. "], ["- [x] text  \n  next", "- [ ] "]])("continues wrapped %s", (doc, next) => {
@@ -284,4 +314,16 @@ describe("writing shortcuts", () => {
     editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }))
     expect(editor.state.doc.toString()).toBe("> - item  \n>   ")
   })
+})
+
+it.each([
+  ["3. 计划", "\n\n   ", "   "],
+  ["- [ ] 任务", "\n\n  ", "  "],
+  ["> - 目标", "\n>\n>   ", ">   "],
+  ["> ", "", "> "],
+])("inserts a table at the body indentation of %s", (source, lead, indent) => {
+  const editor = mount(source, { anchor: source.length })
+  insertTable(editor)
+  expect(editor.state.doc.toString()).toBe(source + lead + "|  |  |\n" + indent + "| --- | --- |\n" + indent + "|  |  |\n")
+  expect(editor.dom.querySelector("th.is-editing")).toBeTruthy()
 })

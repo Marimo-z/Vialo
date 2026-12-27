@@ -275,7 +275,7 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
       contextmenu(event, view) {
         event.preventDefault()
         const cell = event.target instanceof Element ? event.target.closest<HTMLElement>(".vp-table-wrap [data-col]") : null
-        const pos = cell ? positionForTableCell(view.state.doc, Number(cell.closest<HTMLElement>("[data-table-from]")?.dataset.tableFrom),
+        const pos = cell ? positionForTableCell(view.state, Number(cell.closest<HTMLElement>("[data-table-from]")?.dataset.tableFrom),
           Number(cell.dataset.row), Number(cell.dataset.col)) : view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos != null) {
           const line = view.state.doc.lineAt(pos)

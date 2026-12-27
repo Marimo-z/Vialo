@@ -235,7 +235,7 @@ export function EditorContextMenu() {
   const locked = readOnlyMode || !!view?.state.readOnly
   const selection = view?.state.selection.main
   const selected = selection && !selection.empty
-  const table = view && menu.table ? findTableAt(view.state.doc, view.state.selection.main.head) : null
+  const table = view && menu.table ? findTableAt(view.state, view.state.selection.main.head) : null
   const prose = !locked && !table && !menu.fence
   const mod = /mac/i.test(navigator.platform) ? "⌘" : "Ctrl"
 

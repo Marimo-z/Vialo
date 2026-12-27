@@ -1,4 +1,4 @@
-import { tableEditEffect } from "./tableOps"
+import { nestedTableInsert, tableEditEffect } from "./tableOps"
 import { syntaxTree } from "@codemirror/language"
 import { EditorSelection, type ChangeSet, type Text } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
@@ -310,8 +310,10 @@ export function insertTable(view: EditorView): boolean {
   const after = doc.sliceString(selection.to, selection.to + 2)
   const prefix = !before || before === "\n" || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"
   const suffix = !after || after.startsWith("\n") ? "\n" : "\n\n"
-  const start = selection.from + prefix.length
-  const insert = prefix + "|  |  |\n| --- | --- |\n|  |  |" + suffix
+  const source = "|  |  |\n| --- | --- |\n|  |  |"
+  const nested = nestedTableInsert(view.state, source)
+  const start = selection.from + (nested?.offset ?? prefix.length)
+  const insert = (nested?.text ?? prefix + source) + suffix
   view.dispatch({
     changes: { from: selection.from, to: selection.to, insert },
     selection: { anchor: start + 2 },
