@@ -20,6 +20,8 @@ Dates refer to the original GitHub releases. Each section includes subsequent bu
 
 ## Vialo 1.4.0 · Windows x64 / macOS Universal
 
+**Windows rebuild · 2026-12-27**　The toolbar now includes Undo and Redo, with Ctrl+Shift+Z for Redo. Enter steps out of nested lists one level at a time. Backspace clears an empty item in one step. Editing or pasting tables preserves list and quote nesting. If you already use 1.4.0 on Windows, download the updated installer or portable ZIP. [Build source](https://github.com/Marimo-z/Vialo/commit/0c326ebf5117cbf9d92e956deda9398b69fb3407)
+
 - **Local history**. Name important versions and compare changes line by line. Vialo groups automatic restore points and lets you retry history migration after renaming a file.
 - **Live editing**. Table cells handle wrapping, pasting and saving more reliably. Lists align more consistently, selections near images stay stable, and the context menu offers more copy formats.
 - **English spelling**. Check prose with native dictionaries and switch dictionaries from the status bar or preferences.
@@ -99,8 +101,8 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 | Installer | SHA-256 |
 | --- | --- |
 | [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `0b0a6b4955bf71f42093f9f474918b32a5434a09777531bad1daa9886d0596ae` |
-| [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `2b7469a3d6394506e7e40201f6a8288254ae9a30e8738ca2a51e3401fffb0658` |
-| [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `5235a68dbbacee851e8d2b0f0a376b8a84a3a89cf9c5559b508e3070872e7956` |
+| [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `3095917faa663627be0e09e088626378b373f5a979072f7e6e78d65ad5028f14` |
+| [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `4ceeb9f0f41d189f672a24b9ba0317f0d19fa81f6ab0c6cea086c69879f9ec48` |
 | [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |
 | [Vialo_1.3.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_x64-setup.exe) | `ac505d36db350c575f86e1ae95ca588accb775a15d962c032ad5ceaa543c3295` |
 | [Vialo_1.2.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.2.0/Vialo_1.2.0_universal.dmg) | `973a6a706dde3412e22ce562a4a9b232f309639a734d3ac2a74161eec5827f70` |
