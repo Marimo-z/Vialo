@@ -18,7 +18,7 @@ Dates refer to the original GitHub releases. Each section includes subsequent bu
 
 <a id="v140"></a>
 
-## Vialo 1.4.0 · Windows x64
+## Vialo 1.4.0 · Windows x64 / macOS Universal
 
 - **Local history**. Name important versions and compare changes line by line. Vialo groups automatic restore points and lets you retry history migration after renaming a file.
 - **Live editing**. Table cells handle wrapping, pasting and saving more reliably. Lists align more consistently, selections near images stay stable, and the context menu offers more copy formats.
@@ -98,6 +98,7 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
+| [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `0b0a6b4955bf71f42093f9f474918b32a5434a09777531bad1daa9886d0596ae` |
 | [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `2b7469a3d6394506e7e40201f6a8288254ae9a30e8738ca2a51e3401fffb0658` |
 | [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `5235a68dbbacee851e8d2b0f0a376b8a84a3a89cf9c5559b508e3070872e7956` |
 | [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |

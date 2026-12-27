@@ -18,7 +18,7 @@
 
 <a id="v140"></a>
 
-## Vialo 1.4.0 · Windows x64
+## Vialo 1.4.0 · Windows x64 / macOS Universal
 
 - **本地历史**。为重要版本命名，逐行查看改动。连续的自动恢复点会合并，重命名后未同步的历史可以重试迁移。
 - **实时编辑**。改进表格单元格的换行、粘贴和保存，优化列表缩进、图片附近的选区和预览滚动。右键菜单新增按格式复制选项。
@@ -100,6 +100,7 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `0b0a6b4955bf71f42093f9f474918b32a5434a09777531bad1daa9886d0596ae` |
 | [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `2b7469a3d6394506e7e40201f6a8288254ae9a30e8738ca2a51e3401fffb0658` |
 | [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `5235a68dbbacee851e8d2b0f0a376b8a84a3a89cf9c5559b508e3070872e7956` |
 | [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |
