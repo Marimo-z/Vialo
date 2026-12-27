@@ -21,6 +21,14 @@ function Svg({ children, className }: IconProps & { children: ReactNode }) {
   )
 }
 
+export function IconUndo() {
+  return <Svg><path d="M5.5 2.5 2 6l3.5 3.5M2 6h8a4 4 0 0 1 0 8H6" /></Svg>
+}
+
+export function IconRedo() {
+  return <Svg><path d="M10.5 2.5 14 6l-3.5 3.5M14 6H6a4 4 0 0 0 0 8h4" /></Svg>
+}
+
 export function IconParagraph({ className }: IconProps) {
   return (
     <Svg className={className}>

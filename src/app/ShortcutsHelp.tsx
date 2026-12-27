@@ -1,3 +1,4 @@
+import { undoShortcut, redoHelp } from "../features/editor/historyShortcuts"
 import { t, type Key } from "../shared/i18n"
 import { useWorkspace } from "../features/workspace/store"
 import { useDialogFocus } from "../shared/ui/useDialogFocus"
@@ -25,8 +26,8 @@ const GROUPS: ShortcutGroup[] = [
     title: "menuEdit",
     rows: [
       { label: "aiInline", shortcut: "Ctrl+J" },
-      { label: "undo", shortcut: "Ctrl+Z" },
-      { label: "redo", shortcut: "Ctrl+Y" },
+      { label: "undo", shortcut: undoShortcut },
+      { label: "redo", shortcut: redoHelp },
       { label: "cut", shortcut: "Ctrl+X" },
       { label: "copy", shortcut: "Ctrl+C" },
       { label: "paste", shortcut: "Ctrl+V" },

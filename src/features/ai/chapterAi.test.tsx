@@ -116,6 +116,39 @@ function button(key: Parameters<typeof t>[0]) {
     .find((item) => item.textContent === t(key))!
 }
 
+it("keeps toolbar undo and redo in sync with editor shortcuts", () => {
+  flushSync(() => useWorkspace.setState({ toolbarVisible: true }))
+  const view = editorBridge.current!.view!
+  const historyButton = (action: "undo" | "redo") =>
+    host.querySelector<HTMLButtonElement>(`.format-toolbar button[aria-label="${t(action)}"]`)!
+  const mac = /mac/i.test(navigator.platform)
+  const press = (key: string, shiftKey = false) => flushSync(() => {
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", {
+      key, keyCode: key.toUpperCase().charCodeAt(0), shiftKey, ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true,
+    }))
+  })
+  const original = view.state.doc.toString()
+  expect(historyButton("undo").disabled).toBe(true)
+  flushSync(() => view.dispatch({ changes: { from: 0, insert: "abc" } }))
+  expect(historyButton("undo").disabled).toBe(false)
+  expect(historyButton("redo").disabled).toBe(true)
+  flushSync(() => historyButton("undo").click())
+  expect(view.state.doc.toString()).toBe(original)
+  expect(historyButton("redo").disabled).toBe(false)
+  press("Z", true)
+  expect(view.state.doc.toString()).toBe("abc" + original)
+  press("z")
+  expect(view.state.doc.toString()).toBe(original)
+  flushSync(() => historyButton("redo").click())
+  expect(view.state.doc.toString()).toBe("abc" + original)
+  expect(historyButton("redo").disabled).toBe(true)
+  if (!mac) {
+    press("z")
+    press("y")
+    expect(view.state.doc.toString()).toBe("abc" + original)
+  }
+})
+
 it("uses one spelling selector for language and off at the end of editor preferences", async () => {
   try {
     flushSync(() => useDictionary.setState({ language: "", languages: ["en-US", "en-GB"] }))

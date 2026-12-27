@@ -1,3 +1,4 @@
+import { undoShortcut, redoShortcut } from "../features/editor/historyShortcuts"
 import { changeZoom, maxZoom, minZoom, useZoom } from "./zoom"
 import { GUIDE_ID } from "./guide"
 import { selectPalette } from "../features/settings/prefs"
@@ -162,8 +163,8 @@ export function MenuBar() {
       id: "edit",
       label: menuLabel(t("menuEdit"), "E"),
       items: [
-        { id: "undo", label: t("undo"), shortcut: "Ctrl+Z", action: () => editorBridge.current?.undo() },
-        { id: "redo", label: t("redo"), shortcut: "Ctrl+Y", action: () => editorBridge.current?.redo() },
+        { id: "undo", label: t("undo"), shortcut: undoShortcut, action: () => editorBridge.current?.undo() },
+        { id: "redo", label: t("redo"), shortcut: redoShortcut, action: () => editorBridge.current?.redo() },
         { id: "sep-clip", sep: true },
         { id: "cut", label: t("cut"), shortcut: "Ctrl+X", action: () => editorBridge.current?.cut() },
         { id: "copy", label: t("copy"), shortcut: "Ctrl+C", action: () => editorBridge.current?.copy() },

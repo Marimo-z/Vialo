@@ -1,6 +1,6 @@
 import { dictionaryExtension, spellingAt, selectedDictionary, spellingExceptions } from "./spelling"
 import { noteCompletion } from "./noteCompletion"
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language"
 import { Compartment, EditorState, type Extension } from "@codemirror/state"
@@ -237,6 +237,8 @@ export function editorExtensions(onUpdate: Extension, initialText = ""): Extensi
       },
       ...defaultKeymap,
       ...historyKeymap,
+      // Also support Shift+Mod+Z where the default history map only offers Mod+Y.
+      { key: "Mod-Shift-z", run: redo, preventDefault: true },
       indentWithTab,
     ]),
     onUpdate,

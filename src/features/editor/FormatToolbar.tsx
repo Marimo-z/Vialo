@@ -10,6 +10,8 @@ import {
 import { documents } from "../../shared/docs"
 import { ALERT_KINDS, type AlertKind } from "./alerts"
 import { editorBridge } from "./bridge"
+import { redoDepth, undoDepth } from "@codemirror/commands"
+import { redoShortcut, undoShortcut } from "./historyShortcuts"
 import { activeMarks, type ListKind } from "./format"
 import { t, type Key } from "../../shared/i18n"
 import { toggleAiPanel } from "../settings/prefs"
@@ -39,6 +41,8 @@ import {
   IconStrike,
   IconTable,
   IconTask,
+  IconUndo,
+  IconRedo,
 } from "./toolbarIcons"
 
 type MenuAction = {
@@ -226,6 +230,15 @@ export function FormatToolbar() {
     () => "",
   )
 
+  const canUndo = useSyncExternalStore(editorBridge.subscribe, () => {
+    const state = editorBridge.current?.view?.state
+    return !!state && !state.readOnly && undoDepth(state) > 0
+  })
+  const canRedo = useSyncExternalStore(editorBridge.subscribe, () => {
+    const state = editorBridge.current?.view?.state
+    return !!state && !state.readOnly && redoDepth(state) > 0
+  })
+
   if (!visible) return null
 
   const view = editorBridge.current?.view
@@ -289,6 +302,25 @@ export function FormatToolbar() {
 
   return (
     <div className={locked ? "format-toolbar is-readonly" : "format-toolbar"} aria-disabled={locked || undefined}>
+      <TipButton
+        aria-label={t("undo")}
+        disabled={locked || !canUndo}
+        onClick={run(() => editorBridge.current?.undo())}
+        placement="bottom"
+        tip={`${t("undo")} · ${undoShortcut}`}
+      >
+        <IconUndo />
+      </TipButton>
+      <TipButton
+        aria-label={t("redo")}
+        disabled={locked || !canRedo}
+        onClick={run(() => editorBridge.current?.redo())}
+        placement="bottom"
+        tip={`${t("redo")} · ${redoShortcut}`}
+      >
+        <IconRedo />
+      </TipButton>
+      <span className="toolbar-sep" />
       <ToolbarMenu
         active
         disabled={locked}

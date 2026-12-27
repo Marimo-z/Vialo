@@ -1,3 +1,4 @@
+import { undoShortcut, redoShortcut } from "../features/editor/historyShortcuts"
 import { GUIDE_ID } from "./guide"
 import { palettes } from "../themes"
 import { selectPalette } from "../features/settings/prefs"
@@ -104,8 +105,8 @@ export function CommandPalette() {
       { id: "focus", label: t("focusMode"), shortcut: "Ctrl+Shift+J", run: toggleFocusMode },
       { id: "typewriter", label: t("typewriterMode"), shortcut: "Ctrl+Shift+Y", run: toggleTypewriterMode },
       { id: "readOnly", label: t("readOnlyMode"), shortcut: "Ctrl+Shift+R", run: toggleReadOnlyMode },
-      { id: "undo", label: t("undo"), shortcut: "Ctrl+Z", run: () => editorBridge.current?.undo() },
-      { id: "redo", label: t("redo"), shortcut: "Ctrl+Y", run: () => editorBridge.current?.redo() },
+      { id: "undo", label: t("undo"), shortcut: undoShortcut, run: () => editorBridge.current?.undo() },
+      { id: "redo", label: t("redo"), shortcut: redoShortcut, run: () => editorBridge.current?.redo() },
       { id: "cut", label: t("cut"), shortcut: "Ctrl+X", run: () => editorBridge.current?.cut() },
       { id: "copy", label: t("copy"), shortcut: "Ctrl+C", run: () => editorBridge.current?.copy() },
       { id: "paste", label: t("paste"), shortcut: "Ctrl+V", run: () => editorBridge.current?.paste() },
