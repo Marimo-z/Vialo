@@ -20,7 +20,7 @@
 
 ## Vialo 1.4.0 · Windows x64 / macOS Universal
 
-**Windows 修订版 · 2026-12-27**　工具栏新增撤销和重做按钮，支持 Ctrl+Shift+Z 重做。嵌套列表按回车逐级退出，退格可一次清除空项。在列表和引用里编辑或粘贴表格时保留原有层级。使用旧版 1.4.0 的 Windows 用户可重新下载安装包或免安装版。[构建源码](https://github.com/Marimo-z/Vialo/commit/0c326ebf5117cbf9d92e956deda9398b69fb3407)
+**Windows 和 macOS 修订版 · 2026-12-27**　工具栏新增撤销和重做按钮，Mac 上按 ⌘Z 撤销、⇧⌘Z 重做，Windows 上可按 Ctrl+Shift+Z 重做。嵌套列表按回车逐级退出，退格可一次清除空项。在列表和引用里编辑或粘贴表格时保留原有层级。已安装 1.4.0 的用户请重新下载对应平台的安装包或 Windows 免安装版。[构建源码](https://github.com/Marimo-z/Vialo/commit/0c326ebf5117cbf9d92e956deda9398b69fb3407)
 
 - **本地历史**。为重要版本命名，逐行查看改动。连续的自动恢复点会合并，重命名后未同步的历史可以重试迁移。
 - **实时编辑**。改进表格单元格的换行、粘贴和保存，优化列表缩进、图片附近的选区和预览滚动。右键菜单新增按格式复制选项。
@@ -102,7 +102,7 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
-| [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `0b0a6b4955bf71f42093f9f474918b32a5434a09777531bad1daa9886d0596ae` |
+| [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `56a82d17e32b50e3dc7a9c3261e4d3ddba07ad86d9c6dba9853fd72467d328c1` |
 | [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `3095917faa663627be0e09e088626378b373f5a979072f7e6e78d65ad5028f14` |
 | [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `4ceeb9f0f41d189f672a24b9ba0317f0d19fa81f6ab0c6cea086c69879f9ec48` |
 | [Vialo_1.3.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.3.0/Vialo_1.3.0_universal.dmg) | `efdcdefdaa2e413da67f34aea1fd8537cc55e32b221fde53a9f679df78f92872` |
