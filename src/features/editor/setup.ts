@@ -3,6 +3,7 @@ import { noteCompletion } from "./noteCompletion"
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { indentOnInput, syntaxHighlighting, syntaxTree } from "@codemirror/language"
+import { unformattedProse } from "./incrementalProse"
 import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import {
   EditorView,
@@ -172,7 +173,7 @@ export function proseLanguage(text: string): Extension[] {
   const hasMarkup = (value:string) => /[^a-zA-Z0-9 \n\u3400-\u9fff，。；！？、：“”‘’（）《》…]/.test(value) || /^ {4}/m.test(value)
   if (text.length < 100_000 || hasMarkup(text)) return [language]
   const slot = new Compartment()
-  return [slot.of(EditorState.transactionExtender.of(tr => {
+  return [slot.of([unformattedProse.of(true), EditorState.transactionExtender.of(tr => {
     if (!tr.docChanged) return null
     let activate = tr.newDoc.length < 100_000
     tr.changes.iterChanges((_a,_b,from,_to,inserted) => {
@@ -180,7 +181,7 @@ export function proseLanguage(text: string): Extension[] {
           /^ {4}/m.test(tr.newDoc.sliceString(from,Math.min(tr.newDoc.length,from+inserted.length+4)))) activate = true
     })
     return activate ? { effects: slot.reconfigure(language) } : null
-  }))]
+  })])]
 }
 
 export function editorExtensions(onUpdate: Extension, initialText = "", plain = false): Extension[] {

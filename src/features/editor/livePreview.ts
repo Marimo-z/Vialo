@@ -2,7 +2,7 @@ import { tableCellSize } from "./tableLayout"
 import { expandActiveBlocks } from "./focusBlocks"
 import { TaskWidget, BulletWidget, NumberWidget } from "./listWidgets"
 import { readFrontMatter, splitTags } from "./frontmatter"
-import { incrementalProse, trackWidgets } from "./incrementalProse"
+import { incrementalProse, trackWidgets, unformattedProse } from "./incrementalProse"
 import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { EditorSelection, Facet, StateEffect, StateField, EditorState } from "@codemirror/state"
@@ -1576,6 +1576,7 @@ const liveField = StateField.define<DecorationSet>({
     return safeBuild(state)
   },
   update(value, transaction) {
+    if (transaction.state.facet(unformattedProse)) return Decoration.none
     // Preserve the composing DOM until the browser commits its candidate.
     if (transaction.isUserEvent("input.type.compose") && !transaction.reconfigured) {
       return value.map(transaction.changes)
@@ -1631,6 +1632,7 @@ class TreeWatcher {
 }
 
 function safeBuild(state: EditorState): DecorationSet {
+  if (state.facet(unformattedProse)) return Decoration.none
   try {
     return build(state)
   } catch (error) {

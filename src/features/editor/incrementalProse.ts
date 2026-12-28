@@ -1,6 +1,9 @@
 import { syntaxTree } from "@codemirror/language"
-import type { EditorState, Transaction } from "@codemirror/state"
+import { Facet, type EditorState, type Transaction } from "@codemirror/state"
 import { Decoration, type DecorationSet, type WidgetType } from "@codemirror/view"
+
+// The large-prose grammar compartment removes this marker on the first structural edit.
+export const unformattedProse = Facet.define<boolean, boolean>({ combine: values => values.some(Boolean) })
 
 // Some widgets keep absolute document offsets for click handlers. Mapping
 // their decoration alone would leave those offsets pointing at stale text.

@@ -1,3 +1,4 @@
+import { unformattedProse } from "./incrementalProse"
 import { syntaxTree, language } from "@codemirror/language"
 import { GFM, parser } from "@lezer/markdown"
 import { isolateHistory } from "@codemirror/commands"
@@ -230,6 +231,7 @@ export function findTableAt(input: EditorState | Text, pos: number): MdTable | n
   const state = "doc" in input ? input : null
   const doc = "doc" in input ? input.doc : input
   if (pos < 0 || pos > doc.length || !doc.length) return null
+  if (state?.facet(unformattedProse)) return null
   const tree = state?.facet(language) ? syntaxTree(state) : markdownParser.parse(doc.toString())
   const at = (side: 1 | -1) => {
     let node = tree.resolve(pos, side)
