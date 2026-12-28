@@ -1,4 +1,4 @@
-import { aiPanelShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
+import { aiPanelShortcut, reopenShortcut, replaceShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { isPlain, isViewer } from "../shared/textFiles"
 import { markdownCommand } from "../features/editor/bridge"
 import { undoShortcut, redoShortcut } from "../features/editor/historyShortcuts"
@@ -69,7 +69,7 @@ export function CommandPalette() {
       { id: "guide", label: t("markdownGuide"), shortcut: "F1", run: openGuide },
       { id: "new", label: t("newFile"), shortcut: "Ctrl+N", run: () => newUntitled() },
       { id: "open", label: t("openFile"), shortcut: "Ctrl+O", run: () => void openFile() },
-      { id: "reopenClosed", label: t("reopenClosed"), shortcut: "Ctrl+Shift+T", run: () => void reopenClosed() },
+      { id: "reopenClosed", label: t("reopenClosed"), shortcut: reopenShortcut, run: () => void reopenClosed() },
       { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", run: () => void openFolder() },
       { id: "save", label: t("save"), shortcut: "Ctrl+S", run: () => void saveActive() },
       { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", run: () => void saveActiveAs() },
@@ -84,7 +84,7 @@ export function CommandPalette() {
       {
         id: "replace",
         label: t("replace"),
-        shortcut: "Ctrl+H",
+        shortcut: replaceShortcut,
         run: () => useWorkspace.getState().setFind(true, true),
       },
       { id: "global", label: t("globalSearch"), shortcut: "Ctrl+Shift+F", run: openGlobalSearch },

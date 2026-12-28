@@ -1,4 +1,4 @@
-import { aiPanelShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
+import { aiPanelShortcut, reopenShortcut, replaceShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { isPlain, isViewer } from "../shared/textFiles"
 import { markdownCommand } from "../features/editor/bridge"
 import { undoShortcut, redoShortcut } from "../features/editor/historyShortcuts"
@@ -138,7 +138,7 @@ export function MenuBar() {
       items: [
         { id: "new", label: t("newFile"), shortcut: "Ctrl+N", action: newUntitled },
         { id: "open", label: t("openFile"), shortcut: "Ctrl+O", action: () => void openFile() },
-        { id: "reopenClosed", label: t("reopenClosed"), shortcut: "Ctrl+Shift+T", action: () => void reopenClosed() },
+        { id: "reopenClosed", label: t("reopenClosed"), shortcut: reopenShortcut, action: () => void reopenClosed() },
         { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", action: () => void openFolder() },
         { id: "sep-save", sep: true },
         { id: "save", label: t("save"), shortcut: "Ctrl+S", action: () => void saveActive() },
@@ -205,7 +205,7 @@ export function MenuBar() {
         },
         { id: "sep-find", sep: true },
         { id: "find", label: t("find"), shortcut: "Ctrl+F", action: () => useWorkspace.getState().setFind(true, false) },
-        { id: "replace", label: t("replace"), shortcut: "Ctrl+H", action: () => useWorkspace.getState().setFind(true, true) },
+        { id: "replace", label: t("replace"), shortcut: replaceShortcut, action: () => useWorkspace.getState().setFind(true, true) },
         { id: "global", label: t("globalSearch"), shortcut: "Ctrl+Shift+F", action: openGlobalSearch },
         { id: "quickOpen", label: t("quickOpen"), shortcut: "Ctrl+P", action: () => openPalette("files") },
         { id: "commands", label: t("commandPalette"), shortcut: "Ctrl+Shift+P", action: () => openPalette("commands") },

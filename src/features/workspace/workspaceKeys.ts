@@ -117,12 +117,17 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     openGlobalSearch()
     return
   }
+  if (event.metaKey && event.altKey && (key === "f" || event.code === "KeyF")) {
+    event.preventDefault()
+    if (!isImage(state.tabs.find(tab => tab.id === state.activeId)?.path)) state.setFind(true, true)
+    return
+  }
   if (key === "f") {
     event.preventDefault()
     useWorkspace.getState().setFind(true, false)
     return
   }
-  if (key === "h") {
+  if (key === "h" && !event.metaKey) {
     event.preventDefault()
     useWorkspace.getState().setFind(true, true)
     return

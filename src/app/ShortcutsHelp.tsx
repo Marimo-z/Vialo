@@ -1,4 +1,4 @@
-import { aiPanelShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
+import { aiPanelShortcut, reopenShortcut, replaceShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { undoShortcut, redoHelp } from "../features/editor/historyShortcuts"
 import { t, type Key } from "../shared/i18n"
 import { useWorkspace } from "../features/workspace/store"
@@ -15,7 +15,7 @@ const GROUPS: ShortcutGroup[] = [
     rows: [
       { label: "newFile", shortcut: "Ctrl+N" },
       { label: "openFile", shortcut: "Ctrl+O" },
-      { label: "reopenClosed", shortcut: "Ctrl+Shift+T" },
+      { label: "reopenClosed", shortcut: reopenShortcut },
       { label: "openFolder", shortcut: "Ctrl+Shift+O" },
       { label: "save", shortcut: "Ctrl+S" },
       { label: "saveAs", shortcut: "Ctrl+Shift+S" },
@@ -38,7 +38,7 @@ const GROUPS: ShortcutGroup[] = [
       { label: "moveLineUp", shortcut: "Alt+↑" },
       { label: "moveLineDown", shortcut: "Alt+↓" },
       { label: "find", shortcut: "Ctrl+F" },
-      { label: "replace", shortcut: "Ctrl+H" },
+      { label: "replace", shortcut: replaceShortcut },
       { label: "globalSearch", shortcut: "Ctrl+Shift+F" },
       { label: "quickOpen", shortcut: "Ctrl+P" },
       { label: "commandPalette", shortcut: "Ctrl+Shift+P" },

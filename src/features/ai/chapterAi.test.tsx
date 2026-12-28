@@ -437,6 +437,25 @@ it("restores single-pane mode, respects explicit source and keeps read-only navi
   expect(view.state.selection.main.head).toBe(8)
 })
 
+it("expands replace from the find bar without resetting the current match", () => {
+  const view = editorBridge.current!.view!
+  const from = source.indexOf("Same")
+  flushSync(() => view.dispatch({ selection: { anchor: from, head: from + 4 } }))
+  flushSync(() => useWorkspace.getState().setFind(true, false))
+  const toggle = host.querySelector<HTMLButtonElement>(".find-replace-toggle")!
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  flushSync(() => toggle.click())
+  const input = host.querySelector<HTMLInputElement>(".find-replace-row input")!
+  expect(document.activeElement).toBe(input)
+  expect(host.querySelector<HTMLInputElement>("#vialo-find")!.value).toBe("Same")
+  flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", isComposing: true })))
+  expect(host.querySelector(".find-count")!.textContent).toBe("1/2")
+  flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })))
+  expect(host.querySelector(".find-count")!.textContent).toBe("1/1")
+  flushSync(() => toggle.click())
+  expect(host.querySelector(".find-replace-row")).toBeNull()
+})
+
 it("finds selected text, refocuses, navigates backwards and clamps after replacing", () => {
   const view = editorBridge.current!.view!
   const from = source.indexOf("Same")

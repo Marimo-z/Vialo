@@ -1,3 +1,4 @@
+import { isolateHistory } from "@codemirror/commands"
 import { RegExpCursor, SearchCursor } from "@codemirror/search"
 import { StateEffect, StateField } from "@codemirror/state"
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view"
@@ -123,6 +124,7 @@ export function replaceMatches(view: EditorView, matches: { from: number; to: nu
   const first = changes[0]
   view.dispatch({
     changes,
+    annotations: isolateHistory.of("full"),
     selection: only ? { anchor: first.from + replacement.length } : undefined,
   })
 }

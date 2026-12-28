@@ -23,7 +23,7 @@ it("keeps navigation and replacement disabled without matches in either mode", (
       expect(query.disabled).toBe(false)
       expect(replacement.disabled).toBe(readOnly)
       for (const button of buttons) {
-        const navigation = [t("findNext"), t("findPrev")].includes(button.textContent!)
+        const navigation = [t("findNext"), t("findPrev")].includes(button.getAttribute("aria-label") ?? "")
         expect(button.disabled).toBe(navigation || replaceButtons.includes(button))
       }
     }
