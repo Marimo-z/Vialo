@@ -8,6 +8,13 @@
 
 ## 1.5.0 (unreleased)
 
+- Expand Replace from the Find bar, or press Ctrl+H on Windows or Option+Command+F on macOS. Search highlights follow the current palette. Undo Replace All in a single step.
+- Improve two-way scrolling in split preview for documents with images and tables.
+- Fade between themes unless reduced motion is enabled. Desktop and installer icons now use grayscale, while in-app icons retain their theme colors.
+- Browse neighboring images with the arrow keys or toolbar buttons. The preview reuses its tab. Copy workspace-relative paths from the file pane, tab menu or image preview.
+- Keep the sidebar and AI switches in the tab strip. Narrow windows use one panel at a time and a more compact status bar. The editor leaves less empty space below the last line.
+- Select the filename without the extension when renaming. Keep unsaved edits as drafts when deleting files or folders. Reopen recently closed files with Ctrl+Shift+T or Shift+Command+T.
+- Reduce repeated file sorting and skip Markdown decoration scans in large plain paragraphs until a structural edit.
 - Preview PNG, JPG, JPEG, WebP, GIF, SVG and BMP files from the sidebar or double-click local images in a note. Zoom, pan, copy or drag a file into a saved Markdown note to insert a link. Hide images under Image preferences.
 
 - Markdown remains the default. Right-click an empty area in the file pane to create a note, TXT file or folder. The tree, list and tabs use a shared document outline with different symbols for each format.
