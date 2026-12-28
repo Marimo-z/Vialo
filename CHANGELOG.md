@@ -6,6 +6,15 @@
 
 [Back to README](README.md) · [Downloads and checksums](#downloads)
 
+## 1.5.0 (unreleased)
+
+- Preview PNG, JPG, JPEG, WebP, GIF, SVG and BMP files from the sidebar or double-click local images in a note. Zoom, pan, copy or drag a file into a saved Markdown note to insert a link. Hide images under Image preferences.
+
+- Markdown remains the default. Right-click an empty area in the file pane to create a note, TXT file or folder. The tree, list and tabs use a shared document outline with different symbols for each format.
+- Edit TXT without Markdown rendering or automatic list continuation. Use undo, find, history, draft recovery and workspace search. Save a copy as Markdown or TXT without converting the text.
+- Preserve the original encoding and line endings across 12 encodings. Choose a default for new files and a fallback in File preferences. Preview legacy text before opening and use the status bar to reopen or convert a file. If a character cannot be saved, autosave pauses for that document and you can save a UTF-8 copy.
+- Open LOG, JSON, YAML, YML and INI manually as read-only snapshots. They stay out of the file tree, workspace search and session restore. New text formats prompt above 10 MiB and are limited to 30 MiB.
+
 | Release | Published (UTC) | Highlights |
 | --- | --- | --- |
 | [1.4.0](#v140) | 2026-12-26 | Version comparison, English spelling and table editing |
