@@ -1,3 +1,5 @@
+import { EncodingMenu } from "./EncodingMenu"
+import { isPlain, isViewer } from "../../shared/textFiles"
 import { SpellingButton } from "./SpellingControls"
 import { History } from "../history/History"
 import { GUIDE_ID } from "../../app/guide"
@@ -12,22 +14,11 @@ import {
   toggleAutoSave,
   toggleFocusMode,
   toggleReadOnlyMode,
-  toggleSidebar,
   toggleSource,
   toggleSplitPreview,
   toggleTypewriterMode,
 } from "../workspace/workspace"
 import { IconTipButton, TipButton } from "../../shared/ui/Tip"
-
-function IconSidebar({ collapsed }: { collapsed: boolean }) {
-  return (
-    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 16 16">
-      <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5" />
-      <path d="M5.75 2.5v11" />
-      {!collapsed && <path fill="currentColor" stroke="none" d="M2.25 3h3.5v10h-3.5z" />}
-    </svg>
-  )
-}
 
 function IconSource() {
   return (
@@ -98,15 +89,18 @@ function useCounts(text: string) {
 
 export function StatusBar() {
   const activeId = useWorkspace((state) => state.activeId)
-  const path = useWorkspace(state => state.tabs.find(tab => tab.id === state.activeId)?.path)
+  const path = useWorkspace(state => {
+    const tab = state.tabs.find(tab => tab.id === state.activeId)
+    return tab?.path ?? tab?.recoveredFrom
+  })
   const status = useWorkspace(state => state.status || (state.activeId && state.dirty[state.activeId] ? t("unsaved") : ""))
-  const collapsed = useWorkspace((state) => state.sidebarCollapsed)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
   const readOnlyMode = useWorkspace(activeReadOnly)
   const autoSave = useWorkspace((state) => state.autoSave)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const splitPreview = useWorkspace((state) => state.splitPreview)
+  const encoding = useWorkspace(state => state.tabs.find(tab => tab.id === state.activeId)?.encoding)
   const ending = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.lineEnding ?? "lf")
   const text = useSyncExternalStore(
     (listener) => documents.subscribe(listener),
@@ -128,7 +122,7 @@ export function StatusBar() {
     const range = handle?.view?.state.selection.main
     return range && !range.empty && handle?.getDocument()?.id === activeId ? range : null
   }, () => null)
-  const counts = useCounts(selection ? text.slice(selection.from, selection.to) : text)
+  const counts = useCounts(isViewer(path) ? "" : selection ? text.slice(selection.from, selection.to) : text)
   const lang = htmlLang()
   const format = useMemo(() => new Intl.NumberFormat(lang), [lang])
   const cursorCol =
@@ -139,49 +133,50 @@ export function StatusBar() {
   return (
     <footer className="statusbar">
       <div className="status-left">
-        <IconTipButton aria-pressed={!collapsed} onClick={toggleSidebar} tip={t("sidebar")}>
-          <IconSidebar collapsed={collapsed} />
-        </IconTipButton>
-        {activeId && <IconTipButton aria-pressed={sourceMode && !splitPreview} className={sourceMode && !splitPreview ? "is-on" : undefined} onClick={toggleSource} tip={t("toggleSource")}>
+        {activeId && !isPlain(path) && <IconTipButton aria-pressed={sourceMode && !splitPreview} className={sourceMode && !splitPreview ? "is-on" : undefined} onClick={toggleSource} tip={t("toggleSource")}>
           <IconSource />
         </IconTipButton>}
-        <IconTipButton aria-pressed={splitPreview} className={splitPreview ? "is-on" : undefined} onClick={toggleSplitPreview} tip={t("splitPreview")}>
+        {!isPlain(path) && <IconTipButton aria-pressed={splitPreview} className={splitPreview ? "is-on" : undefined} onClick={toggleSplitPreview} tip={t("splitPreview")}>
           <IconSplit />
-        </IconTipButton>
+        </IconTipButton>}
         <IconTipButton aria-pressed={focusMode} className={focusMode ? "is-on" : undefined} onClick={toggleFocusMode} tip={t("focusMode")}>
           <IconFocus />
         </IconTipButton>
         <IconTipButton aria-pressed={typewriterMode} className={typewriterMode ? "is-on" : undefined} onClick={toggleTypewriterMode} tip={t("typewriterMode")}>
           <IconTypewriter />
         </IconTipButton>
-        <IconTipButton disabled={activeId === GUIDE_ID} aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
+        <IconTipButton disabled={activeId === GUIDE_ID || isViewer(path)} aria-pressed={readOnlyMode} className={readOnlyMode ? "is-on" : undefined} onClick={toggleReadOnlyMode} tip={t("readOnlyMode")}>
           <IconReadOnly />
         </IconTipButton>
-        <SpellingButton />
+        {!isPlain(path) && <SpellingButton />}
         {status && activeId !== GUIDE_ID ? <span className="status-note" role="status" data-tip-overflow="" data-tip={status}>{status}</span> : null}
       </div>
       <div className="status-right">
         <div className="status-group">
-          {activeId && activeId !== GUIDE_ID && <History key={activeId} id={activeId} path={path} current={text} />}
-          <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
+          {activeId && activeId !== GUIDE_ID && !isViewer(path) && <History key={activeId} id={activeId} path={path} current={text} />}
+          {!isViewer(path) && <TipButton className={autoSave ? "status-chip is-on" : "status-chip"} onClick={toggleAutoSave} tip={t("saveMode")}>
             {autoSave ? t("autoSave") : t("manualSave")}
-          </TipButton>
-          {activeId && <TipButton className="status-chip" disabled={readOnlyMode} onClick={cycleLineEnding} tip={t("lineEnding")}>
-            {ending === "crlf" ? "CRLF" : "LF"}
           </TipButton>}
         </div>
+        {activeId && <div className="status-group status-format">
+          {isPlain(path) && <span className="status-meta status-type">{path?.split(".").pop()?.toUpperCase()} ·</span>}
+          {activeId !== GUIDE_ID && <EncodingMenu key={activeId} encoding={encoding} readOnly={readOnlyMode} />}
+          <TipButton className="status-chip" disabled={readOnlyMode} onClick={cycleLineEnding} tip={t("lineEnding")}>
+            {ending === "crlf" ? "CRLF" : "LF"}
+          </TipButton>
+        </div>}
         {cursorLine > 0 ? (
           <span className="status-meta status-cursor" data-tip={t("cursorPosition")}>
             {cursorLine}:{cursorCol}
           </span>
         ) : null}
-        {activeId && <div className="status-group status-counts">
+        {activeId && !isViewer(path) && <div className="status-group status-counts">
           {selection && <span className="status-meta">{t("aiContextSelection")}</span>}
           <span className="status-meta">
-            {counts ? format.format(counts.words) : "…"} {t("words")}
+            <strong>{counts ? format.format(counts.words) : "…"}</strong> {t("words")}
           </span>
           <span className="status-meta">
-            {counts ? format.format(counts.chars) : "…"} {t("chars")}
+            <strong>{counts ? format.format(counts.chars) : "…"}</strong> {t("chars")}
           </span>
         </div>}
       </div>

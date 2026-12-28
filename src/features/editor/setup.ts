@@ -123,7 +123,12 @@ export function modeEffects(
   autoPairOn = true,
   smartPasteOn = true,
   readOnly = false,
+  plain = false,
 ) {
+  if (plain) return [
+    readOnlyCompartment.reconfigure(readOnlyExtension(readOnly)),
+    typewriterCompartment.reconfigure(typewriter ? typewriterExtension() : []),
+  ]
   return [
     liveCompartment.reconfigure(sourceMode ? [] : livePreview()),
     imageCompartment.reconfigure(imageExtensions(noteDir)),
@@ -178,7 +183,20 @@ export function proseLanguage(text: string): Extension[] {
   }))]
 }
 
-export function editorExtensions(onUpdate: Extension, initialText = ""): Extension[] {
+export function editorExtensions(onUpdate: Extension, initialText = "", plain = false): Extension[] {
+  if (plain) return [
+    onUpdate, history(), findHighlight(), EditorView.lineWrapping, highlightActiveLine(),
+    EditorView.editorAttributes.of({ class: "is-plain" }),
+    readOnlyCompartment.of(readOnlyExtension(false)), typewriterCompartment.of([]),
+    keymap.of([...defaultKeymap, ...historyKeymap, { key: "Mod-Shift-z", run: redo, preventDefault: true }, indentWithTab]),
+    EditorView.domEventHandlers({
+      contextmenu(event) {
+        event.preventDefault()
+        editorBridge.onContextMenu({ x: event.clientX, y: event.clientY, fence: null })
+        return true
+      },
+    }),
+  ]
   const autoPairOn = useWorkspace.getState().autoPair
   const smartPasteOn = useWorkspace.getState().smartPaste
   preloadFenceLanguages()

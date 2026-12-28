@@ -1,3 +1,4 @@
+import { isPlain } from "../../shared/textFiles"
 import { api, errorMessage } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { explainError, t } from "../../shared/i18n"
@@ -21,7 +22,7 @@ export async function exportActivePdf() {
   const state = useWorkspace.getState()
   const tab = state.tabs.find(({ id }) => id === state.activeId)
   const doc = tab && documents.get(tab.id)
-  if (!tab || !doc) return
+  if (!tab || !doc || isPlain(tab.path ?? tab.recoveredFrom)) return
   const sourcePath = tab.path ?? tab.recoveredFrom ?? null
   const noteDir = sourcePath ? parentDir(sourcePath) : state.root ?? ""
   state.setToast(t("pdfPrintHint"))

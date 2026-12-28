@@ -20,6 +20,7 @@ export type EditorHandle = {
   commitCell?(): void | Promise<void>
   getDocument(): { id: string; generation: number } | null
   open(spec: {
+    plain: boolean
     id: string
     text: string
     sourceMode: boolean
@@ -110,6 +111,11 @@ const editingCommands = new Set([
   "alertNote", "alertTip", "alertImportant", "alertWarning", "alertCaution", "rule",
   "bold", "italic", "strike", "code", "link", "clearMarks", "image", "table", "codeBlock", "mathBlock",
 ])
+
+export function markdownCommand(id: string) {
+  return ["source", "split", "export", "exportPdf", "copyMd", "copyHtml"].includes(id)
+    || (editingCommands.has(id) && !["undo", "redo", "cut", "paste", "pastePlain", "lineUp", "lineDown"].includes(id))
+}
 
 export function requiresEditing(id: string) {
   return editingCommands.has(id)

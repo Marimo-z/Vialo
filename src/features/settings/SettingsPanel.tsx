@@ -1,3 +1,5 @@
+import { encodingIds, encodingLabel, legacy } from "../../shared/textFiles"
+import { setEncodingPriority } from "../../shared/api"
 import { IconRefresh } from "../../shared/ui/icons"
 import { IconTipButton } from "../../shared/ui/Tip"
 import { LanguageSettings } from "./LanguageSettings"
@@ -113,7 +115,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
     id: "image",
     label: "settingsImage",
-    terms: ["settingsImage", "preferRelativeImages", "imageDotSlash"],
+    terms: ["settingsImage", "showImages", "preferRelativeImages", "imageDotSlash"],
   },
   {
     id: "export",
@@ -134,6 +136,9 @@ function sectionMatches(section: (typeof SECTIONS)[number], query: string): bool
 }
 
 function FilePane() {
+  const newEncoding = useWorkspace(state => state.newEncoding)
+  const fallback = useWorkspace(state => state.fallbackEncoding)
+  const options = encodingIds.map(id => ({ id, label: encodingLabel(id) }))
   const defaultLineEnding = useWorkspace((state) => state.defaultLineEnding)
   const autoSave = useWorkspace((state) => state.autoSave)
   const autoSaveDelayMs = useWorkspace((state) => state.autoSaveDelayMs)
@@ -174,6 +179,17 @@ function FilePane() {
         ]}
         value={defaultLineEnding}
       />
+      <SelectRow label={t("newEncoding")} value={newEncoding} options={options} onChange={value => {
+        useWorkspace.setState({ newEncoding: value })
+        persistPreference()
+      }} />
+      <SelectRow label={t("fallbackEncoding")} value={fallback}
+        options={[{ id: "system" as const, label: t("followLocale") }, ...options.filter(option => legacy(option.id))]}
+        onChange={value => {
+          setEncodingPriority(value)
+          useWorkspace.setState({ fallbackEncoding: value })
+          persistPreference()
+        }} />
       <SettingsActionRow label={t("recent")}>
         <button
           disabled={recentCount === 0}
@@ -270,11 +286,16 @@ function ExportPane() {
 }
 
 function ImagePane() {
+  const showImages = useWorkspace(state => state.showImages)
   const preferRelativeImages = useWorkspace((state) => state.preferRelativeImages)
   const imageDotSlash = useWorkspace((state) => state.imageDotSlash)
   return (
     <>
       <h3>{t("settingsImage")}</h3>
+      <ToggleRow checked={showImages} label={t("showImages")} onChange={value => {
+        useWorkspace.setState({ showImages: value })
+        persistPreference()
+      }} />
       <ToggleRow
         checked={preferRelativeImages}
         label={t("preferRelativeImages")}

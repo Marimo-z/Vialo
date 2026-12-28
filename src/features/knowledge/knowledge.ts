@@ -1,3 +1,4 @@
+import { isImage } from "../../shared/textFiles"
 import { parser } from "@lezer/markdown"
 import { api } from "../../shared/api"
 import { documents } from "../../shared/docs"
@@ -42,7 +43,7 @@ export function liveNote(path: string) {
   return tab && documents.get(tab.id)
 }
 
-export async function collectMarkdownFiles(rootPath: string) {
+export async function collectMarkdownFiles(rootPath: string, includeText = false, includeImages = false) {
   const notes: { name: string; path: string }[] = []
   const skip = new Set([".git", "node_modules", "target", "dist", ".vialo", ".trash"])
   const visited = new Set<string>()
@@ -52,7 +53,7 @@ export async function collectMarkdownFiles(rootPath: string) {
     for (const entry of await api.listDir(dir)) {
       if (entry.isDir) {
         if (!skip.has(entry.name) && !entry.name.startsWith(".")) await walk(entry.path)
-      } else if (/\.(md|markdown)$/i.test(entry.name)) notes.push({ name: entry.name, path: entry.path })
+      } else if (/\.(md|markdown)$/i.test(entry.name) || (includeImages && isImage(entry.name)) || (includeText && /\.txt$/i.test(entry.name))) notes.push({ name: entry.name, path: entry.path })
     }
   }
   await walk(rootPath)

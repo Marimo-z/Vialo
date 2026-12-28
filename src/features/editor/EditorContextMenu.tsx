@@ -236,7 +236,7 @@ export function EditorContextMenu() {
   const selection = view?.state.selection.main
   const selected = selection && !selection.empty
   const table = view && menu.table ? findTableAt(view.state, view.state.selection.main.head) : null
-  const prose = !locked && !table && !menu.fence
+  const prose = !view?.dom.classList.contains("is-plain") && !locked && !table && !menu.fence
   const mod = /mac/i.test(navigator.platform) ? "⌘" : "Ctrl"
 
   function withView(action: (current: EditorView) => void) {
@@ -369,7 +369,7 @@ export function EditorContextMenu() {
             {!locked && item("paste", () => run(() => editorBridge.current?.paste(), close), "Ctrl+V", <IconPaste />)}
             {!locked && item("pasteAsPlain", () => run(() => editorBridge.current?.pasteAsPlain(), close), "Ctrl+Shift+V")}
           </div>
-          {flyout("copy", "copyAs", <>
+          {!view?.dom.classList.contains("is-plain") && flyout("copy", "copyAs", <>
             {item("copyAsPlain", () => run(() => editorBridge.current?.copyAsPlain(), close))}
             {item("copyAsMarkdown", () => run(() => editorBridge.current?.copyAsMarkdown(), close), "Ctrl+Shift+C")}
             {item("copyAsHtml", () => run(() => editorBridge.current?.copyAsHtml(), close))}
