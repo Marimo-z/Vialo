@@ -5,7 +5,7 @@ from workspace_fixture import bridge
 
 fixture = bridge.replace("invoke: async (cmd,args) => {", """invoke: async (cmd,args) => {
   const photo = root + '/图 (1).svg'
-  if (cmd === 'list_dir') return [path,photo].map(path=>({name:path.split('/').pop(),path,isDir:false}))
+  if (cmd === 'list_dir') return [path,photo,root+'/图 (2).png'].map(path=>({name:path.split('/').pop(),path,isDir:false}))
   if (cmd === 'preview_image') return [photo,1024]
   if (cmd === 'expose_image') return photo
   if (cmd === 'write_note') {window.saved = args.text; return}
@@ -28,6 +28,22 @@ with sync_playwright() as pw:
     stage = page.locator(".image-stage")
     expect(stage.locator("img")).to_be_visible()
     expect(page.locator(".image-preview footer")).to_contain_text("1200 × 800")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".tab.is-active")).to_contain_text("图 (2).png")
+    expect(page.locator(".tab-name")).to_have_count(2)
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".tab.is-active")).to_contain_text("图 (1).svg")
+    expect(stage.locator("img")).to_be_visible()
+    for mod in ("Control", "Meta"):
+        page.locator(".tab.is-active .tab-close").click()
+        expect(page.locator(".tab-name")).to_have_count(1)
+        page.keyboard.press(mod + "+Shift+t")
+        expect(stage.locator("img")).to_be_visible()
+        expect(page.locator(".tab-name")).to_have_count(2)
+    page.evaluate("navigator.clipboard.writeText = async value => { window.copied = value }")
+    stage.click(button="right")
+    page.get_by_text("复制相对路径", exact=True).click()
+    assert page.evaluate("window.copied") == "图 (1).svg"
     stage.dblclick()
     expect(page.locator(".image-tools output")).to_have_text("100%")
     page.keyboard.press("Control+=")
@@ -69,5 +85,5 @@ with sync_playwright() as pw:
     page.get_by_role("checkbox", name="在文件列表中显示图片").click()
     expect(photo).to_have_count(0)
     assert not errors, errors
-    print("PASS: image tab, zoom, Markdown drop, inline preview, tab reuse and undo")
+    print("PASS: image navigation, reopen, relative paths, zoom, Markdown drop, inline preview, tab reuse and undo")
     browser.close()

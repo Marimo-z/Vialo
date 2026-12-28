@@ -3,7 +3,7 @@ import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { t } from "../../shared/i18n"
-import { noteTitle } from "../../shared/lib/paths"
+import { noteTitle, workspacePath } from "../../shared/lib/paths"
 import { anchorFromPoint, type MenuAnchor } from "../../shared/lib/placeMenu"
 import { tabOverflowState } from "../../shared/lib/tabOverflow"
 import { aiPanelShortcut, sidebarShortcut } from "../../shared/lib/panelShortcuts"
@@ -117,7 +117,9 @@ export function TabStrip() {
   }, [tabs.length])
 
   const menuIndex = menu ? tabs.findIndex((tab) => tab.id === menu.id) : -1
+  const root = useWorkspace(state => state.root)
   const menuPath = tabs[menuIndex]?.path
+  const relative = workspacePath(root, menuPath)
   const hasOthers = tabs.length > 1
   const hasRight = menuIndex >= 0 && menuIndex < tabs.length - 1
   const hasSaved = tabs.some((tab) => !dirty[tab.id])
@@ -251,6 +253,10 @@ export function TabStrip() {
               void copyPath(menuPath)
             }} type="button">{t("copyPath")}</button>
           )}
+          {relative && <button type="button" onClick={() => {
+            setMenu(null)
+            void copyPath(relative)
+          }}>{t("copyRelativePath")}</button>}
           <button
             disabled={!hasOthers}
             onClick={() => {

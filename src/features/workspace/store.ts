@@ -39,6 +39,7 @@ export type DialogRequest = {
   title: string
   comparison?: { mine: string; disk: string }
   body?: string
+  selectionEnd?: number
   value?: string
   placeholder?: string
   actions: DialogAction[]

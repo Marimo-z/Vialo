@@ -35,7 +35,7 @@ export function Prompt() {
   useLayoutEffect(() => {
     if (input.current && dialog?.value !== undefined) {
       input.current.value = dialog.value
-      input.current.select()
+      input.current.setSelectionRange(0, dialog.selectionEnd ?? dialog.value.length)
     }
   }, [dialog])
   if (!dialog) return null

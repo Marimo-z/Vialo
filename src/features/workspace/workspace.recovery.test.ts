@@ -5,7 +5,7 @@ import { navigate, trackNavigation } from "./navigation"
 import { api } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { useWorkspace } from "./store"
-import { changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { deleteEntry, changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
@@ -117,6 +117,19 @@ it("converts an unchanged note only on confirmation and preserves the encoding o
   await pending
   expect(api.writeNote).toHaveBeenLastCalledWith("test.txt", "日本語", "lf", "日本語", false, true, "utf8", "shift_jis")
   expect(useWorkspace.getState().tabs[0].encoding).toBe("utf8")
+})
+
+it("keeps unsaved children as drafts after removing a folder", async () => {
+  const id = named()
+  documents.setText(id, "draft")
+  openTabFromNote("C:/notes/clean.txt", { text: "", lineEnding: "lf" })
+  vi.spyOn(api, "deletePath").mockResolvedValue(undefined)
+  const run = deleteEntry("C:/notes")
+  await choose("delete")
+  await run
+  expect(useWorkspace.getState().tabs).toMatchObject([{ id, path: null, recoveredFrom: "C:\\notes\\readme.md" }])
+  expect(documents.get(id)?.text).toBe("draft")
+  expect(documents.isDirty(id)).toBe(true)
 })
 
 describe("closing and reopening documents", () => {

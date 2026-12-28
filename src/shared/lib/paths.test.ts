@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { formatImageSrc, joinUnder, normalizeLocalPath, pathStartsWith, resolveNoteUrl, samePath } from "./paths"
+import { workspacePath, formatImageSrc, joinUnder, normalizeLocalPath, pathStartsWith, resolveNoteUrl, samePath } from "./paths"
 
 describe("paths", () => {
+  it("copies only paths inside the current workspace with portable separators", () => {
+    expect(workspacePath("C:\\Notes\\", "c:/Notes/图 1\\a.png")).toBe("图 1/a.png")
+    expect(workspacePath("/Users/a/docs", "/Users/a/docs/sub/test.txt")).toBe("sub/test.txt")
+    expect(workspacePath("/Users/a/docs", "/Users/a/docs2/private.txt")).toBeNull()
+    expect(workspacePath(null, "/tmp/a")).toBeNull()
+  })
   it("formats image markdown sources from preferences", () => {
     expect(formatImageSrc("assets/a.png", "C:\\notes\\post.md", { preferRelative: true, dotSlash: false })).toBe("assets/a.png")
     expect(formatImageSrc("assets/a.png", "C:\\notes\\post.md", { preferRelative: true, dotSlash: true })).toBe("./assets/a.png")

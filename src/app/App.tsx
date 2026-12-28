@@ -107,16 +107,22 @@ export function App() {
     syncWindowTitle()
   }, [active?.id, active?.path, dirty])
 
-  useEffect(() => {
+  const shellBody = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const body = shellBody.current
+    if (!body) return
     const onResize = () => {
-      setViewport(window.innerWidth)
-      const compactPanels = window.innerWidth <= 710
+      const available = body.clientWidth || window.innerWidth
+      setViewport(available)
+      const compactPanels = available <= 710
       if (compactPanels !== useWorkspace.getState().compactPanels) useWorkspace.setState({ compactPanels })
     }
     onResize()
-    window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
-  }, [])
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(onResize)
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [ready])
 
   if (!ready) return null // The static launch screen is already visible.
 
@@ -133,7 +139,7 @@ export function App() {
     <div className={shellClass}>
       {dragging && <div className="workspace-drop"><span>{t("dropHint")}</span></div>}
       <MenuBar />
-      <div className="shell-body">
+      <div className="shell-body" ref={shellBody}>
         {collapsed ? null : (
           <>
             <Sidebar onJump={(heading: AnchoredHeading) => {
@@ -196,7 +202,7 @@ export function App() {
             </div>
           ) : <Welcome />}
           {image && active && sourcePath ? <Suspense fallback={null}>
-            <ImagePreview key={active.id} id={active.id} path={sourcePath} />
+            <ImagePreview key={JSON.stringify([active.id, sourcePath])} id={active.id} path={sourcePath} />
           </Suspense> : <StatusBar />}
         </div>
         {aiPanelOpen && <Suspense fallback={null}><AiPanel width={panels.right} maxWidth={panels.rightMax} /></Suspense>}

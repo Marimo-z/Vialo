@@ -2,8 +2,8 @@ import { startImageDrag } from "../editor/imageDrag"
 import { isImage, isPlain } from "../../shared/textFiles"
 import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
-import { pathStartsWith } from "../../shared/lib/paths"
-import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
+import { pathStartsWith, workspacePath } from "../../shared/lib/paths"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
 import { documents } from "../../shared/docs"
 import { editorSnapshot } from "../ai/apply"
 import { useAiSession } from "../ai/session"
@@ -150,6 +150,8 @@ function isDirtyPath(dirtyPaths: ReadonlySet<string>, path: string) {
   return dirtyPaths.size > 0 && dirtyPaths.has(pathKey(path))
 }
 
+const fileOrder = new Intl.Collator(undefined, { sensitivity: "base", numeric: true })
+
 function sortLabel(node: TreeNode, key: FileSort["key"]) {
   if (key === "title" && !node.isDir) return noteTitle(node.path, node.name)
   return node.name
@@ -158,10 +160,7 @@ function sortLabel(node: TreeNode, key: FileSort["key"]) {
 function sortNodes(nodes: TreeNode[], sort: FileSort): TreeNode[] {
   return [...nodes].sort((left, right) => {
     if (sort.foldersFirst && left.isDir !== right.isDir) return left.isDir ? -1 : 1
-    const cmp = sortLabel(left, sort.key).localeCompare(sortLabel(right, sort.key), undefined, {
-      sensitivity: "base",
-      numeric: true,
-    })
+    const cmp = fileOrder.compare(sortLabel(left, sort.key), sortLabel(right, sort.key))
     return sort.reverse ? -cmp : cmp
   })
 }
@@ -170,7 +169,7 @@ function sortNotes(notes: { name: string; path: string }[], sort: FileSort) {
   return [...notes].sort((left, right) => {
     const leftLabel = sort.key === "title" ? noteTitle(left.path, left.name) : left.name
     const rightLabel = sort.key === "title" ? noteTitle(right.path, right.name) : right.name
-    const cmp = leftLabel.localeCompare(rightLabel, undefined, { sensitivity: "base", numeric: true })
+    const cmp = fileOrder.compare(leftLabel, rightLabel)
     return sort.reverse ? -cmp : cmp
   })
 }
@@ -374,7 +373,6 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
   const recent = useWorkspace((state) => state.recentRoots).slice(0, RECENT_FOLDER_LIMIT)
   const mode = useWorkspace((state) => state.sidebarMode)
   const showImages = useWorkspace(state => state.showImages)
-  const visible = (node: TreeNode) => showImages || node.isDir || !isImage(node.path)
   const filesView = useWorkspace((state) => state.filesView)
   const fileSort = useWorkspace((state) => state.fileSort)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
@@ -385,14 +383,20 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     for (const tab of tabs) {
       if (tab.path && dirty[tab.id]) paths.add(pathKey(tab.path))
     }
-    return paths
+    return paths.size ? paths : cleanPaths
   }, [tabs, dirty])
   const [menu, setMenu] = useState<NodeMenu | { background: true; anchor: MenuAnchor } | null>(null)
+  const expanded = useWorkspace(state => state.expanded)
+  const treeOptions = useMemo(() => ({ fileSort, showImages, expanded }), [fileSort, showImages, expanded])
   const [follow, setFollow] = useState(() => localStorage.getItem("vialo.follow") !== "off")
   const [locate, setLocate] = useState(0)
   const pendingLocate = useRef(false)
   const [footerOpen, setFooterOpen] = useState(false)
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
+  const visibleNodes = useMemo(() => filesView === "tree" && tree?.children
+    ? sortNodes(tree.children.filter(node => showImages || node.isDir || !isImage(node.path)), fileSort)
+    : [], [filesView, tree, showImages, fileSort])
+  const sortedNotes = useMemo(() => sortNotes(flatNotes, fileSort), [flatNotes, fileSort])
   const [listBusy, setListBusy] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const lastView = useRef<{ path: string | null; root: string | null; kind: string; scroll: number } | null>(null)
@@ -530,7 +534,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
               listBusy ? (
                 <p className="muted">{t("loading")}</p>
               ) : flatNotes.length ? (
-                sortNotes(flatNotes, fileSort).map((note) => {
+                sortedNotes.map((note) => {
                   const activeNote = !!active?.path && samePath(active.path, note.path)
                   const dirty = isDirtyPath(dirtyPaths, note.path)
                   return (
@@ -560,13 +564,14 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                   <FolderIcon />
                   <span>{baseName(root)}</span>
                 </div>
-                {tree.children?.some(visible) ? (
-                  sortNodes(tree.children.filter(visible), fileSort).map((node, index, list) => (
+                {visibleNodes.length > 0 ? (
+                  visibleNodes.map((node, index, list) => (
                     <TreeRow starred={starred}
-                      activePath={active?.path ?? null}
+                      options={treeOptions}
+                      activePath={path && pathStartsWith(path, node.path) ? path : null}
                       depth={1}
                       dirtyPaths={dirtyPaths}
-                      guides={[]}
+                      guides={rootGuides}
                       isLast={index === list.length - 1}
                       key={node.path}
                       node={node}
@@ -776,6 +781,10 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
           >
             {t("copyPath")}
           </button>
+          {root && pathStartsWith(menu.path, root) && <button type="button" onClick={() => {
+            setMenu(null)
+            void copyPath(workspacePath(root, menu.path)!)
+          }}>{t("copyRelativePath")}</button>}
           <button
             onClick={() => {
               setMenu(null)
@@ -937,7 +946,10 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
   )
 }
 
-function TreeRow({
+const cleanPaths = new Set<string>()
+const rootGuides: boolean[] = []
+const TreeRow = memo(function TreeRow({
+  options,
   starred,
   node,
   depth,
@@ -947,6 +959,7 @@ function TreeRow({
   isLast,
   onMenu,
 }: {
+  options: { fileSort: FileSort; showImages: boolean; expanded: Record<string, boolean> }
   starred: Set<string>
   node: TreeNode
   depth: number
@@ -956,12 +969,13 @@ function TreeRow({
   isLast: boolean
   onMenu: (menu: NodeMenu) => void
 }) {
-  const expanded = useWorkspace((state) => state.expanded[node.path])
-  const fileSort = useWorkspace((state) => state.fileSort)
+  const { fileSort, showImages } = options
+  const expanded = options.expanded[node.path]
   const active = !!activePath && samePath(activePath, node.path)
   const dirty = !node.isDir && isDirtyPath(dirtyPaths, node.path)
-  const showImages = useWorkspace(state => state.showImages)
-  const children = sortNodes((node.children ?? []).filter(child => showImages || child.isDir || !isImage(child.path)), fileSort)
+  const children = useMemo(() => node.children
+    ? sortNodes(node.children.filter(child => showImages || child.isDir || !isImage(child.path)), fileSort)
+    : [], [node.children, fileSort, showImages])
   const canExpand = node.isDir && node.children !== null ? children.length > 0 : node.isDir && node.children === null
   return (
     <div className="tree-node">
@@ -1004,8 +1018,8 @@ function TreeRow({
       </div>
       {canExpand && expanded
         ? children.map((child, index) => (
-            <TreeRow starred={starred}
-              activePath={activePath}
+            <TreeRow starred={starred} options={options}
+              activePath={activePath && pathStartsWith(activePath, child.path) ? activePath : null}
               depth={depth + 1}
               dirtyPaths={dirtyPaths}
               guides={[...guides, !isLast]}
@@ -1018,4 +1032,4 @@ function TreeRow({
         : null}
     </div>
   )
-}
+})

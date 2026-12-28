@@ -39,6 +39,13 @@ export function pathStartsWith(child: string, parent: string): boolean {
   return left === right || left.startsWith(`${right}/`)
 }
 
+/** Workspace-relative, with portable separators. Never expose a sibling as a child. */
+export function workspacePath(root: string | null, path?: string | null) {
+  if (!root || !path || !pathStartsWith(path, root)) return null
+  const prefix = root.replace(/\\/g, "/").replace(/\/+$/, "")
+  return path.replace(/\\/g, "/").slice(prefix.length + 1) || "."
+}
+
 export function joinUnder(parent: string, relative: string): string | null {
   const separator = parent.includes("\\") ? "\\" : "/"
   const parts = parent.split(/[\\/]/).filter((part, index) => part !== "" || index === 0)

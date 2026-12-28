@@ -230,10 +230,11 @@ async function detachTabPath(id: string) {
   pausedSaves.delete(id)
   clearSaveTimer(id)
   useWorkspace.getState().setTabs(
-    useWorkspace.getState().tabs.map((tab) => (tab.id === id ? { ...tab, path: null } : tab)),
+    useWorkspace.getState().tabs.map((tab) => (tab.id === id ? { ...tab, recoveredFrom: tab.path, path: null } : tab)),
   )
   useWorkspace.getState().setDirty(id, true)
-  setSaveStatus(t("unsaved"))
+  checkpoints.changed(id)
+  setSaveStatus(t("unsaved"), 0, id)
   syncWindowTitle()
 }
 
@@ -927,6 +928,16 @@ export async function activateTab(id: string) {
   syncWindowTitle()
 }
 
+export function browseImage(id: string, path: string) {
+  const state = useWorkspace.getState()
+  const current = state.tabs.find(tab => tab.id === id)
+  if (state.activeId !== id || !isImage(current?.path) || !isImage(path)) return
+  const existing = state.tabs.find(tab => tab.path && samePath(tab.path, path))
+  if (existing) return void activateTab(existing.id)
+  state.setTabs(state.tabs.map(tab => tab.id === id ? { ...tab, path } : tab))
+  syncWindowTitle()
+}
+
 export function cycleTab(direction: number) {
   const state = useWorkspace.getState()
   if (!state.tabs.length || !state.activeId) return
@@ -973,12 +984,13 @@ async function retryMigration() {
 }
 
 export async function renameEntry(path: string, directory = false) {
-  const original = directory ? baseName(path) : baseName(path).replace(/\.md$/i, "")
+  const original = baseName(path)
   let value = original
   let body: string | undefined
   while (true) {
     const choice = await askDialog({
       title: t("renamePrompt"), value, body,
+      selectionEnd: !directory && value.lastIndexOf(".") > 0 ? value.lastIndexOf(".") : undefined,
       actions: [
         { id: "cancel", label: t("cancel"), tone: "ghost" },
         { id: "ok", label: t("rename"), tone: "primary" },
@@ -1083,16 +1095,22 @@ export async function deleteEntry(path: string) {
   if (choice.action !== "delete") return
   try {
     const root = useWorkspace.getState().root
+    await flushCell()
     await api.deletePath(path)
     invalidateIndex([path])
     if (root) await retargetFavorites(root, path)
     closedFiles = closedFiles.filter(file => !pathStartsWith(file, path))
     const doomed = useWorkspace.getState().tabs.filter((tab) => tab.path && (samePath(tab.path, path) || pathStartsWith(tab.path, path)))
+    const removed = new Set<string>()
     for (const tab of doomed) {
-      documents.remove(tab.id)
-      editorBridge.current?.forget(tab.id)
+      if (documents.isDirty(tab.id)) {
+        await detachTabPath(tab.id)
+      } else {
+        dropTab(tab.id)
+        removed.add(tab.id)
+      }
     }
-    const tabs = useWorkspace.getState().tabs.filter((tab) => !doomed.some((item) => item.id === tab.id))
+    const tabs = useWorkspace.getState().tabs.filter(tab => !removed.has(tab.id))
     useWorkspace.getState().setTabs(tabs)
     if (!tabs.some((tab) => tab.id === useWorkspace.getState().activeId)) {
       useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
