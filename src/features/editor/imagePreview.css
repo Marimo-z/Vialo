@@ -1,0 +1,16 @@
+.image-preview { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.image-preview .image-tools { justify-content: center; flex-wrap: wrap; gap: 5px; }
+.image-preview .image-tools button { flex-shrink: 0; }
+.image-tools output { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 4ch; text-align: center; }
+.image-tools button[aria-pressed=true] { background: var(--accent-soft); color: var(--ink); }
+.image-tools button:nth-child(-n+3) { font-size: 18px; }
+.image-stage {
+  display: grid; place-items: center; grid-template: minmax(0,1fr) / minmax(0,1fr);
+  flex: 1; min-height: 0; overflow: hidden; user-select: none; touch-action: none;
+  background: color-mix(in srgb, var(--ink) 3%, var(--paper)); cursor: grab;
+}
+.image-stage:active { cursor: grabbing; }
+.image-stage img { max-width: none; max-height: none; pointer-events: none; }
+.image-stage .checkers {
+  background: repeating-conic-gradient(color-mix(in srgb, var(--ink) 8%, transparent) 0 25%, transparent 0 50%) 0 0 / 18px 18px var(--paper);
+}

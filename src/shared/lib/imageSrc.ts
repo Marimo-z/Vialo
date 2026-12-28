@@ -9,27 +9,32 @@ function canExpose(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 }
 
+const imagePaths = new Map<string, string>()
+export function previewPath(img: HTMLImageElement) {
+  return imagePaths.get(img.getAttribute("src") ?? "") ?? imagePaths.get(img.src)
+}
 function assetUrl(path: string): string {
-  return api.imageSrc(normalizeLocalPath(path))
+  const url = api.imageSrc(path)
+  imagePaths.set(url, path)
+  return url
 }
 
 /** Ensure a local image path is readable by the webview asset protocol. */
 export async function exposeLocalImage(path: string): Promise<string> {
-  const native = normalizeLocalPath(path)
-  const cached = exposed.get(native)
+  const cached = exposed.get(path)
   if (cached) return cached
   const pending = api
-    .exposeImage(native)
+    .exposeImage(path)
     .then((canonical) => {
-      const key = normalizeLocalPath(canonical)
-      if (key !== native) exposed.set(key, Promise.resolve(key))
+      const key = canonical
+      if (key !== path) exposed.set(key, Promise.resolve(key))
       return key
     })
     .catch((error) => {
-      exposed.delete(native)
+      exposed.delete(path)
       throw error
     })
-  exposed.set(native, pending)
+  exposed.set(path, pending)
   return pending
 }
 
