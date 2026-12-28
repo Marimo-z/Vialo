@@ -10,8 +10,8 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-2c2c2c" />
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-brightgreen" />
-  <img alt="GitHub release" src="https://img.shields.io/github/v/release/Marimo-z/Vialo" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-404040" />
+  <img alt="GitHub release" src="https://img.shields.io/github/v/release/Marimo-z/Vialo?color=222222" />
 </p>
 
 <p align="center">
