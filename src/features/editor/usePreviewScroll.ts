@@ -75,84 +75,101 @@ export function usePreviewScroll(
     let frame = 0
     let fromPreview = false
     let desired = positions.get(note)
-    const top = (index: number) => blocks[index].element.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop
-    const height = (index: number) => index + 1 < blocks.length
-      ? top(index + 1) - top(index)
-      : blocks[index].element.getBoundingClientRect().height
+    // Measure only the anchors touched by the search. During ordinary scrolling
+    // their content offsets stay constant even though their screen rects move.
+    const offsets = new Map<number, number>()
+    const preview = pane
+    const view = editor
+    const documentNote = note
+    const byLine = (line: number) => precedingIndex(blocks.length, i => blocks[i].line <= line)
 
-    function remember() {
-      if (!pane) return
-      const index = precedingIndex(blocks.length, (i) => top(i) <= pane.scrollTop + 1)
-      desired = {
-        line: blocks[index].line,
-        fraction: (pane.scrollTop - top(index)) / Math.max(1, height(index)),
+    function previewTop(index: number) {
+      if (!index) return 0
+      if (index >= blocks.length) return preview.scrollHeight
+      let offset = offsets.get(index)
+      if (offset === undefined) {
+        const rect = preview.getBoundingClientRect()
+        const scale = preview.offsetHeight ? rect.height / preview.offsetHeight : 1
+        offset = (blocks[index].element.getBoundingClientRect().top - rect.top) / scale + preview.scrollTop
+        offsets.set(index, offset)
       }
-      if (note) positions.set(note, desired)
+      return offset
     }
 
-    function restore() {
-      if (!pane || !desired) return
-      const { line } = desired
-      const index = precedingIndex(blocks.length, (i) => blocks[i].line <= line)
-      const target = top(index) + desired.fraction * height(index)
-      if (Math.abs(target - pane.scrollTop) > 1) pane.scrollTop = target
+    function editorTop(index: number) {
+      if (!index) return 0
+      const line = blocks[index]?.line
+      const doc = view.state.doc
+      if (!line || line > doc.lines) return scroller.scrollHeight
+      return view.documentPadding.top + view.lineBlockAt(doc.line(line).from).top
     }
 
-    function alignEditor() {
-      if (!editor || !pane || !desired || editorBridge.current?.getDocument()?.id !== id) return
-      const doc = editor.state.doc
-      const { line, fraction } = desired
-      const index = precedingIndex(blocks.length, (i) => blocks[i].line <= line)
-      const start = editor.lineBlockAt(doc.line(Math.min(doc.lines, line)).from).top
-      const next = blocks[index + 1]?.line
-      const end = next && next <= doc.lines ? editor.lineBlockAt(doc.line(next).from).top : editor.contentHeight
-      const target = editor.documentPadding.top + start + fraction * (end - start)
-      if (pane.scrollTop < 2) scroller.scrollTop = 0
-      else if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1) scroller.scrollTop = scroller.scrollHeight
-      else if (Math.abs(scroller.scrollTop - target) > 1) scroller.scrollTop = target
-    }
-
-    function follow() {
-      if (!editor || !pane || editorBridge.current?.getDocument()?.id !== id) return
-      const doc = editor.state.doc
-      const offset = Math.max(0, scroller.scrollTop - editor.documentPadding.top)
-      const line = doc.lineAt(editor.lineBlockAtHeight(offset).from).number
-      const index = precedingIndex(blocks.length, (i) => blocks[i].line <= line)
-      const start = editor.lineBlockAt(doc.line(Math.min(doc.lines, blocks[index].line)).from).top
-      const next = blocks[index + 1]?.line
-      const end = next && next <= doc.lines ? editor.lineBlockAt(doc.line(next).from).top : editor.contentHeight
-      const fraction = Math.max(0, Math.min(1, (offset - start) / Math.max(1, end - start)))
+    // Move the reading point from the top to the bottom of the viewport
+    // throughout the scroll. Both panes reach their ends without a final snap.
+    function read(source: HTMLElement, top: (index: number) => number) {
+      const height = source.scrollHeight
+      const range = height - source.clientHeight
+      if (range <= 0) return
+      const scroll = source.scrollTop
+      const y = scroll < 0.5 ? 0 : scroll >= range - 0.5 ? height : scroll * height / range
+      let index: number
+      if (y >= height) {
+        index = blocks.length - 1
+      } else if (source === scroller) {
+        const block = view.lineBlockAtHeight(Math.max(0, y - view.documentPadding.top))
+        index = byLine(view.state.doc.lineAt(block.from).number)
+      } else {
+        index = precedingIndex(blocks.length, i => top(i) <= y)
+      }
+      const start = top(index)
+      const fraction = y >= height ? 1 : Math.max(0, Math.min(1, (y - start) / Math.max(1, top(index + 1) - start)))
       desired = { line: blocks[index].line, fraction }
-      if (scroller.scrollTop < 2) pane.scrollTop = 0
-      else if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) pane.scrollTop = pane.scrollHeight
-      else restore()
-      remember()
+      positions.set(documentNote, desired)
+    }
+
+    function write(target: HTMLElement, top: (index: number) => number) {
+      if (!desired) return
+      const index = byLine(desired.line)
+      const start = top(index)
+      const y = start + desired.fraction * (top(index + 1) - start)
+      const height = target.scrollHeight
+      if (height <= target.clientHeight) return
+      const offset = y * (height - target.clientHeight) / height
+      if (Math.abs(target.scrollTop - offset) >= 0.5) target.scrollTop = offset
+    }
+
+    function update() {
+      frame = 0
+      if (editorBridge.current?.getDocument()?.id !== id) return
+      if (fromPreview && (paused.current || !sync)) {
+        fromPreview = false
+        read(preview, previewTop)
+        if (sync) write(scroller, editorTop)
+      } else {
+        if (sync && !paused.current) read(scroller, editorTop)
+        write(preview, previewTop)
+      }
     }
 
     function schedule() {
-      if (frame) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        if (sync && fromPreview) {
-          fromPreview = false
-          alignEditor()
-        } else if (sync && !paused.current) follow()
-        else restore()
-      })
+      if (!frame) frame = requestAnimationFrame(update)
     }
     function previewScrolled() {
-      remember()
-      if (sync && paused.current) {
-        fromPreview = true
-        schedule()
-      }
+      // A follower's scroll event must never drive a second layout pass.
+      if (sync && !paused.current) return
+      fromPreview = true
+      schedule()
     }
     function pause() {
       paused.current = true
     }
     function resume() {
+      if (!sync) return
       fromPreview = false
       paused.current = false
+    }
+    function navigateEditor() {
+      resume()
       if (sync) schedule()
     }
     function editorScrolled() {
@@ -161,7 +178,13 @@ export function usePreviewScroll(
     function navigate(event: KeyboardEvent) {
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) resume()
     }
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule)
+    function invalidate() {
+      offsets.clear()
+      schedule()
+    }
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(invalidate)
+    article.addEventListener("load", invalidate, true)
+    resize?.observe(pane)
     resize?.observe(article)
     resize?.observe(scroller)
     pane.addEventListener("scroll", previewScrolled)
@@ -173,13 +196,14 @@ export function usePreviewScroll(
     pane.addEventListener("keydown", pause)
     scroller.addEventListener("keydown", navigate)
     scroller.addEventListener("beforeinput", resume)
-    scroller.addEventListener("vialo-navigate", resume)
-    if (!desired && !sync) follow()
-    else if (!sync || paused.current) restore()
+    scroller.addEventListener("vialo-navigate", navigateEditor)
+    if (!sync && !desired) read(scroller, editorTop)
+    if (!sync || paused.current) write(preview, previewTop)
     else schedule()
     return () => {
       cancelAnimationFrame(frame)
       resize?.disconnect()
+      article.removeEventListener("load", invalidate, true)
       pane.removeEventListener("scroll", previewScrolled)
       scroller.removeEventListener("scroll", editorScrolled)
       for (const event of ["wheel", "touchmove", "pointerdown"]) {
@@ -189,7 +213,7 @@ export function usePreviewScroll(
       pane.removeEventListener("keydown", pause)
       scroller.removeEventListener("keydown", navigate)
       scroller.removeEventListener("beforeinput", resume)
-      scroller.removeEventListener("vialo-navigate", resume)
+      scroller.removeEventListener("vialo-navigate", navigateEditor)
     }
   }, [id, html, sync, paneRef, articleRef])
   return paused
