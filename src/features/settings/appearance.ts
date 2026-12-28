@@ -84,14 +84,48 @@ export function normalizeLineHeight(value: number) {
   return score <= 0.05 ? best : Math.round(clamped * 100) / 100
 }
 
+let pendingPalette: { mode: string; palette: string } | undefined
+let fallbackTimer = 0
+
+function changeAppearance(update: () => void) {
+  if (!useWorkspace.getState().ready || document.hidden || document.getElementById("launch-screen") ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    update()
+    return
+  }
+  if (typeof document.startViewTransition === "function") {
+    const transition = document.startViewTransition(update)
+    // A second switch can skip the previous animation before its first frame.
+    void transition.ready.catch(() => {})
+    return transition.updateCallbackDone
+  }
+  const root = document.documentElement
+  root.classList.add("theme-fade")
+  window.clearTimeout(fallbackTimer)
+  fallbackTimer = window.setTimeout(() => root.classList.remove("theme-fade"), 220)
+  update()
+}
+
 /** Apply light/dark from an explicit choice or the OS preference. */
 export function applyTheme(theme: ThemeChoice) {
   const dark =
     theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   const mode = dark ? "dark" : "light"
   const { palettes } = useWorkspace.getState()
-  document.documentElement.dataset.theme = mode
-  document.documentElement.dataset.palette = palettes[mode]
+  const palette = palettes[mode]
+  const root = document.documentElement
+  if (pendingPalette?.mode !== mode || pendingPalette.palette !== palette) {
+    pendingPalette = undefined
+    if (root.dataset.theme !== mode || root.dataset.palette !== palette) {
+      const request = pendingPalette = { mode, palette }
+      void changeAppearance(() => {
+        if (pendingPalette !== request) return
+        pendingPalette = undefined
+        root.dataset.theme = mode
+        root.dataset.palette = palette
+      })
+    }
+  }
   rememberBootHint("light", palettes.light)
   rememberBootHint("dark", palettes.dark)
   rememberBootHint("theme", theme)
@@ -131,17 +165,22 @@ export async function applyCustomTheme(enabled = useWorkspace.getState().customT
   const id = "vialo-custom-theme"
   const previous = document.getElementById(id)
   if (!enabled) {
-    previous?.remove()
+    if (previous) await changeAppearance(() => {
+      if (request === themeRequest) previous.remove()
+    })
     return "off"
   }
   try {
     const css = await api.readCustomTheme()
     if (request !== themeRequest) return "stale"
-    const style = previous ?? document.createElement("style")
-    style.id = id
-    if (style.textContent !== css) style.textContent = css
-    if (!style.isConnected) document.head.appendChild(style)
-    return "loaded"
+    if (previous?.textContent !== css) await changeAppearance(() => {
+      if (request !== themeRequest) return
+      const style = previous ?? document.createElement("style")
+      style.id = id
+      style.textContent = css
+      if (!style.isConnected) document.head.appendChild(style)
+    })
+    return request === themeRequest ? "loaded" : "stale"
   } catch {
     return request === themeRequest ? "error" : "stale"
   }

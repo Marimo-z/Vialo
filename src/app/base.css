@@ -35,6 +35,27 @@
 }
 
 
+/* Keep the new frame opaque while the old snapshot fades above it. */
+@keyframes theme-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+::view-transition { pointer-events: none; }
+::view-transition-group(root) { animation: none; }
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) {
+  z-index: 1;
+  mix-blend-mode: normal;
+  animation: theme-fade-out 180ms ease-in-out both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root.theme-fade,
+  .theme-fade :is(body, .shell, .workspace, .menubar, .sidebar, .tabstrip, .format-toolbar,
+    .cm-editor, .preview-pane, .statusbar, .ai-panel, .dialog, .welcome) {
+    transition: background-color 180ms ease-in-out, color 180ms ease-in-out, border-color 180ms ease-in-out;
+  }
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 @media screen {
