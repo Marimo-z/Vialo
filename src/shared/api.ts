@@ -1,3 +1,4 @@
+import { systemEncoding, type TextEncoding, type Priority } from "./textFiles"
 import type { ThemePalettes } from "../themes"
 import { convertFileSrc, invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
@@ -6,7 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener"
 import type { ImageEdit } from "./lib/noteResources"
 
 export type LineEnding = "lf" | "crlf"
-export type Draft = { text: string; lineEnding: LineEnding; sourcePath: string | null }
+export type Draft = { encoding?: TextEncoding; text: string; lineEnding: LineEnding; sourcePath: string | null }
 export type LineEndingChoice = "auto" | LineEnding
 export type ThemeChoice = "system" | "light" | "dark"
 export type LangCode = "zh" | "zh-TW" | "en" | "ja" | "ko"
@@ -31,6 +32,8 @@ export type DirEntry = {
 }
 
 export type NoteFile = {
+  encoding?: TextEncoding
+  large?: boolean
   text: string
   lineEnding: LineEnding
 }
@@ -59,7 +62,10 @@ export type Settings = {
   blockMath: boolean
   mermaidDiagrams: boolean
   preferRelativeImages: boolean
+  showImages?: boolean
   imageDotSlash: boolean
+  newEncoding?: TextEncoding
+  fallbackEncoding?: Priority
   defaultLineEnding: LineEndingChoice
   openExportFolder: boolean
   exportBareHtml: boolean
@@ -110,7 +116,7 @@ export type AiChatMessage = {
   content: string
 }
 
-export type OpenedNote = {
+export type OpenedNote = NoteFile & {
   path: string
   root: string
   rootChanged: boolean
@@ -161,7 +167,10 @@ export type SessionPatch = {
   blockMath: boolean
   mermaidDiagrams: boolean
   preferRelativeImages: boolean
+  showImages?: boolean
   imageDotSlash: boolean
+  newEncoding?: TextEncoding
+  fallbackEncoding?: Priority
   defaultLineEnding: LineEndingChoice
   openExportFolder: boolean
   exportBareHtml: boolean
@@ -190,6 +199,12 @@ export type VersionAction =
   | { kind: "edit"; time: number; title: string; description: string }
   | { kind: "delete"; time: number }
 
+export let fallbackEncoding: Priority = "system"
+export function setEncodingPriority(value: Priority) { fallbackEncoding = value }
+function preferred() {
+  return fallbackEncoding === "system" ? systemEncoding(navigator.language) : fallbackEncoding
+}
+
 export const api = {
   availableUpdate: () => invoke<string | null>("available_update"),
   languageFiles: () => invoke<Record<string, string>>("language_files"),
@@ -202,9 +217,9 @@ export const api = {
   pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
   openKnownRoot: (path: string) => invoke<string>("open_known_root", { path }),
   pickMarkdownFile: (title: string, currentRoot: string | null) =>
-    invoke<OpenedNote | null>("pick_markdown_file", { title, currentRoot }),
+    invoke<OpenedNote | null>("pick_markdown_file", { title, currentRoot, preferred: preferred() }),
   openExternalNote: (path: string, currentRoot: string | null) =>
-    invoke<OpenedNote>("open_external_note", { path, currentRoot }),
+    invoke<OpenedNote>("open_external_note", { path, currentRoot, preferred: preferred() }),
   takePendingOpenFiles: () => invoke<string[]>("take_pending_open_files"),
   onWorkspaceDrop: (handler: (phase: "enter" | "leave" | "drop") => void) =>
     listen<"enter" | "leave" | "drop">("workspace-drop", (event) => handler(event.payload)),
@@ -212,9 +227,9 @@ export const api = {
   onOpenFiles: (handler: (paths: string[]) => void) =>
     listen<string[]>("open-files", (event) => handler(event.payload)),
   listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
-  readNote: (path: string) => invoke<NoteFile>("read_note", { path }),
-  writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false, forceHistory = false) =>
-    invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory, forceHistory }),
+  readNote: (path: string, forced?: TextEncoding) => invoke<NoteFile>("read_note", { path, forced, preferred: preferred() }),
+  writeNote: (path: string, text: string, lineEnding: LineEnding, expected?: string | null, skipHistory = false, forceHistory = false, encoding?: TextEncoding, sourceEncoding?: TextEncoding) =>
+    invoke<void>("write_note", { path, text, lineEnding, expected, skipHistory, forceHistory, encoding, sourceEncoding }),
   workspaceFavorites: (root: string, paths?: string[]) =>
     invoke<{ paths: string[] | null; missing: string[] }>("workspace_favorites", { root, paths }),
   changeVersion: (path: string, action: VersionAction) =>
@@ -225,16 +240,18 @@ export const api = {
   historyText: (path: string, time: number) => invoke<string>("history_text", { path, time }),
   history: (path: string, time?: number, settings?: { days: number; count: number; mb: number }) =>
     invoke<{ times: number[]; named: NamedVersion[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
-  createEntry: (parent: string, name: string, isDir: boolean) =>
-    invoke<string>("create_entry", { parent, name, isDir }),
+  createEntry: (parent: string, name: string, isDir: boolean, encoding?: TextEncoding) =>
+    invoke<string>("create_entry", { parent, name, isDir, encoding }),
   renamePath: (path: string, newName: string) => invoke<[string, boolean]>("rename_path", { path, newName }),
   deletePath: (path: string) => invoke<void>("delete_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   writeImage: (notePath: string, bytesB64: string, ext: string) =>
     invoke<string>("write_image", { notePath, bytesB64, ext }),
+  previewImage: (path: string, external = false) => invoke<[string, number]>("preview_image", { path, external }),
   exposeImage: (path: string) => invoke<string>("expose_image", { path }),
   readBytes: (path: string) => invoke<FileBytes>("read_bytes", { path }),
   saveNoteAs: (request: {
+    encoding?: TextEncoding
     title: string
     text: string
     lineEnding: LineEnding
@@ -246,7 +263,7 @@ export const api = {
   exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[]) =>
     invoke<string | null>("export_html", { title, html, suggestedName, notePath, images }),
   searchNotes: (root: string, query: string, options?: { sensitive: boolean; regex: boolean; drafts: Record<string, string> }) =>
-    invoke<SearchHit[]>("search_notes", { root, query, options }),
+    invoke<SearchHit[]>("search_notes", { root, query, options: { ...options, preferred: preferred() } }),
   loadSettings: () => invoke<Settings>("load_settings"),
   saveSession: (patch: SessionPatch) => invoke<void>("save_session", { patch }),
   loadAiConfig: () => invoke<AiConfig>("load_ai_config"),

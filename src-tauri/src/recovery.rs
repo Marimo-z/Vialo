@@ -17,6 +17,8 @@ pub struct Recovery(Mutex<HashMap<String, File>>);
 pub struct Draft {
     text: String,
     line_ending: String,
+    #[serde(default)]
+    encoding: Option<String>,
     source_path: Option<String>,
 }
 
@@ -150,7 +152,7 @@ mod tests {
     fn draft(text: &str) -> Draft {
         Draft {
             text: text.into(),
-            line_ending: "crlf".into(),
+            line_ending: "crlf".into(), encoding: None,
             source_path: None,
         }
     }

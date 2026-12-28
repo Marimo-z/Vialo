@@ -40,6 +40,8 @@ pub struct DirEntryDto {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteDto {
+    pub encoding: String,
+    pub large: bool,
     pub text: String,
     pub line_ending: String,
 }
@@ -56,6 +58,7 @@ pub fn path_string(path: &Path) -> String {
     dunce::simplified(path).to_string_lossy().into_owned()
 }
 
+#[cfg(test)]
 pub fn decode_utf8(bytes: &[u8]) -> Result<&str, String> {
     if bytes.starts_with(&[0xFF, 0xFE])
         || bytes.starts_with(&[0xFE, 0xFF])
@@ -104,7 +107,7 @@ pub fn validate_name(name: &str) -> Result<(), String> {
 
 pub fn ensure_markdown_name(name: &str) -> String {
     let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".md") || lower.ends_with(".markdown") {
+    if lower.ends_with(".txt") || lower.ends_with(".md") || lower.ends_with(".markdown") {
         name.to_string()
     } else {
         format!("{name}.md")
@@ -246,8 +249,7 @@ fn dir_has_visible_children(dir: &Path) -> bool {
         if file_type.is_dir() {
             return true;
         }
-        let lower = name.to_ascii_lowercase();
-        if lower.ends_with(".md") || lower.ends_with(".markdown") {
+        if file_type.is_file() && (editable(Path::new(&name)) || is_image_path(Path::new(&name))) {
             return true;
         }
     }
@@ -264,13 +266,16 @@ pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
         }
         let file_type = entry.file_type().map_err(|error| error.to_string())?;
         let is_dir = file_type.is_dir();
-        if !is_dir {
-            let lower = name.to_ascii_lowercase();
-            if !lower.ends_with(".md") && !lower.ends_with(".markdown") {
-                continue;
-            }
+        if !is_dir && (!file_type.is_file() || !(editable(Path::new(&name)) || is_image_path(Path::new(&name)))) {
+            continue;
         }
-        let path = dunce::canonicalize(entry.path()).unwrap_or_else(|_| entry.path());
+        // list_dir already resolved the parent. Avoid opening every regular file
+        // for canonicalization. Actual reads and writes still resolve allowed paths.
+        let path = if is_dir {
+            dunce::canonicalize(entry.path()).unwrap_or_else(|_| entry.path())
+        } else {
+            entry.path()
+        };
         let has_children = is_dir && dir_has_visible_children(&path);
         entries.push(DirEntryDto {
             name,
@@ -283,19 +288,122 @@ pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
     Ok(entries)
 }
 
-pub fn read_note_at(path: &Path) -> Result<NoteDto, String> {
-    let bytes = fs::read(path).map_err(|error| error.to_string())?;
-    let decoded = decode_utf8(&bytes)?;
-    let ending = detect_line_ending(decoded);
-    Ok(NoteDto {
-        text: normalize_to_lf(strip_bom(decoded)),
-        line_ending: ending.as_str().into(),
+pub fn editable(path: &Path) -> bool {
+    is_markdown(path) || path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+}
+
+pub fn supported(path: &Path) -> bool {
+    editable(path) || matches!(path.extension().unwrap_or_default().to_ascii_lowercase().to_str(),
+        Some("json" | "yaml" | "yml" | "ini" | "log"))
+}
+
+fn codec(id: &str) -> Result<&'static encoding_rs::Encoding, String> {
+    use encoding_rs::*;
+    Ok(match id {
+        "gbk" => GBK, "gb18030" => GB18030, "big5" => BIG5,
+        "shift_jis" => SHIFT_JIS, "euc-jp" => EUC_JP, "euc-kr" => EUC_KR,
+        "windows-1251" => WINDOWS_1251, "windows-1252" => WINDOWS_1252,
+        "utf16le" => UTF_16LE, "utf16be" => UTF_16BE,
+        "utf8" | "utf8-bom" => UTF_8,
+        _ => return Err("unknown-encoding".into()),
     })
 }
 
-pub fn write_note_at(path: &Path, text: &str, ending: LineEnding) -> Result<(), String> {
-    let encoded = encode_newlines(text, ending);
-    atomic_write(path, encoded.as_bytes())
+fn bom(id: &str) -> &'static [u8] {
+    match id {
+        "utf8-bom" => b"\xef\xbb\xbf",
+        "utf16le" => b"\xff\xfe",
+        "utf16be" => b"\xfe\xff",
+        _ => b"",
+    }
+}
+
+fn validate_text(text: &str) -> Result<(), String> {
+    if text.bytes().any(|b| matches!(b, 0..=8 | 14..=26 | 28..=31)) {
+        return Err("binary-file".into());
+    }
+    Ok(())
+}
+
+pub fn decode_as<'a>(bytes: &'a [u8], id: &str) -> Result<std::borrow::Cow<'a,str>, String> {
+    let data = bytes.strip_prefix(bom(id)).ok_or("not-utf8")?;
+    let enc = codec(id)?;
+    let text = enc.decode_without_bom_handling_and_without_replacement(data).ok_or("not-utf8")?;
+    validate_text(&text)?;
+    if !id.starts_with("utf") {
+        let (round, _, failed) = enc.encode(&text);
+        if failed || round.as_ref() != data { return Err("not-utf8".into()); }
+    }
+    Ok(text)
+}
+
+pub fn decode_text(bytes: &[u8]) -> Result<(std::borrow::Cow<'_, str>, &'static str), String> {
+    decode_preferred(bytes, None)
+}
+
+fn decode_preferred<'a>(bytes: &'a [u8], preferred: Option<&str>) -> Result<(std::borrow::Cow<'a,str>, &'static str), String> {
+    for id in ["utf8-bom", "utf16le", "utf16be"] {
+        if bytes.starts_with(bom(id)) { return Ok((decode_as(bytes,id)?, id)); }
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        validate_text(text)?;
+        return Ok((text.into(),"utf8"));
+    }
+    if bytes.contains(&0) { return Err("binary-file".into()); }
+    let legacy = ["gbk","gb18030","big5","shift_jis","euc-jp","euc-kr","windows-1252","windows-1251"];
+    for id in legacy.iter().copied().filter(|id| Some(*id)==preferred)
+        .chain(legacy.into_iter().filter(|id| Some(*id)!=preferred)) {
+        if let Ok(value) = decode_as(bytes,id) { return Ok((value,id)); }
+    }
+    Err("not-utf8".into())
+}
+
+pub fn read_note_at(path: &Path) -> Result<NoteDto, String> {
+    read_body(path, is_markdown(path))
+}
+
+// History bodies have a .txt storage suffix regardless of source format.
+pub fn read_body(path: &Path, markdown: bool) -> Result<NoteDto, String> {
+    read_with_encoding(path, markdown, None, None)
+}
+
+pub fn read_with_encoding(path: &Path, markdown: bool, preferred: Option<&str>, forced: Option<&str>) -> Result<NoteDto, String> {
+    use std::io::Read;
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let max = if markdown { u64::MAX } else { 30 * 1024 * 1024 };
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > max { return Err("text-too-large".into()); }
+    let mut bytes = Vec::new();
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > max { return Err("text-too-large".into()); }
+    let (decoded, encoding) = match forced {
+        Some(id) => (decode_as(&bytes,id)?,id),
+        None => decode_preferred(&bytes,preferred)?,
+    };
+    Ok(NoteDto {
+        text: normalize_to_lf(&decoded),
+        line_ending: detect_line_ending(&decoded).as_str().into(),
+        encoding: encoding.into(),
+        large: !markdown && bytes.len() > 10 * 1024 * 1024,
+    })
+}
+
+pub fn encode_note(text: &str, ending: LineEnding, encoding: &str) -> Result<Vec<u8>, String> {
+    validate_text(text)?;
+    let value = encode_newlines(text, ending);
+    if encoding == "utf8" { return Ok(value.into_bytes()); }
+    let mut bytes = bom(encoding).to_vec();
+    if encoding == "utf16le" || encoding == "utf16be" {
+        bytes.extend(value.encode_utf16().flat_map(|unit| if encoding == "utf16le" { unit.to_le_bytes() } else { unit.to_be_bytes() }));
+    } else {
+        let enc = codec(encoding)?;
+        let (data, _, failed) = enc.encode(&value);
+        if failed || enc.decode_without_bom_handling_and_without_replacement(&data).as_deref() != Some(value.as_str()) {
+            return Err("gbk-unrepresentable".into());
+        }
+        bytes.extend_from_slice(&data);
+    }
+    Ok(bytes)
 }
 
 pub fn mime_for(path: &Path) -> String {
@@ -327,6 +435,53 @@ pub fn is_image_path(path: &Path) -> bool {
             .as_str(),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp"
     )
+}
+
+// Refuse oversized raster headers before passing the URL to WebView. Unknown
+// variants and SVG still have the viewer's natural-dimension guard.
+pub fn check_preview_size(path: &Path, size: u64) -> Result<(), String> {
+    use std::io::Read;
+    if size > 20 * 1024 * 1024 { return Err("too-large".into()); }
+    let mut header = Vec::new();
+    fs::File::open(path).and_then(|file| file.take(65536).read_to_end(&mut header))
+        .map_err(|e| e.to_string())?;
+    if let Some((w, h)) = raster_size(&header) {
+        if u64::from(w) * u64::from(h) > 40_000_000 { return Err("too-large".into()); }
+    }
+    Ok(())
+}
+
+fn raster_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let word = |i| u16::from_le_bytes([bytes[i], bytes[i+1]]) as u32;
+    if bytes.len() >= 24 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some((u32::from_be_bytes(bytes[16..20].try_into().ok()?),
+            u32::from_be_bytes(bytes[20..24].try_into().ok()?)));
+    }
+    if bytes.len() >= 10 && bytes.starts_with(b"GIF8") { return Some((word(6), word(8))); }
+    if bytes.len() >= 26 && bytes.starts_with(b"BM") && word(14) >= 40 {
+        return Some((u32::from_le_bytes(bytes[18..22].try_into().ok()?),
+            i32::from_le_bytes(bytes[22..26].try_into().ok()?).unsigned_abs()));
+    }
+    if bytes.len() >= 30 && &bytes[8..16] == b"WEBPVP8X" {
+        return Some((1 + word(24) + ((bytes[26] as u32) << 16),
+            1 + word(27) + ((bytes[29] as u32) << 16)));
+    }
+    if bytes.starts_with(&[0xff, 0xd8]) {
+        let mut i = 2;
+        while bytes.get(i) == Some(&0xff) {
+            i += 1;
+            if bytes.get(i) == Some(&0xff) { continue; }
+            let marker = *bytes.get(i)?;
+            let len = u16::from_be_bytes(bytes.get(i+1..i+3)?.try_into().ok()?) as usize;
+            if len < 2 || marker == 0xda { break; }
+            if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+                return Some((u16::from_be_bytes(bytes.get(i+6..i+8)?.try_into().ok()?) as u32,
+                    u16::from_be_bytes(bytes.get(i+4..i+6)?.try_into().ok()?) as u32));
+            }
+            i += len + 1;
+        }
+    }
+    None
 }
 
 pub fn clean_image_ext(ext: &str) -> String {
@@ -463,6 +618,7 @@ fn should_skip_dir(name: &str) -> bool {
 
 #[derive(Default, serde::Deserialize)]
 pub struct SearchOptions {
+    pub preferred: Option<String>,
     pub sensitive: bool,
     pub regex: bool,
     pub drafts: std::collections::HashMap<String, String>,
@@ -510,18 +666,18 @@ pub fn search_with_options(
                 }
                 continue;
             }
-            if !file_type.is_file() || !is_markdown(&path) {
+            if !file_type.is_file() || !editable(&path) {
                 continue;
             }
-            let bytes;
+            let decoded;
             let text = if let Some(draft) = options.drafts.get(&path_string(&path)) {
                 draft.as_str()
             } else {
                 if entry.metadata().map_or(true, |m| m.len() > 2 * 1024 * 1024) { continue; }
                 let Ok(data) = fs::read(&path) else { continue };
-                bytes = data;
-                let Ok(text) = decode_utf8(&bytes) else { continue };
-                text
+                let Ok((value, _)) = decode_preferred(&data,options.preferred.as_deref()) else { continue };
+                decoded = value.into_owned();
+                decoded.as_str()
             };
             let body = strip_bom(text);
             for (index, line) in body.lines().enumerate() {
@@ -647,7 +803,7 @@ mod tests {
         let path = dir.path().join("a.md");
         fs::write(&path, "old").unwrap();
         let options = SearchOptions {
-            sensitive: true, regex: true,
+            preferred: None, sensitive: true, regex: true,
             drafts: [(path_string(&path), "😀 foo Foo2".into())].into(),
         };
         let hits = search_with_options(dir.path(), r"Foo\d$", 10, options, || true).unwrap();
@@ -687,5 +843,71 @@ mod tests {
             assert_eq!(hits[0].text, "中文 Markdown");
             assert_eq!(hits[0].line, 2);
         }
+    }
+}
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+
+    #[test]
+    fn preview_rejects_oversize_and_handles_short_headers() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("large.gif");
+        fs::write(&p, b"GIF89a\xff\xff\xff\xff").unwrap();
+        assert_eq!(check_preview_size(&p, 10).unwrap_err(), "too-large");
+        assert_eq!(raster_size(b"\xff\xd8\xff\xc0"), None);
+        assert_eq!(raster_size(b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x40\x00\x80"), Some((128,64)));
+        assert_eq!(check_preview_size(&p, 21 * 1024 * 1024).unwrap_err(), "too-large");
+    }
+
+    #[test]
+    fn international_roundtrip() {
+        for (id, text) in [("utf16le","写作😀"),("utf16be","한글"),("gb18030","中文😀"),("big5","繁體"),("shift_jis","日本語"),("euc-jp","日本語"),("euc-kr","한국어"),("windows-1251","Привет"),("windows-1252","café")] {
+            let bytes = encode_note(text, LineEnding::Lf, id).unwrap();
+            assert_eq!(decode_preferred(&bytes,Some(id)).unwrap().0,text);
+            assert_eq!(decode_as(&bytes,id).unwrap(),text);
+        }
+    }
+
+    #[test]
+    fn strict_encoding_round_trip() {
+        for encoding in ["utf8", "utf8-bom", "gbk"] {
+            let bytes = encode_note("记录\n会议", LineEnding::Crlf, encoding).unwrap();
+            let (decoded, found) = decode_text(&bytes).unwrap();
+            assert_eq!(found, encoding);
+            assert_eq!(decoded, "记录\r\n会议");
+        }
+        assert!(encode_note("✅", LineEnding::Lf, "gbk").is_err());
+        assert!(decode_text(b"a\0b").is_err());
+        assert!(decode_as(&[0x81], "gbk").is_err());
+    }
+
+    #[test]
+    fn mixed_directory_lists_and_searches_only_notes_and_txt() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["one.md", "two.TXT", "three.log", "four.json", "five.ini", "six.yml"] {
+            fs::write(dir.path().join(name), encode_note("会议记录", LineEnding::Lf, "gbk").unwrap()).unwrap();
+        }
+        fs::write(dir.path().join("sample.PNG"), b"").unwrap();
+        assert_eq!(list_children(dir.path()).unwrap().len(), 3);
+        let hits = search_notes(dir.path(), "会议", 10, || true).unwrap();
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().any(|hit| hit.path.ends_with("two.TXT")));
+    }
+
+    #[test]
+    fn file_roles_and_size_guard() {
+        assert_eq!(ensure_markdown_name("中文.TXT"), "中文.TXT");
+        for name in ["a.LOG","a.json","a.ini","a.yml","a.yaml"] {
+            assert!(supported(Path::new(name)) && !editable(Path::new(name)));
+        }
+        let path = std::env::temp_dir().join(format!("vialo-limit-{}.log", std::process::id()));
+        let f = fs::File::create_new(&path).unwrap();
+        f.set_len(31 * 1024 * 1024).unwrap();
+        drop(f);
+        let result = read_note_at(&path);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(result.err().as_deref(), Some("text-too-large"));
     }
 }

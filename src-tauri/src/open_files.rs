@@ -44,7 +44,7 @@ fn classify_drop(paths: Vec<PathBuf>) -> Result<DroppedItems, String> {
                 return Err("multiple-folders".into());
             }
             items.folder = Some(files::path_string(&path));
-        } else if files::is_markdown(&path) && path.is_file() {
+        } else if files::supported(&path) && path.is_file() {
             items.notes.push(files::path_string(&path));
         } else if path.is_file()
             && matches!(
@@ -125,7 +125,7 @@ where
 {
     args.into_iter()
         .filter_map(|arg| parse_open_arg(arg.as_ref()))
-        .filter(|path| files::is_markdown(path))
+        .filter(|path| files::supported(path))
         .collect()
 }
 

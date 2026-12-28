@@ -21,6 +21,8 @@ pub struct OpenedNote {
     pub root_changed: bool,
     pub text: String,
     pub line_ending: String,
+    pub encoding: String,
+    pub large: bool,
 }
 
 #[derive(Serialize)]
@@ -163,6 +165,7 @@ pub async fn pick_markdown_file(
     state: State<'_, AppState>,
     title: String,
     current_root: Option<String>,
+    preferred: Option<String>,
 ) -> Result<Option<OpenedNote>, String> {
     let directory = current_root
         .as_ref()
@@ -175,7 +178,7 @@ pub async fn pick_markdown_file(
                 .dialog()
                 .file()
                 .set_title(title)
-                .add_filter("Markdown", &["md", "markdown"]);
+                .add_filter("Markdown & Text", &["md", "markdown", "txt", "log", "json", "yaml", "yml", "ini"]);
             if let Some(root) = directory {
                 dialog = dialog.set_directory(root);
             }
@@ -189,19 +192,23 @@ pub async fn pick_markdown_file(
         return Ok(None);
     };
     let (path, root) = place_note(&app, &state, &picked)?;
-    let note = files::read_note_at(&path)?;
+    if !files::supported(&path) { return Err("unsupported-file".into()); }
+    let note = files::read_with_encoding(&path, files::is_markdown(&path), preferred.as_deref(), None)?;
     Ok(Some(OpenedNote {
         path: files::path_string(&path),
         root_changed: root_changed(current_root.as_deref(), &root),
         root: files::path_string(&root),
         text: note.text,
         line_ending: note.line_ending,
+        encoding: note.encoding,
+        large: note.large,
     }))
 }
 
 /// Open a Markdown file passed by the OS (Open With / double-click).
 #[tauri::command]
 pub fn open_external_note(
+    preferred: Option<String>,
     app: AppHandle,
     state: State<'_, AppState>,
     path: String,
@@ -211,17 +218,20 @@ pub fn open_external_note(
     if !candidate.exists() {
         return Err("missing-file".into());
     }
-    if !files::is_markdown(&candidate) {
+    if !files::supported(&candidate) {
         return Err("not-markdown".into());
     }
     let (path, root) = place_note(&app, &state, &candidate)?;
-    let note = files::read_note_at(&path)?;
+    if !files::supported(&path) { return Err("unsupported-file".into()); }
+    let note = files::read_with_encoding(&path, files::is_markdown(&path), preferred.as_deref(), None)?;
     Ok(OpenedNote {
         path: files::path_string(&path),
         root_changed: root_changed(current_root.as_deref(), &root),
         root: files::path_string(&root),
         text: note.text,
         line_ending: note.line_ending,
+        encoding: note.encoding,
+        large: note.large,
     })
 }
 
@@ -235,18 +245,21 @@ pub fn list_dir(state: State<AppState>, path: String) -> Result<Vec<DirEntryDto>
 }
 
 #[tauri::command]
-pub fn read_note(state: State<AppState>, path: String) -> Result<NoteDto, String> {
+pub fn read_note(state: State<AppState>, path: String, preferred: Option<String>, forced: Option<String>) -> Result<NoteDto, String> {
     let file = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
     };
-    files::read_note_at(&file)
+    if !files::supported(&file) { return Err("unsupported-file".into()); }
+    files::read_with_encoding(&file, files::is_markdown(&file), preferred.as_deref(), forced.as_deref())
 }
 
 #[tauri::command]
 pub fn write_note(
     app: AppHandle,
     expected: Option<String>,
+    source_encoding: Option<String>,
+    encoding: Option<String>,
     skip_history: Option<bool>,
     force_history: Option<bool>,
     state: State<AppState>,
@@ -259,11 +272,14 @@ pub fn write_note(
         files::resolve_allowed(&roots, Path::new(&path))?
     };
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
+    if !files::editable(&file) { return Err("readonly".into()); }
+    let encoded = files::encode_note(&text, LineEnding::parse(&line_ending), encoding.as_deref().unwrap_or("utf8"))?;
+    if !files::is_markdown(&file) && encoded.len() > 30 * 1024 * 1024 { return Err("text-too-large".into()); }
     crate::history::protect(
         &app, &file, expected.as_deref(), skip_history.unwrap_or(false),
-        text.trim().is_empty() || force_history.unwrap_or(false),
+        text.trim().is_empty() || force_history.unwrap_or(false), source_encoding.as_deref().or(encoding.as_deref()),
     )?;
-    files::write_note_at(&file, &text, LineEnding::parse(&line_ending))
+    files::atomic_write(&file, &encoded)
 }
 
 #[tauri::command]
@@ -272,6 +288,7 @@ pub fn create_entry(
     parent: String,
     name: String,
     is_dir: bool,
+    encoding: Option<String>,
 ) -> Result<String, String> {
     files::validate_name(&name)?;
     let parent = {
@@ -294,7 +311,7 @@ pub fn create_entry(
     if is_dir {
         fs::create_dir(&destination).map_err(|error| error.to_string())?;
     } else {
-        files::atomic_write(&destination, b"")?;
+        files::atomic_write(&destination, &files::encode_note("", LineEnding::Lf, encoding.as_deref().unwrap_or("utf8"))?)?;
     }
     Ok(files::path_string(&destination))
 }
@@ -311,6 +328,7 @@ pub fn rename_path(
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
     };
+    if !source.is_dir() && !files::editable(&source) { return Err("readonly".into()); }
     if owning_root(&state, &source)?.as_deref() == Some(source.as_path()) {
         return Err("bad-name".into());
     }
@@ -318,7 +336,9 @@ pub fn rename_path(
     let file_name = if source.is_dir() {
         new_name
     } else {
-        files::ensure_markdown_name(&new_name)
+        if !files::is_markdown(&source) && !files::editable(Path::new(&new_name)) {
+            format!("{new_name}.txt")
+        } else { files::ensure_markdown_name(&new_name) }
     };
     let destination = parent.join(file_name);
     if destination.exists() {
@@ -339,6 +359,7 @@ pub fn delete_path(state: State<AppState>, path: String) -> Result<(), String> {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
     };
+    if !target.is_dir() && !files::editable(&target) { return Err("readonly".into()); }
     if owning_root(&state, &target)?.as_deref() == Some(target.as_path()) {
         return Err("bad-name".into());
     }
@@ -370,6 +391,7 @@ pub fn write_image(
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&note_path))?
     };
+    if !files::is_markdown(&note) { return Err("readonly".into()); }
     let bytes = files::decode_base64(&bytes_b64)?;
     if bytes.len() > 20 * 1024 * 1024 {
         return Err("too-large".into());
@@ -390,6 +412,23 @@ pub fn write_image(
 }
 
 /// Canonicalize a local image and open it for the asset protocol so the webview can load it.
+#[tauri::command]
+pub fn preview_image(app: AppHandle, state: State<AppState>, path: String, external: bool) -> Result<(String, u64), String> {
+    let file = {
+        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
+        files::resolve_image_file(&roots, Path::new(&path))?
+    };
+    let size = fs::metadata(&file).map_err(|e| e.to_string())?.len();
+    if external {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_path(files::path_string(&file), None::<&str>).map_err(|e| e.to_string())?;
+    } else {
+        files::check_preview_size(&file, size)?;
+        app.asset_protocol_scope().allow_file(&file).map_err(|e| e.to_string())?;
+    }
+    Ok((files::path_string(&file), size))
+}
+
 #[tauri::command]
 pub fn expose_image(
     app: AppHandle,
@@ -419,6 +458,7 @@ pub fn read_bytes(state: State<AppState>, path: String) -> Result<BytesDto, Stri
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveNoteRequest {
+    encoding: Option<String>,
     title: String,
     text: String,
     line_ending: String,
@@ -435,6 +475,7 @@ pub async fn save_note_as(
     request: SaveNoteRequest,
 ) -> Result<Option<SavedNote>, String> {
     let SaveNoteRequest {
+        encoding,
         title,
         text,
         line_ending,
@@ -458,9 +499,12 @@ pub async fn save_note_as(
             let mut dialog = app
                 .dialog()
                 .file()
-                .set_title(title)
-                .add_filter("Markdown", &["md"])
-                .set_file_name(file_name);
+                .set_title(title);
+            dialog = if file_name.to_ascii_lowercase().ends_with(".txt") {
+                dialog.add_filter("TXT", &["txt"]).add_filter("Markdown", &["md", "markdown"])
+            } else {
+                dialog.add_filter("Markdown", &["md", "markdown"]).add_filter("TXT", &["txt"])
+            }.set_file_name(file_name);
             if let Some(root) = directory {
                 dialog = dialog.set_directory(root);
             }
@@ -473,7 +517,7 @@ pub async fn save_note_as(
     let Some(picked) = picked else {
         return Ok(None);
     };
-    let picked = if files::is_markdown(&picked) {
+    let picked = if files::editable(&picked) {
         picked
     } else {
         let name = picked
@@ -486,14 +530,22 @@ pub async fn save_note_as(
     let roots = state.roots.lock().map_err(|_| "lock")?.clone();
     let (path, root) = place_note(&app, &state, &picked)?;
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
-    crate::history::protect(&app, &path, None, false, true)?;
+    if !files::editable(&path) { return Err("readonly".into()); }
+    if text.contains('\0') { return Err("binary-file".into()); }
+    if note_path.as_deref().is_some_and(|src| settings::paths_equal(src, &path))
+        && path.exists() && files::read_note_at(&path)?.encoding != encoding.as_deref().unwrap_or("utf8") {
+        return Err("external-conflict".into());
+    }
+    if !files::is_markdown(&path) && files::encode_newlines(&text, LineEnding::parse(&line_ending)).len() > 30 * 1024 * 1024 { return Err("text-too-large".into()); }
+    crate::history::protect(&app, &path, None, false, true, None)?;
+    let images = if files::is_markdown(&path) { images } else { vec![] };
     let image_paths = write_bundle(
         &roots,
         note_path.as_deref().map(Path::new),
         &path,
         &text,
         &images,
-        Format::Note(LineEnding::parse(&line_ending)),
+        Format::Note(LineEnding::parse(&line_ending), encoding.as_deref().unwrap_or("utf8")),
     )?;
     Ok(Some(SavedNote {
         image_paths,

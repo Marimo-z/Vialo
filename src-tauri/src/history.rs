@@ -175,6 +175,7 @@ pub fn protect(
     expected: Option<&str>,
     skip: bool,
     force: bool,
+    encoding: Option<&str>,
 ) -> Result<(), String> {
     if !path.try_exists().map_err(|e| e.to_string())? {
         return if expected.is_some() {
@@ -183,16 +184,20 @@ pub fn protect(
             Ok(())
         };
     }
+    if !files::is_markdown(path) && fs::metadata(path).map_err(|e| e.to_string())?.len() > 30 * 1024 * 1024 {
+        return Err("text-too-large".into());
+    }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    if let Some(old) = expected {
-        let s = std::str::from_utf8(&bytes).map_err(|_| "external-conflict")?;
-        if files::normalize_to_lf(files::strip_bom(s)) != old {
-            return Err("external-conflict".into());
-        }
+    let decoded = match (expected, encoding) {
+        (Some(_), Some(enc)) => files::decode_as(&bytes, enc).map_err(|_| "external-conflict")?,
+        _ => files::decode_text(&bytes)?.0,
+    };
+    if expected.is_some_and(|old| files::normalize_to_lf(&decoded) != old) {
+        return Err("external-conflict".into());
     }
     if !skip && !bytes.is_empty() {
         root(app)
-            .and_then(|p| checkpoint(&p, path, &bytes, force || expected.is_none(), now()))
+            .and_then(|p| checkpoint(&p, path, decoded.as_bytes(), force || expected.is_none(), now()))
             .map_err(|_| "snapshot-failed".to_string())?;
     }
     if fs::read(path).map_err(|e| e.to_string())? != bytes {
@@ -314,7 +319,7 @@ pub fn history_text(
     {
         return Err("expired".into());
     }
-    Ok(files::read_note_at(&dir.join(format!("{time}.txt")))?.text)
+    Ok(files::read_body(&dir.join(format!("{time}.txt")), files::is_markdown(&path))?.text)
 }
 
 #[derive(Deserialize)]
@@ -409,6 +414,7 @@ pub fn change_version(
         &state.roots.lock().map_err(|_| "lock")?[..],
         Path::new(&path),
     )?;
+    if !files::editable(&file) { return Err("readonly".into()); }
     change_named(&root(&app)?, &file, action)
 }
 
@@ -460,7 +466,7 @@ pub fn note_history(
         if !list.contains(&t) && !named.iter().any(|v| v["time"] == t) {
             return Err("expired".into());
         }
-        text = Some(files::read_note_at(&dir.join(format!("{t}.txt")))?.text);
+        text = Some(files::read_body(&dir.join(format!("{t}.txt")), files::is_markdown(&path))?.text);
     }
     Ok(serde_json::json!({"times":list,"named":named,"text":text,"limits":lim}))
 }

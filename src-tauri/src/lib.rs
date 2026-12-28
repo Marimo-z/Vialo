@@ -68,6 +68,7 @@ pub fn run() {
             commands::delete_path,
             commands::reveal_path,
             commands::write_image,
+            commands::preview_image,
             commands::expose_image,
             commands::read_bytes,
             commands::save_note_as,
@@ -96,7 +97,7 @@ pub fn run() {
             let files = urls
                 .into_iter()
                 .filter_map(|url| url.to_file_path().ok())
-                .filter(|path| files::is_markdown(path))
+                .filter(|path| files::supported(path))
                 .collect();
             open_files::deliver(&app_handle, files);
         }

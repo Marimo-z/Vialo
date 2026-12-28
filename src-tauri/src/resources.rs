@@ -18,8 +18,8 @@ pub struct ImageEdit {
 }
 
 #[derive(Clone, Copy)]
-pub enum Format {
-    Note(LineEnding),
+pub enum Format<'a> {
+    Note(LineEnding, &'a str),
     Html,
 }
 
@@ -172,7 +172,7 @@ pub fn write_bundle(
     let parent =
         dunce::canonicalize(destination.parent().ok_or("bad-path")?).map_err(|e| e.to_string())?;
     let base = note.and_then(Path::parent);
-    let unchanged = matches!(format, Format::Note(_))
+    let unchanged = matches!(format, Format::Note(..))
         && (base.is_none()
             || base.and_then(|p| dunce::canonicalize(p).ok()).as_ref() == Some(&parent));
     let edits = if unchanged { &[][..] } else { edits };
@@ -227,17 +227,19 @@ pub fn write_bundle(
         let src = &cache[&resource];
         body.push_str(&text[last..from]);
         body.push_str(src);
-        if matches!(format, Format::Note(_)) {
+        if matches!(format, Format::Note(..)) {
             names.push(src.clone());
         }
         last = to;
     }
     body.push_str(&text[last..]);
-    if let Format::Note(ending) = format {
-        body = files::encode_newlines(&body, ending);
-    }
+    let body = if let Format::Note(ending, encoding) = format {
+        let data = files::encode_note(&body, ending, encoding)?;
+        if !files::is_markdown(destination) && data.len() > 30 * 1024 * 1024 { return Err("text-too-large".into()); }
+        data
+    } else { body.into_bytes() };
     let mut file = NamedTempFile::new_in(&parent).map_err(|e| e.to_string())?;
-    file.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    file.write_all(&body).map_err(|e| e.to_string())?;
     file.as_file().sync_all().map_err(|e| e.to_string())?;
     file.persist(destination).map_err(|e| e.error.to_string())?;
     copies.created.clear();
@@ -288,7 +290,7 @@ mod tests {
             &dest,
             text,
             &images,
-            Format::Note(LineEnding::Crlf),
+            Format::Note(LineEnding::Crlf, "utf8"),
         )
         .unwrap();
         assert_eq!(
@@ -316,7 +318,7 @@ mod tests {
             &same_dir,
             text,
             &images,
-            Format::Note(LineEnding::Lf)
+            Format::Note(LineEnding::Lf, "utf8")
         )
         .unwrap()
         .is_empty());
@@ -376,7 +378,7 @@ mod tests {
         fs::write(tmp.path().join("private.txt"), b"not an image").unwrap();
         let dest = out.join("existing.html");
         fs::write(&dest, b"keep").unwrap();
-        for format in [Format::Html, Format::Note(LineEnding::Lf)] {
+        for format in [Format::Html, Format::Note(LineEnding::Lf, "utf8")] {
             for (bad, why) in [("missing.png", "missing"), ("../private.txt", "bad-image")] {
                 let text = format!("good.png {bad}");
                 let images = edits(&text, &["good.png", bad]);
@@ -426,7 +428,7 @@ mod tests {
             &out.join("n.md"),
             "a.png",
             &edits("a.png", &["a.png"]),
-            Format::Note(LineEnding::Lf),
+            Format::Note(LineEnding::Lf, "utf8"),
         )
         .unwrap_err();
         assert_eq!(error, "image-resource\noutside\na.png");
@@ -462,7 +464,7 @@ mod tests {
             &dest,
             text,
             &edits(text, &["../photo.png"]),
-            Format::Note(LineEnding::Lf),
+            Format::Note(LineEnding::Lf, "utf8"),
         )
         .unwrap();
         assert_eq!(
@@ -491,7 +493,7 @@ mod tests {
             &out.join("blocked.md"),
             "a.png",
             &edits("a.png", &["a.png"]),
-            Format::Note(LineEnding::Lf)
+            Format::Note(LineEnding::Lf, "utf8")
         )
         .is_err());
         assert_eq!(fs::read(out.join("assets/a.png")).unwrap(), b"existing");

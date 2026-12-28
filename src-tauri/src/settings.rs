@@ -83,8 +83,15 @@ pub struct Settings {
     pub prefer_relative_images: bool,
     #[serde(default)]
     pub image_dot_slash: bool,
+    #[serde(default = "default_true")]
+    pub show_images: bool,
     #[serde(default = "default_line_ending")]
     pub default_line_ending: String,
+    #[serde(default)]
+    pub new_encoding: String,
+    #[serde(default)]
+    pub fallback_encoding: String,
+
     #[serde(default = "default_true")]
     pub open_export_folder: bool,
     #[serde(default)]
@@ -161,8 +168,15 @@ struct Preferences {
     prefer_relative_images: bool,
     #[serde(default)]
     image_dot_slash: bool,
+    #[serde(default = "default_true")]
+    show_images: bool,
     #[serde(default = "default_line_ending")]
     default_line_ending: String,
+    #[serde(default)]
+    new_encoding: String,
+    #[serde(default)]
+    fallback_encoding: String,
+
     #[serde(default = "default_true")]
     open_export_folder: bool,
     #[serde(default)]
@@ -304,8 +318,11 @@ impl Default for Preferences {
             block_math: true,
             mermaid_diagrams: true,
             prefer_relative_images: true,
+            show_images: true,
             image_dot_slash: false,
             default_line_ending: default_line_ending(),
+            new_encoding: "utf8".into(),
+            fallback_encoding: "system".into(),
             open_export_folder: true,
             export_bare_html: false,
             auto_pair: true,
@@ -391,8 +408,11 @@ fn merge(prefs: Preferences, session: SessionData) -> Settings {
         block_math: prefs.block_math,
         mermaid_diagrams: prefs.mermaid_diagrams,
         prefer_relative_images: prefs.prefer_relative_images,
+        show_images: prefs.show_images,
         image_dot_slash: prefs.image_dot_slash,
         default_line_ending: prefs.default_line_ending,
+        new_encoding: prefs.new_encoding,
+        fallback_encoding: prefs.fallback_encoding,
         open_export_folder: prefs.open_export_folder,
         export_bare_html: prefs.export_bare_html,
         auto_pair: prefs.auto_pair,
@@ -435,8 +455,11 @@ fn split(settings: &Settings) -> (Preferences, SessionData) {
             block_math: settings.block_math,
             mermaid_diagrams: settings.mermaid_diagrams,
             prefer_relative_images: settings.prefer_relative_images,
+            show_images: settings.show_images,
             image_dot_slash: settings.image_dot_slash,
             default_line_ending: settings.default_line_ending.clone(),
+            new_encoding: settings.new_encoding.clone(),
+            fallback_encoding: settings.fallback_encoding.clone(),
             open_export_folder: settings.open_export_folder,
             export_bare_html: settings.export_bare_html,
             auto_pair: settings.auto_pair,
@@ -501,7 +524,14 @@ pub struct SessionPatch {
     pub mermaid_diagrams: bool,
     pub prefer_relative_images: bool,
     pub image_dot_slash: bool,
+    #[serde(default = "default_true")]
+    pub show_images: bool,
     pub default_line_ending: String,
+    #[serde(default)]
+    pub new_encoding: String,
+    #[serde(default)]
+    pub fallback_encoding: String,
+
     pub open_export_folder: bool,
     pub export_bare_html: bool,
     pub auto_pair: bool,
@@ -691,7 +721,10 @@ pub fn save_session(app: &AppHandle, patch: SessionPatch) -> Result<Settings, St
     settings.block_math = patch.block_math;
     settings.mermaid_diagrams = patch.mermaid_diagrams;
     settings.prefer_relative_images = patch.prefer_relative_images;
+    settings.show_images = patch.show_images;
     settings.image_dot_slash = patch.image_dot_slash;
+    settings.new_encoding = patch.new_encoding;
+    settings.fallback_encoding = patch.fallback_encoding;
     settings.default_line_ending = match patch.default_line_ending.as_str() {
         "lf" | "crlf" | "auto" => patch.default_line_ending,
         _ => default_line_ending(),

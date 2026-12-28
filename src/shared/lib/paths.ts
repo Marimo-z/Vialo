@@ -56,7 +56,11 @@ export function joinUnder(parent: string, relative: string): string | null {
 
 /** Strip markdown/link wrappers and normalize Windows path separators for native APIs. */
 export function normalizeLocalPath(value: string): string {
-  let decoded = safeDecode(value.trim().replace(/^<|>$/g, ""))
+  const raw = value.trim().replace(/^<|>$/g, "")
+  let decoded = raw
+  if (!/^file:/i.test(raw)) {
+    try { decoded = decodeURIComponent(raw) } catch { decoded = safeDecode(raw) }
+  }
   if (/^file:\/\//i.test(decoded)) {
     try {
       const href = decoded.replace(/^file:\/+/i, "file:///")
