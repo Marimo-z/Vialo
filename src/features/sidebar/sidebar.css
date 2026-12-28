@@ -399,3 +399,28 @@
   height: 28px;
   min-width: 0;
 }
+
+.menu button.new-file-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  white-space: nowrap;
+}
+.file-format-label {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  font-weight: 500;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.image-drag-label {
+  position: fixed; inset: 0 auto auto 0; z-index: 120; pointer-events: none;
+  padding: 6px 10px; border-radius: 7px; background: var(--paper); color: var(--muted);
+  font: 12px var(--font-ui); border: 1px solid var(--line); box-shadow: var(--shadow-menu);
+}
+.image-drag-label.can-drop { color: var(--ink); border-color: var(--link); }
+.image-drag-label.can-drop::before { content: "+ "; }

@@ -1,3 +1,6 @@
+import { startImageDrag } from "../editor/imageDrag"
+import { isImage, isPlain } from "../../shared/textFiles"
+import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
 import { pathStartsWith } from "../../shared/lib/paths"
 import { useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react"
@@ -62,16 +65,6 @@ function FolderIcon() {
         d="M1.6 4.1c0-.7.5-1.2 1.2-1.2h3l1.2 1.2h6.2c.7 0 1.2.5 1.2 1.2v6.8c0 .7-.5 1.2-1.2 1.2H2.8c-.7 0-1.2-.5-1.2-1.2V4.1z"
         fill="currentColor"
       />
-    </svg>
-  )
-}
-
-function FileIcon() {
-  return (
-    <svg aria-hidden="true" className="tree-icon is-file" fill="none" viewBox="0 0 16 16">
-      <path d="M4 2.4h5.1L12 5.3v8.3H4V2.4z" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.25" />
-      <path d="M9.1 2.4V5.3H12" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.25" />
-      <path d="M5.6 8h4.8M5.6 10.1h4.8M5.6 12.2h3.2" stroke="currentColor" strokeLinecap="round" strokeWidth="1.15" />
     </svg>
   )
 }
@@ -330,6 +323,7 @@ function navigateFiles(event: ReactKeyboardEvent<HTMLDivElement>) {
   const expanded = current.getAttribute("aria-expanded")
   const node = current.closest(".tree-node")
   let target: HTMLButtonElement | undefined
+  if (isImage(path) && current.dataset.directory !== "true" && ["F2", "Delete"].includes(event.key)) return
   switch (event.key) {
     case "ArrowUp": target = rows[index - 1]; break
     case "ArrowDown": target = rows[index + 1]; break
@@ -355,6 +349,23 @@ function navigateFiles(event: ReactKeyboardEvent<HTMLDivElement>) {
 
 const RECENT_FOLDER_LIMIT = 5
 
+function NewFileItems({ parent, close }: { parent: string | null; close: () => void }) {
+  function create(txt: boolean) {
+    close()
+    if (parent) void createEntry(parent, false, txt)
+    else newUntitled()
+  }
+
+  return <>
+    <button className="new-file-item" type="button" onClick={() => create(false)}>
+      <span>{t("newFile")}</span><span className="file-format-label">Markdown</span>
+    </button>
+    {parent && <button className="new-file-item" type="button" onClick={() => create(true)}>
+      <span>{t("newTxt")}</span><span className="file-format-label">TXT</span>
+    </button>}
+  </>
+}
+
 export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
   const tree = useWorkspace((state) => state.tree)
@@ -362,6 +373,8 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
   const starred = useMemo(() => new Set(saved.map(path => path.replaceAll("\\", "/").toLowerCase())), [saved])
   const recent = useWorkspace((state) => state.recentRoots).slice(0, RECENT_FOLDER_LIMIT)
   const mode = useWorkspace((state) => state.sidebarMode)
+  const showImages = useWorkspace(state => state.showImages)
+  const visible = (node: TreeNode) => showImages || node.isDir || !isImage(node.path)
   const filesView = useWorkspace((state) => state.filesView)
   const fileSort = useWorkspace((state) => state.fileSort)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
@@ -374,7 +387,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     }
     return paths
   }, [tabs, dirty])
-  const [menu, setMenu] = useState<NodeMenu | null>(null)
+  const [menu, setMenu] = useState<NodeMenu | { background: true; anchor: MenuAnchor } | null>(null)
   const [follow, setFollow] = useState(() => localStorage.getItem("vialo.follow") !== "off")
   const [locate, setLocate] = useState(0)
   const pendingLocate = useRef(false)
@@ -442,7 +455,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     }
     let cancelled = false
     setListBusy(true)
-    void collectMarkdownFiles(root)
+    void collectMarkdownFiles(root, true, showImages)
       .then((notes) => {
         if (!cancelled) {
           setFlatNotes(notes)
@@ -458,7 +471,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     return () => {
       cancelled = true
     }
-  }, [root, mode, filesView, tree])
+  }, [root, mode, filesView, tree, showImages])
 
   function openNodeMenu(path: string, isDir: boolean, event: ReactMouseEvent) {
     event.preventDefault()
@@ -498,9 +511,20 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
       {mode === "search" ? (
         <SearchPanel />
       ) : mode === "outline" ? (
-        <OutlinePanel key={active?.id} docId={active?.id ?? null} documentName={active?.id === GUIDE_ID ? t("markdownGuide") : noteTitle(active?.path ?? active?.recoveredFrom ?? null, t("untitled"))} onJump={onJump} />
+        <OutlinePanel key={active?.id} docId={isPlain(active?.path ?? active?.recoveredFrom) ? null : active?.id ?? null} documentName={active?.id === GUIDE_ID ? t("markdownGuide") : noteTitle(active?.path ?? active?.recoveredFrom ?? null, t("untitled"))} onJump={onJump} />
       ) : (
-        <div className="tree-wrap" ref={wrap} onKeyDown={navigateFiles}>
+        <div
+          className="tree-wrap"
+          onPointerDown={startImageDrag}
+          ref={wrap}
+          onKeyDown={navigateFiles}
+          onContextMenu={(event) => {
+            if (event.defaultPrevented || (event.target as Element).closest(".recent-item")) return
+            event.preventDefault()
+            event.stopPropagation()
+            setMenu({ background: true, anchor: anchorFromPoint(event.clientX, event.clientY) })
+          }}
+        >
           {root && tree ? (
             filesView === "list" ? (
               listBusy ? (
@@ -518,7 +542,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                     >
                       <div className={activeNote ? "tree-item is-active" : "tree-item"}>
                         <button className="tree-main" data-path={note.path} data-tip={note.path} data-tip-overflow=".tree-name" onClick={() => void openPath(note.path)} type="button">
-                          <FileIcon />
+                          <FileIcon path={note.path} />
                           <span className="tree-name">{noteTitle(note.path, note.name)}</span>
                           {starred.has(note.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
                           {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
@@ -536,8 +560,8 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                   <FolderIcon />
                   <span>{baseName(root)}</span>
                 </div>
-                {tree.children?.length ? (
-                  sortNodes(tree.children, fileSort).map((node, index, list) => (
+                {tree.children?.some(visible) ? (
+                  sortNodes(tree.children.filter(visible), fileSort).map((node, index, list) => (
                     <TreeRow starred={starred}
                       activePath={active?.path ?? null}
                       depth={1}
@@ -609,7 +633,27 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </div>
       </div>
 
-      {menu ? (
+      {menu && "background" in menu ? (
+        <FloatingMenu anchor={menu.anchor} minWidth={210} onClose={() => setMenu(null)} prefer="below">
+          <NewFileItems parent={root} close={() => setMenu(null)} />
+          {root && (
+            <button type="button" onClick={() => {
+              setMenu(null)
+              void createEntry(root, true)
+            }}>{t("newFolder")}</button>
+          )}
+          <div className="menu-sep" />
+          {root && (
+            <>
+              <button type="button" onClick={() => { setMenu(null); void refreshTree() }}>{t("refresh")}</button>
+              <button type="button" onClick={() => { setMenu(null); void reveal(root) }}>{t("revealLocation")}</button>
+              <button type="button" onClick={() => { setMenu(null); void copyPath(root) }}>{t("copyPath")}</button>
+              <div className="menu-sep" />
+            </>
+          )}
+          <button type="button" onClick={() => { setMenu(null); void openFolder() }}>{t("openFolderEllipsis")}</button>
+        </FloatingMenu>
+      ) : menu ? (
         <FloatingMenu anchor={menu.anchor} minWidth={210} onClose={() => setMenu(null)} prefer="below">
           {!menu.isDir ? (
             <>
@@ -631,20 +675,11 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
               >
                 {t("openInNewWindow")}
               </button>
-              <FavoriteMenuItem path={menu.path} close={() => setMenu(null)} />
+              {!isImage(menu.path) && <FavoriteMenuItem path={menu.path} close={() => setMenu(null)} />}
               <div className="menu-sep" />
             </>
           ) : null}
-          <button
-            onClick={() => {
-              const parent = menu.isDir ? menu.path : parentDir(menu.path)
-              setMenu(null)
-              void createEntry(parent, false)
-            }}
-            type="button"
-          >
-            {t("newFile")}
-          </button>
+          <NewFileItems parent={menu.isDir ? menu.path : parentDir(menu.path)} close={() => setMenu(null)} />
           <button
             onClick={() => {
               const parent = menu.isDir ? menu.path : parentDir(menu.path)
@@ -689,6 +724,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
             {t("documentTree")}
           </button>
           <div className="menu-sep" />
+          {(menu.isDir || !isImage(menu.path)) && <>
           <button
             onClick={() => {
               setMenu(null)
@@ -720,6 +756,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
           >
             {t("delete")}
           </button>
+          </>}
           <div className="menu-sep" />
           <button
             onClick={() => {
@@ -923,7 +960,8 @@ function TreeRow({
   const fileSort = useWorkspace((state) => state.fileSort)
   const active = !!activePath && samePath(activePath, node.path)
   const dirty = !node.isDir && isDirtyPath(dirtyPaths, node.path)
-  const children = sortNodes(node.children ?? [], fileSort)
+  const showImages = useWorkspace(state => state.showImages)
+  const children = sortNodes((node.children ?? []).filter(child => showImages || child.isDir || !isImage(child.path)), fileSort)
   const canExpand = node.isDir && node.children !== null ? children.length > 0 : node.isDir && node.children === null
   return (
     <div className="tree-node">
@@ -957,7 +995,7 @@ function TreeRow({
             onClick={() => (node.isDir ? (canExpand ? void toggleDirectory(node) : undefined) : void openPath(node.path))}
             type="button"
           >
-            {node.isDir ? <FolderIcon /> : <FileIcon />}
+            {node.isDir ? <FolderIcon /> : <FileIcon path={node.path} />}
             <span className="tree-name">{node.isDir ? node.name : noteTitle(node.path, node.name)}</span>
             {!node.isDir && starred.has(node.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
             {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
