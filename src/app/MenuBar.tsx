@@ -1,3 +1,6 @@
+import { aiPanelShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
+import { isPlain, isViewer } from "../shared/textFiles"
+import { markdownCommand } from "../features/editor/bridge"
 import { undoShortcut, redoShortcut } from "../features/editor/historyShortcuts"
 import { changeZoom, maxZoom, minZoom, useZoom } from "./zoom"
 import { GUIDE_ID } from "./guide"
@@ -11,7 +14,7 @@ import { IconTipButton } from "../shared/ui/Tip"
 import { api } from "../shared/api"
 import { currentLang, languageChoices, localeNativeLabel, t } from "../shared/i18n"
 import { LINKS } from "../features/workspace/links"
-import { activeReadOnly, useWorkspace } from "../features/workspace/store"
+import { activeReadOnly, sidebarHidden, useWorkspace } from "../features/workspace/store"
 import { checkForUpdates } from "./update"
 import {
   exportActive,
@@ -78,14 +81,18 @@ export function MenuBar() {
   const root = useRef<HTMLElement>(null)
   const theme = useWorkspace((state) => state.theme)
   const selected = useWorkspace(state => state.palettes)
-  const collapsed = useWorkspace((state) => state.sidebarCollapsed)
+  const collapsed = useWorkspace(sidebarHidden)
   const sidebarMode = useWorkspace((state) => state.sidebarMode)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const sourceMode = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId)?.sourceMode ?? false)
   const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
   const focusMode = useWorkspace((state) => state.focusMode)
   const typewriterMode = useWorkspace((state) => state.typewriterMode)
-  const guide = useWorkspace(state => state.activeId === GUIDE_ID)
+  const documentPath = useWorkspace(state => {
+    const tab = state.tabs.find(item => item.id === state.activeId)
+    return tab?.path ?? tab?.recoveredFrom
+  })
+  const guide = useWorkspace(state => state.activeId === GUIDE_ID) || isViewer(documentPath)
   const readOnlyMode = useWorkspace(activeReadOnly)
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const autoSave = useWorkspace((state) => state.autoSave)
@@ -274,7 +281,7 @@ export function MenuBar() {
       id: "view",
       label: menuLabel(t("menuView"), "V"),
       items: [
-        { id: "sidebar", label: t("sidebar"), shortcut: "Ctrl+Shift+B", checked: !collapsed, action: toggleSidebar },
+        { id: "sidebar", label: t("sidebar"), shortcut: sidebarShortcut, checked: !collapsed, action: toggleSidebar },
         {
           id: "filesMode",
           label: t("filesMode"),
@@ -306,7 +313,7 @@ export function MenuBar() {
         {
           id: "aiPanel",
           label: t("aiPanel"),
-          shortcut: "Ctrl+Shift+A",
+          shortcut: aiPanelShortcut,
           checked: aiPanelOpen,
           action: toggleAiPanel,
         },
@@ -451,7 +458,7 @@ export function MenuBar() {
                   ) : (
                     <button
                       aria-pressed={menu.id === "theme" ? item.checked : undefined}
-                      disabled={(readOnlyMode && requiresEditing(item.id)) || (guide && ["save", "saveAs", "readOnly"].includes(item.id))}
+                      disabled={(isPlain(documentPath) && markdownCommand(item.id)) || (readOnlyMode && requiresEditing(item.id)) || (guide && ["save", "saveAs", "readOnly"].includes(item.id))}
                       className={item.checked ? "is-checked" : undefined}
                       key={item.id}
                       onClick={() => {

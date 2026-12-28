@@ -1,3 +1,4 @@
+import { isPlain, isViewer } from "../../shared/textFiles"
 import { palettes as paletteIds, type PaletteId } from "../../themes"
 import { GUIDE_ID } from "../../app/guide"
 import {
@@ -22,7 +23,13 @@ import {
 import { editorBridge } from "../editor/bridge"
 import { explainError } from "../../shared/i18n"
 import { persistPreference } from "../workspace/session"
-import { useWorkspace, type FileSort } from "../workspace/store"
+import { sidebarHidden, useWorkspace, visibleSidebarState, type FileSort } from "../workspace/store"
+
+function currentPath() {
+  const state = useWorkspace.getState()
+  const tab = state.tabs.find(item => item.id === state.activeId)
+  return tab?.path ?? tab?.recoveredFrom
+}
 
 function toast(message: string) {
   useWorkspace.getState().setToast(message)
@@ -44,7 +51,7 @@ export function toggleFilesView() {
 export function setSidebarMode(mode: "files" | "outline" | "search") {
   const state = useWorkspace.getState()
   state.setSidebarMode(mode)
-  if (state.sidebarCollapsed) state.setSidebarCollapsed(false)
+  if (sidebarHidden(state)) showSidebar()
   persistPreference()
 }
 
@@ -53,8 +60,14 @@ export function updateFileSort(mutator: (prev: FileSort) => FileSort) {
   persistPreference()
 }
 
+function showSidebar() {
+  useWorkspace.setState(visibleSidebarState)
+}
+
 export function toggleSidebar() {
-  useWorkspace.getState().setSidebarCollapsed(!useWorkspace.getState().sidebarCollapsed)
+  const state = useWorkspace.getState()
+  if (sidebarHidden(state)) showSidebar()
+  else state.setSidebarCollapsed(true)
   persistPreference()
 }
 
@@ -114,6 +127,7 @@ function preserveReadingPosition() {
 }
 
 export function toggleSource() {
+  if (isPlain(currentPath())) return
   const state = useWorkspace.getState()
   const tab = state.tabs.find((item) => item.id === state.activeId)
   if (!tab) return
@@ -129,6 +143,7 @@ export function toggleSource() {
 }
 
 export function toggleSplitPreview() {
+  if (isPlain(currentPath())) return
   preserveReadingPosition()
   // Split forces the left pane into source via App (`sourceMode || splitPreview`).
   // Do not write that into the tab — exiting split must restore the prior mode.
@@ -137,6 +152,7 @@ export function toggleSplitPreview() {
 }
 
 export function toggleReadOnlyMode() {
+  if (isViewer(currentPath())) return
   if (useWorkspace.getState().activeId === GUIDE_ID) return
   preserveReadingPosition()
   const next = !useWorkspace.getState().readOnlyMode
@@ -298,7 +314,6 @@ export function openGlobalSearch() {
     input.select()
     return
   }
-  if (useWorkspace.getState().sidebarCollapsed) useWorkspace.getState().setSidebarCollapsed(false)
   setSidebarMode("search")
 }
 

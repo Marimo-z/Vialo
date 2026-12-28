@@ -116,6 +116,51 @@ function button(key: Parameters<typeof t>[0]) {
     .find((item) => item.textContent === t(key))!
 }
 
+it("keeps both panel controls in the tab strip when the toolbar or editor disappears", () => {
+  const left = host.querySelector<HTMLButtonElement>(".tabstrip .panel-toggle-left")!
+  const right = host.querySelector<HTMLButtonElement>(".tabstrip .panel-toggle-right")!
+  expect(left.getAttribute("aria-pressed")).toBe("true")
+  expect(right.getAttribute("aria-pressed")).toBe("false")
+  flushSync(() => left.click())
+  expect(host.querySelector(".sidebar")).toBeNull()
+  flushSync(() => useWorkspace.setState({ toolbarVisible: false, readOnlyMode: true }))
+  expect(host.querySelector(".panel-toggle-left")).toBe(left)
+  expect(host.querySelector(".panel-toggle-right")).toBe(right)
+  flushSync(() => useWorkspace.setState({ tabs: [], activeId: null, toolbarVisible: true, readOnlyMode: false }))
+  expect(host.querySelector(".format-toolbar")).toBeNull()
+  expect(host.querySelector(".panel-toggle-right")).toBe(right)
+  flushSync(() => useWorkspace.setState({ compactPanels: true, aiPanelOpen: true }))
+  flushSync(() => left.click())
+  expect(useWorkspace.getState().aiPanelOpen).toBe(false)
+  expect(left.getAttribute("aria-pressed")).toBe("true")
+})
+
+it("switches Markdown, TXT and log modes and uses distinct document glyphs", () => {
+  const view = editorBridge.current!.view!
+  const select = (path: string) => flushSync(() => useWorkspace.setState(state => ({
+    tabs: state.tabs.map(tab => tab.id === otherId ? { ...tab, path, sourceMode: false } : tab),
+    activeId: otherId, toolbarVisible: true,
+  })))
+  select("C:/notes/other.TXT")
+  const icons = [...host.querySelectorAll(".tab-name .tree-icon")]
+  expect(icons).toHaveLength(2)
+  expect(icons[0].firstElementChild?.outerHTML).toBe(icons[1].firstElementChild?.outerHTML)
+  expect(icons[0].lastElementChild?.outerHTML).not.toBe(icons[1].lastElementChild?.outerHTML)
+  expect(view.dom.classList.contains("is-plain")).toBe(true)
+  expect(view.state.readOnly).toBe(false)
+  flushSync(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "1. text" }, selection: { anchor: 7 } }))
+  flushSync(() => {
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }))
+  })
+  expect(view.state.doc.toString()).toBe("1. text\n")
+  select("C:/notes/server.log")
+  expect(view.state.readOnly).toBe(true)
+  expect(host.querySelector(".format-toolbar")).toBeNull()
+  flushSync(() => useWorkspace.setState({ activeId: firstId }))
+  expect(view.state.readOnly).toBe(false)
+  expect(view.state.doc.toString()).toBe(source)
+})
+
 it("keeps toolbar undo and redo in sync with editor shortcuts", () => {
   flushSync(() => useWorkspace.setState({ toolbarVisible: true }))
   const view = editorBridge.current!.view!
@@ -446,6 +491,28 @@ it("keeps the window pin accessible with no open files and reflects native failu
   await vi.waitFor(() => expect(useWorkspace.getState().toast).toBe(t("commandFailed")))
   expect(pin.getAttribute("aria-pressed")).toBe("true")
   expect(toggle.mock.calls).toEqual([[true], [false]])
+})
+
+it.each(["tree", "list"] as const)("creates entries at the root from blank space in %s view", async filesView => {
+  const root = "C:/notes"
+  const folder = filesView === "tree"
+  vi.spyOn(api, "listDir").mockResolvedValue([])
+  const create = vi.spyOn(api, "createEntry").mockResolvedValue(root + "/example")
+  flushSync(() => useWorkspace.setState({
+    root, filesView, sidebarMode: "files", tree: { name: "notes", path: root, isDir: true, children: [] },
+  }))
+  const area = host.querySelector(".tree-wrap")!
+  flushSync(() => area.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })))
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>(".sidebar .menu.is-open button")]
+  const createItems = buttons.filter(button => button.classList.contains("new-file-item"))
+  expect(createItems.map(button => button.firstElementChild?.textContent)).toEqual([t("newFile"), t("newTxt")])
+  expect(createItems.map(button => button.querySelector(".file-format-label")?.textContent)).toEqual(["Markdown", "TXT"])
+  expect(host.querySelector(".sidebar .menu.is-open .danger")).toBeNull()
+  flushSync(() => (folder ? buttons.find(button => button.textContent === t("newFolder"))! : createItems[0]).click())
+  const dialog = useWorkspace.getState().dialog!
+  expect(dialog.title).toBe(t(folder ? "newFolderPrompt" : "newFilePrompt"))
+  dialog.resolve({ action: "ok", value: "example" })
+  await vi.waitFor(() => expect(create).toHaveBeenCalledWith(root, "example", folder))
 })
 
 it("navigates the tree by keyboard and requires confirmation before deleting", async () => {

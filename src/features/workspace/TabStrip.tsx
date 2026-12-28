@@ -1,11 +1,14 @@
+import { isViewer } from "../../shared/textFiles"
+import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { t } from "../../shared/i18n"
 import { noteTitle } from "../../shared/lib/paths"
 import { anchorFromPoint, type MenuAnchor } from "../../shared/lib/placeMenu"
 import { tabOverflowState } from "../../shared/lib/tabOverflow"
-import { toggleAiPanel } from "../settings/prefs"
-import { useWorkspace } from "./store"
+import { aiPanelShortcut, sidebarShortcut } from "../../shared/lib/panelShortcuts"
+import { toggleAiPanel, toggleSidebar } from "../settings/prefs"
+import { sidebarHidden, useWorkspace } from "./store"
 import {
   activateTab,
   closeAllTabs,
@@ -21,13 +24,23 @@ import { FloatingMenu } from "../../shared/ui/FloatingMenu"
 import { IconClose, IconChevronLeft, IconChevronRight, IconPlus } from "../../shared/ui/icons"
 import { IconTipButton, TipButton } from "../../shared/ui/Tip"
 
+function PanelIcon({ open }: { open: boolean }) {
+  return (
+    <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 16 16">
+      <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.5" />
+      <path d="M5.75 2.5v11" />
+      {open && <path fill="currentColor" stroke="none" d="M2.25 3h3.5v10h-3.5z" />}
+    </svg>
+  )
+}
+
 type TabMenu = { id: string; anchor: MenuAnchor }
 
 export function TabStrip() {
   const tabs = useWorkspace((state) => state.tabs)
   const activeId = useWorkspace((state) => state.activeId)
   const dirty = useWorkspace((state) => state.dirty)
-  const toolbarVisible = useWorkspace((state) => state.toolbarVisible)
+  const collapsed = useWorkspace(sidebarHidden)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const [menu, setMenu] = useState<TabMenu | null>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
@@ -79,7 +92,7 @@ export function TabStrip() {
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [tabs.length, toolbarVisible, aiPanelOpen])
+  }, [tabs.length])
 
   useLayoutEffect(() => {
     const node = rail.current
@@ -87,7 +100,7 @@ export function TabStrip() {
     const active = node.querySelector<HTMLElement>(`.tab[data-tab-id="${CSS.escape(activeId)}"]`)
     active?.scrollIntoView({ inline: "nearest", block: "nearest" })
     syncEdges()
-  }, [activeId, tabs.length])
+  }, [activeId, tabs.length, collapsed, aiPanelOpen])
 
   useEffect(() => {
     const node = rail.current
@@ -103,8 +116,6 @@ export function TabStrip() {
     return () => node.removeEventListener("wheel", onWheel)
   }, [tabs.length])
 
-  if (!tabs.length) return null
-
   const menuIndex = menu ? tabs.findIndex((tab) => tab.id === menu.id) : -1
   const menuPath = tabs[menuIndex]?.path
   const hasOthers = tabs.length > 1
@@ -113,6 +124,11 @@ export function TabStrip() {
 
   return (
     <div className="tabstrip">
+      <TipButton className="panel-toggle panel-toggle-left" aria-pressed={!collapsed}
+        aria-label={t("sidebar")} tip={t("sidebar") + " · " + sidebarShortcut} placement="bottom"
+        onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleSidebar}>
+        <PanelIcon open={!collapsed} />
+      </TipButton>
       <div className={`tabs-shell${edges.left ? " has-left" : ""}${edges.right ? " has-right" : ""}`}>
         {edges.left ? (
           <button
@@ -184,6 +200,7 @@ export function TabStrip() {
                   tip={tip}
                 >
                   {dirty[tab.id] ? <i /> : null}
+                  {source && <FileIcon path={source} />}
                   <span>{label}</span>
                 </TipButton>
                 <TipButton className="tab-close" onClick={() => void closeTab(tab.id)} placement="bottom" tip={t("close")}>
@@ -209,19 +226,11 @@ export function TabStrip() {
           <IconPlus />
         </IconTipButton>
       </div>
-      {!toolbarVisible ? (
-        <div className="tabstrip-right">
-          <TipButton
-            className={aiPanelOpen ? "is-on" : undefined}
-            onMouseDown={event => { if (event.button === 0) event.preventDefault() }}
-            onClick={() => toggleAiPanel()}
-            placement="bottom"
-            tip={`${t("aiPanel")} (Ctrl+Shift+A)`}
-          >
-            AI
-          </TipButton>
-        </div>
-      ) : null}
+      <TipButton className="panel-toggle panel-toggle-right" aria-pressed={aiPanelOpen}
+        aria-label={t("aiPanel")} tip={t("aiPanel") + " · " + aiPanelShortcut} placement="bottom"
+        onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleAiPanel}>
+        AI
+      </TipButton>
 
       {menu ? (
         <FloatingMenu anchor={menu.anchor} minWidth={176} onClose={() => setMenu(null)} prefer="below">
@@ -235,7 +244,7 @@ export function TabStrip() {
           >
             {t("close")}
           </button>
-          {menuPath && <FavoriteMenuItem path={menuPath} close={() => setMenu(null)} />}
+          {menuPath && !isViewer(menuPath) && <FavoriteMenuItem path={menuPath} close={() => setMenu(null)} />}
           {menuPath && (
             <button onClick={() => {
               setMenu(null)

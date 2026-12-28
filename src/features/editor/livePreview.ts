@@ -15,7 +15,7 @@ import { fenceBodyRange, findFences } from "./format"
 import { htmlEditEffect, htmlEditField, type HtmlEdit } from "./htmlEdit"
 import { sanitizePreviewHtml } from "./htmlPreview"
 import { isTocLine, parseOutline, renderToc, type AnchoredHeading } from "./outline"
-import { useWorkspace } from "../workspace/store"
+import { useWorkspace, visibleSidebarState } from "../workspace/store"
 import {
   findTableAt,
   tableEnd,
@@ -404,7 +404,7 @@ class FrontWidget extends WidgetType {
         button.addEventListener("click", event => {
           event.stopPropagation()
           const { root } = useWorkspace.getState()
-          if (root) useWorkspace.setState({ sidebarCollapsed: false, tagRequest: { root, tag } })
+          if (root) useWorkspace.setState(state => ({ ...visibleSidebarState(state), tagRequest: { root, tag } }))
         })
         meta.append(button)
       }

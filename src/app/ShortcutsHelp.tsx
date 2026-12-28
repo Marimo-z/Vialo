@@ -1,3 +1,4 @@
+import { aiPanelShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { undoShortcut, redoHelp } from "../features/editor/historyShortcuts"
 import { t, type Key } from "../shared/i18n"
 import { useWorkspace } from "../features/workspace/store"
@@ -79,12 +80,12 @@ const GROUPS: ShortcutGroup[] = [
       { label: "zoomOut", shortcut: "Ctrl+Alt+-" },
       { label: "zoomReset", shortcut: "Ctrl+Alt+0" },
       { label: "resetTextSize", shortcut: "Ctrl+Shift+0" },
-      { label: "sidebar", shortcut: "Ctrl+Shift+B" },
+      { label: "sidebar", shortcut: sidebarShortcut },
       { label: "filesMode", shortcut: "Ctrl+Shift+1" },
       { label: "outlineMode", shortcut: "Ctrl+Shift+2" },
       { label: "searchMode", shortcut: "Ctrl+Shift+3" },
       { label: "toolbar", shortcut: "Ctrl+Alt+T" },
-      { label: "aiPanel", shortcut: "Ctrl+Shift+A" },
+      { label: "aiPanel", shortcut: aiPanelShortcut },
       { label: "toggleSource", shortcut: "Ctrl+\\" },
       { label: "splitPreview", shortcut: "Ctrl+Shift+\\" },
       { label: "focusMode", shortcut: "Ctrl+Shift+J" },

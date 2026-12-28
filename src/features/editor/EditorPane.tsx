@@ -1,3 +1,4 @@
+import { isPlain, isViewer } from "../../shared/textFiles"
 import { moveLineDown, moveLineUp, redo, selectAll, undo } from "@codemirror/commands"
 import type { EditorState, StateEffect } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
@@ -41,9 +42,10 @@ import { commitPendingTable, type PreviewOptions } from "./livePreview"
 import { tableEditEffect } from "./tableOps"
 import { recordJump } from "../workspace/navigation"
 import { createState, editorExtensions, modeEffects, spellcheckCompartment, spellcheckExtension } from "./setup"
-import { activeReadOnly, useWorkspace } from "../workspace/store"
+import { activeReadOnly, sidebarHidden, useWorkspace } from "../workspace/store"
 
 type OpenSpec = {
+  plain: boolean
   id: string
   text: string
   sourceMode: boolean
@@ -64,6 +66,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
   const snapshots = new Map<string, StateEffect<unknown>>()
   let currentId: string | null = null
   let pendingJump: { id: string; pos: number; scrollTop?: number } | null = null
+  let plain = false
   let sourceMode = false
   let noteDir = ""
   let typewriter = false
@@ -105,10 +108,11 @@ function createHandle(parent: HTMLElement): EditorHandle {
         snapshots.delete(spec.id)
         generations.set(spec.id, spec.generation)
       }
+      plain = spec.plain
       const hadState = states.has(spec.id)
       let state = states.get(spec.id)
       if (!state) {
-        const extensions = editorExtensions(listener, spec.text)
+        const extensions = editorExtensions(listener, spec.text, plain)
         if (spec.id === GUIDE_ID) extensions.push(guideExamples(spec.text))
         state = createState(spec.text, extensions)
         states.set(spec.id, state)
@@ -125,9 +129,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
 
       const snapshot = snapshots.get(spec.id)
       const effects = [
-        ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly),
+        ...modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly, plain),
         ...(readOnly ? [tableEditEffect.of(null)] : []),
-        spellcheckCompartment.reconfigure(spellcheckExtension(useWorkspace.getState().spellcheck)),
+        ...(plain ? [] : [spellcheckCompartment.reconfigure(spellcheckExtension(useWorkspace.getState().spellcheck))]),
         ...(snapshot ? [snapshot] : []),
       ]
       // Fresh documents need the session cursor; cached tabs already carry it.
@@ -202,7 +206,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       void copySelection(view)
     },
     paste() {
-      void pasteClipboard(view, smartPaste)
+      void pasteClipboard(view, !plain && smartPaste)
     },
     selectAll() {
       selectAll(view)
@@ -217,15 +221,17 @@ function createHandle(parent: HTMLElement): EditorHandle {
       void copyAsMarkdown(view)
     },
     copyAsHtml() {
-      void copyAsHtml(view)
+      if (!plain) void copyAsHtml(view)
     },
     copyAsPlain() {
-      void copyAsPlain(view)
+      if (plain) void copyAsMarkdown(view)
+      else void copyAsPlain(view)
     },
     pasteAsPlain() {
       void pasteAsPlain(view)
     },
     pickImage() {
+      if (plain) return
       if (view.state.readOnly) return
       const target = view.state.doc
       pickImageFile((file) => {
@@ -233,71 +239,88 @@ function createHandle(parent: HTMLElement): EditorHandle {
       })
     },
     insertTable() {
+      if (plain) return
       insertTable(view)
     },
     insertCodeBlock(language = "") {
+      if (plain) return
       insertCodeBlock(view, language)
     },
     insertMathBlock() {
+      if (plain) return
       insertMathBlock(view)
     },
     clearHeading() {
+      if (plain) return
       clearHeading(view)
     },
     clearInlineMarks() {
+      if (plain) return
       clearInlineMarks(view)
     },
     bold() {
+      if (plain) return
       toggleBold(view)
     },
     italic() {
+      if (plain) return
       toggleItalic(view)
     },
     strike() {
+      if (plain) return
       toggleStrike(view)
     },
     code() {
+      if (plain) return
       toggleInlineCode(view)
     },
     link() {
+      if (plain) return
       insertLink(view)
     },
     heading(level) {
+      if (plain) return
       setHeading(view, level)
     },
     quote() {
+      if (plain) return
       toggleQuote(view)
     },
     bullet() {
+      if (plain) return
       toggleBullet(view)
     },
     ordered() {
+      if (plain) return
       toggleOrdered(view)
     },
     task() {
+      if (plain) return
       toggleTask(view)
     },
     alert(kind) {
+      if (plain) return
       insertAlert(view, kind)
     },
     rule() {
+      if (plain) return
       insertHorizontalRule(view)
     },
     setTypewriter(on) {
       typewriter = on
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly, plain) })
     },
     setSpellcheck(on) {
       view.dispatch({ effects: spellcheckCompartment.reconfigure(spellcheckExtension(on)) })
     },
     setPreviewOptions(options) {
       preview = options
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly, plain) })
     },
     setBehavior(nextAutoPair, nextSmartPaste) {
       autoPair = nextAutoPair
       smartPaste = nextSmartPaste
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly) })
+      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly, plain) })
     },
     forget(id) {
       if (currentId === id && id === GUIDE_ID) guidePosition(id, view)
@@ -327,13 +350,18 @@ export function EditorPane({
   const handle = useRef<EditorHandle | null>(null)
   const typewriter = useWorkspace((state) => state.typewriterMode)
   const readOnly = useWorkspace(activeReadOnly)
+  const documentPath = useWorkspace(state => {
+    const tab = state.tabs.find(item => item.id === id)
+    return tab?.path ?? tab?.recoveredFrom
+  })
+  const plain = isPlain(documentPath)
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
   const autoPair = useWorkspace((state) => state.autoPair)
   const smartPaste = useWorkspace((state) => state.smartPaste)
   const workspaceQuery = useWorkspace(state =>
-    state.sidebarMode === "search" && !state.sidebarCollapsed && !state.findOpen ? state.searchQuery.trim() : "",
+    state.sidebarMode === "search" && !sidebarHidden(state) && !state.findOpen ? state.searchQuery.trim() : "",
   )
   const restoredKey = useRef<string | null>(null)
 
@@ -356,6 +384,7 @@ export function EditorPane({
     const shouldRestore = restoredKey.current !== key
     const viewState = id === GUIDE_ID ? guidePosition(id) : shouldRestore && path ? useWorkspace.getState().tabViews[path] ?? null : null
     handle.current?.open({
+      plain,
       id,
       text: doc.text,
       sourceMode,
@@ -370,6 +399,7 @@ export function EditorPane({
     })
     restoredKey.current = key
   }, [
+    plain,
     generation,
     id,
     noteDir,
@@ -387,5 +417,5 @@ export function EditorPane({
     handle.current?.view?.dispatch({ effects: setWorkspaceQuery.of(workspaceQuery) })
   }, [id, generation, workspaceQuery])
 
-  return <div className={readOnly ? "editor-host is-readonly" : "editor-host"} ref={host} />
+  return <div className={`editor-host${readOnly ? " is-readonly" : ""}${isViewer(documentPath) ? " is-viewer" : ""}`} ref={host} />
 }

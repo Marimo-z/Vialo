@@ -1,6 +1,11 @@
+import { previewPath } from "../shared/lib/imageSrc"
+import { FloatingMenu } from "../shared/ui/FloatingMenu"
+import { anchorFromPoint, type MenuAnchor } from "../shared/lib/placeMenu"
+import { openPath } from "../features/workspace/workspace"
+import { isImage, isPlain } from "../shared/textFiles"
 import { isTauri } from "@tauri-apps/api/core"
 import { InlineAi } from "../features/ai/InlineAi"
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
+import { useRef, lazy, Suspense, useEffect, useLayoutEffect, useState } from "react"
 import { BackToTop } from "../shared/ui/BackToTop"
 import { CommandPalette } from "./CommandPalette"
 import { EditorContextMenu } from "../features/editor/EditorContextMenu"
@@ -22,7 +27,7 @@ import { editorBridge } from "../features/editor/bridge"
 import { dismissLaunchScreen } from "./launch"
 import { panelLayout } from "../shared/lib/panelLayout"
 import { parentDir } from "../shared/lib/paths"
-import { activeReadOnly, useWorkspace } from "../features/workspace/store"
+import { activeReadOnly, sidebarHidden, useWorkspace } from "../features/workspace/store"
 import { GUIDE_ID } from "./guide"
 import { t } from "../shared/i18n"
 import { api } from "../shared/api"
@@ -33,12 +38,13 @@ const SettingsPanel = lazy(() => import("../features/settings/SettingsPanel").th
 
 const AiPanel = lazy(() => import("../features/ai/AiPanel").then(module => ({ default: module.AiPanel })))
 
+const ImagePreview = lazy(() => import("../features/editor/ImagePreview"))
 const PreviewPane = lazy(() => import("../features/editor/PreviewPane").then(module => ({ default: module.PreviewPane })))
 
 export function App() {
   const settingsOpen = useWorkspace(state => state.settingsOpen)
   const ready = useWorkspace((state) => state.ready)
-  const collapsed = useWorkspace((state) => state.sidebarCollapsed)
+  const collapsed = useWorkspace(sidebarHidden)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const focusMode = useWorkspace((state) => state.focusMode)
   const readOnlyMode = useWorkspace(activeReadOnly)
@@ -57,13 +63,17 @@ export function App() {
   const lineHeight = useWorkspace((state) => state.lineHeight)
   const contentWidth = useWorkspace((state) => state.contentWidth)
   const showBackToTop = useWorkspace((state) => state.showBackToTop)
-  const splitPreview = useWorkspace((state) => state.splitPreview)
+  const image = isImage(sourcePath)
+  const plain = isPlain(sourcePath)
+  const splitPreview = useWorkspace((state) => state.splitPreview) && !plain
   const dirty = useWorkspace((state) => (active ? !!state.dirty[active.id] : false))
   const [outlineJump, setOutlineJump] = useState<{ id: string; slug: string } | null>(null)
   const [viewport, setViewport] = useState(() => window.innerWidth)
   const panels = panelLayout(viewport, collapsed ? null : width, aiPanelOpen ? aiWidth : null)
 
   useEffect(() => startWorkspace(), [])
+  const lastImage = useRef<{ path: string; x: number; y: number; tab?: string } | null>(null)
+  const [photoMenu, setPhotoMenu] = useState<{ path: string; anchor: MenuAnchor } | null>(null)
   const [dragging, setDragging] = useState(false)
   useEffect(() => {
     if (!ready || !isTauri()) return
@@ -98,7 +108,12 @@ export function App() {
   }, [active?.id, active?.path, dirty])
 
   useEffect(() => {
-    const onResize = () => setViewport(window.innerWidth)
+    const onResize = () => {
+      setViewport(window.innerWidth)
+      const compactPanels = window.innerWidth <= 710
+      if (compactPanels !== useWorkspace.getState().compactPanels) useWorkspace.setState({ compactPanels })
+    }
+    onResize()
     window.addEventListener("resize", onResize)
     return () => window.removeEventListener("resize", onResize)
   }, [])
@@ -129,7 +144,31 @@ export function App() {
             <PanelResizer panel="sidebar" width={panels.left} max={panels.leftMax} />
           </>
         )}
-        <div className="workspace">
+        <div className="workspace" onMouseDownCapture={event => {
+          // The first click can replace a live image widget with Markdown source.
+          const first = lastImage.current
+          lastImage.current = null
+          if (image || event.button !== 0) return
+          if (event.detail === 2 && first && first.tab === active?.id && Math.hypot(event.clientX - first.x, event.clientY - first.y) < 8) {
+            event.preventDefault()
+            event.stopPropagation()
+            void openPath(first.path)
+          } else if (event.target instanceof HTMLImageElement) {
+            const path = previewPath(event.target)
+            if (path && isImage(path)) lastImage.current = { path, tab: active?.id, x: event.clientX, y: event.clientY }
+          }
+        }} onContextMenuCapture={event => {
+          if (!(event.target instanceof HTMLImageElement) || image) return
+          const path = previewPath(event.target)
+          if (path && isImage(path)) {
+            event.preventDefault()
+            event.stopPropagation()
+            setPhotoMenu({ path, anchor: anchorFromPoint(event.clientX, event.clientY) })
+          }
+        }}>
+          {photoMenu && <FloatingMenu anchor={photoMenu.anchor} onClose={() => setPhotoMenu(null)}>
+            <button onClick={() => { setPhotoMenu(null); void openPath(photoMenu.path) }}>{t("imagePreview")}</button>
+          </FloatingMenu>}
           <TabStrip />
           {active?.id === GUIDE_ID && (
             <div className="format-toolbar" role="group" aria-label={t("markdownGuide")}>
@@ -137,11 +176,11 @@ export function App() {
               <button type="button" onClick={createPractice}>{t("guidePractice")}</button>
             </div>
           )}
-          {!readOnlyMode && <FormatToolbar />}
-          {!readOnlyMode && <FrontmatterBar key={active?.id} />}
-          <FindBar />
+          {active && !readOnlyMode && <FormatToolbar plain={plain} />}
+          {active && !plain && !readOnlyMode && <FrontmatterBar key={active?.id} />}
+          {!image && <FindBar />}
           {active ? (
-            <div className={splitPreview ? "editor-split" : "editor-main"}>
+            <div style={image ? { display: "none" } : undefined} className={splitPreview ? "editor-split" : "editor-main"}>
               <Suspense fallback={null}>
                 <EditorPane
                   generation={generation}
@@ -152,11 +191,13 @@ export function App() {
               </Suspense>
               <Suspense fallback={null}>
                 {splitPreview && <PreviewPane id={active.id} noteDir={noteDir} outlineJump={outlineJump} />}
-                {showBackToTop && <BackToTop id={active.id} split={splitPreview} />}
+                {!image && showBackToTop && <BackToTop id={active.id} split={splitPreview} />}
               </Suspense>
             </div>
           ) : <Welcome />}
-          <StatusBar />
+          {image && active && sourcePath ? <Suspense fallback={null}>
+            <ImagePreview key={active.id} id={active.id} path={sourcePath} />
+          </Suspense> : <StatusBar />}
         </div>
         {aiPanelOpen && <Suspense fallback={null}><AiPanel width={panels.right} maxWidth={panels.rightMax} /></Suspense>}
       </div>

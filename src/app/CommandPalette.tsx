@@ -1,3 +1,6 @@
+import { aiPanelShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
+import { isPlain, isViewer } from "../shared/textFiles"
+import { markdownCommand } from "../features/editor/bridge"
 import { undoShortcut, redoShortcut } from "../features/editor/historyShortcuts"
 import { GUIDE_ID } from "./guide"
 import { palettes } from "../themes"
@@ -92,9 +95,9 @@ export function CommandPalette() {
         shortcut: "Ctrl+,",
         run: () => useWorkspace.getState().setSettingsOpen(true),
       },
-      { id: "sidebar", label: t("sidebar"), shortcut: "Ctrl+Shift+B", run: toggleSidebar },
+      { id: "sidebar", label: t("sidebar"), shortcut: sidebarShortcut, run: toggleSidebar },
       { id: "toolbar", label: t("toolbar"), shortcut: "Ctrl+Alt+T", run: toggleToolbar },
-      { id: "aiPanel", label: t("aiPanel"), shortcut: "Ctrl+Shift+A", run: toggleAiPanel },
+      { id: "aiPanel", label: t("aiPanel"), shortcut: aiPanelShortcut, run: toggleAiPanel },
       {
         id: "aiSettings",
         label: `${t("settingsAi")} · ${t("preferences")}`,
@@ -187,7 +190,7 @@ export function CommandPalette() {
     }
     let cancelled = false
     setLoading(true)
-    void collectMarkdownFiles(root)
+    void collectMarkdownFiles(root, true)
       .then((notes) => {
         if (cancelled) return
         setFiles(notes)
@@ -203,12 +206,17 @@ export function CommandPalette() {
     }
   }, [open, mode, root])
 
-  const guide = useWorkspace(state => state.activeId === GUIDE_ID)
+  const documentPath = useWorkspace(state => {
+    const tab = state.tabs.find(item => item.id === state.activeId)
+    return tab?.path ?? tab?.recoveredFrom
+  })
+  const guide = useWorkspace(state => state.activeId === GUIDE_ID) || isViewer(documentPath)
   const readOnly = useWorkspace(activeReadOnly)
   const items = useMemo(() => {
     if (mode === "commands") {
       return commands
         .filter(item => !guide || !["save", "saveAs", "readOnly"].includes(item.id))
+        .filter(item => !isPlain(documentPath) || !markdownCommand(item.id))
         .filter((item) => !readOnly || !requiresEditing(item.id))
         .map((item) => ({ item, points: score(query, `${item.label} ${item.detail ?? ""}`) }))
         .filter((entry) => entry.points > 0)
@@ -233,7 +241,7 @@ export function CommandPalette() {
       .sort((a, b) => b.points - a.points || a.item.label.localeCompare(b.item.label))
       .slice(0, 80)
       .map((entry) => entry.item)
-  }, [commands, files, mode, query, readOnly, guide])
+  }, [commands, files, mode, query, readOnly, guide, documentPath])
 
   useLayoutEffect(() => {
     setIndex(0)

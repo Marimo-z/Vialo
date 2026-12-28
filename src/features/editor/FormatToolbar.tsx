@@ -14,7 +14,6 @@ import { redoDepth, undoDepth } from "@codemirror/commands"
 import { redoShortcut, undoShortcut } from "./historyShortcuts"
 import { activeMarks, type ListKind } from "./format"
 import { t, type Key } from "../../shared/i18n"
-import { toggleAiPanel } from "../settings/prefs"
 import { useWorkspace } from "../workspace/store"
 import { TipButton } from "../../shared/ui/Tip"
 import {
@@ -214,9 +213,8 @@ function ToolbarMenu({
   )
 }
 
-export function FormatToolbar() {
+export function FormatToolbar({ plain = false }: { plain?: boolean } = {}) {
   const visible = useWorkspace((state) => state.toolbarVisible)
-  const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const readOnlyMode = useWorkspace((state) => state.readOnlyMode)
   const activeId = useWorkspace((state) => state.activeId)
   const cursorHead = useSyncExternalStore(
@@ -242,7 +240,7 @@ export function FormatToolbar() {
   if (!visible) return null
 
   const view = editorBridge.current?.view
-  const marks = view
+  const marks = view && !plain
     ? activeMarks(view)
     : { bold: false, italic: false, strike: false, code: false, heading: 0, list: null, alert: null }
   void cursorHead
@@ -320,6 +318,11 @@ export function FormatToolbar() {
       >
         <IconRedo />
       </TipButton>
+      {plain ? <>
+        <span className="toolbar-sep" />
+        <TipButton tip={t("find")} onClick={() => useWorkspace.getState().setFind(true, false)}>{t("find")}</TipButton>
+        <TipButton tip={t("replace")} onClick={() => useWorkspace.getState().setFind(true, true)}>{t("replace")}</TipButton>
+      </> : <>
       <span className="toolbar-sep" />
       <ToolbarMenu
         active
@@ -437,17 +440,7 @@ export function FormatToolbar() {
       >
         <IconRule />
       </TipButton>
-      <div className="format-toolbar-right">
-        <TipButton
-          className={aiPanelOpen ? "is-on" : undefined}
-          onMouseDown={event => { if (event.button === 0) event.preventDefault() }}
-          onClick={() => toggleAiPanel()}
-          placement="bottom"
-          tip={`${t("aiPanel")} (Ctrl+Shift+A)`}
-        >
-          AI
-        </TipButton>
-      </div>
+      </>}
     </div>
   )
 }
