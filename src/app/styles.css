@@ -1295,7 +1295,7 @@
   min-width: 0;
   box-sizing: border-box;
   padding-top: var(--content-pad-y, 56px);
-  padding-bottom: max(48px, 35vh);
+  padding-bottom: clamp(48px, 12vh, 112px);
   padding-inline: var(--prose-inset);
   caret-color: var(--caret);
 }
@@ -3704,10 +3704,14 @@ button:is(.preview-top, .footer-folder, .dialog-close, .palette-card, .settings-
   .status-left .icon-button { flex: none; }
 }
 @container status (max-width: 560px) {
-  .status-type { display: none; }
+  .status-type, .status-counts > :last-child { display: none; }
 }
 @container status (max-width: 440px) {
+  .status-format > .status-ending { display: none; }
   .status-right { flex-basis: 100%; justify-content: space-between; }
+}
+@container status (max-width: 360px) {
+  .status-cursor { display: none; }
 }
 
 :is(.dialog-close, .tab-close, .fm-chip button) {

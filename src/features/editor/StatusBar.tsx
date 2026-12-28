@@ -161,7 +161,7 @@ export function StatusBar() {
         {activeId && <div className="status-group status-format">
           {isPlain(path) && <span className="status-meta status-type">{path?.split(".").pop()?.toUpperCase()} ·</span>}
           {activeId !== GUIDE_ID && <EncodingMenu key={activeId} encoding={encoding} readOnly={readOnlyMode} />}
-          <TipButton className="status-chip" disabled={readOnlyMode} onClick={cycleLineEnding} tip={t("lineEnding")}>
+          <TipButton className="status-chip status-ending" disabled={readOnlyMode} onClick={cycleLineEnding} tip={t("lineEnding")}>
             {ending === "crlf" ? "CRLF" : "LF"}
           </TipButton>
         </div>}
