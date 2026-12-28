@@ -1,3 +1,4 @@
+import { isViewer, type TextEncoding } from "../../shared/textFiles"
 import { defaultPalettes, type ThemePalettes } from "../../themes"
 import { GUIDE_ID } from "../../app/guide"
 import { create } from "zustand"
@@ -5,6 +6,7 @@ import { panelSizes } from "../../shared/lib/panelLayout"
 import type { SearchHit, ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "../../shared/api"
 
 export type TabInfo = {
+  encoding?: TextEncoding
   id: string
   path: string | null
   /** Display only. A recovered copy never writes to the original implicitly. */
@@ -45,8 +47,17 @@ export type DialogRequest = {
   resolve: (result: { action: string; value: string }) => void
 }
 
-export function activeReadOnly(state: Pick<WorkspaceState, "activeId" | "readOnlyMode">) {
-  return state.activeId === GUIDE_ID || state.readOnlyMode
+// At high zoom only one side panel fits. Preserve the saved sidebar preference.
+export function visibleSidebarState(state: Pick<WorkspaceState, "compactPanels" | "aiPanelOpen">) {
+  return { sidebarCollapsed: false, aiPanelOpen: !state.compactPanels && state.aiPanelOpen }
+}
+
+export function sidebarHidden(state: Pick<WorkspaceState, "sidebarCollapsed" | "aiPanelOpen" | "compactPanels">) {
+  return state.sidebarCollapsed || (state.compactPanels && state.aiPanelOpen)
+}
+
+export function activeReadOnly(state: Pick<WorkspaceState, "activeId" | "readOnlyMode" | "tabs">) {
+  return state.activeId === GUIDE_ID || state.readOnlyMode || isViewer(state.tabs.find(tab => tab.id === state.activeId)?.path)
 }
 
 type WorkspaceState = {
@@ -56,6 +67,7 @@ type WorkspaceState = {
   locale: LocaleChoice
   localeEpoch: number
   tagRequest: { root: string; tag: string } | null
+  compactPanels: boolean
   sidebarCollapsed: boolean
   sidebarWidth: number
   sidebarMode: "files" | "outline" | "search"
@@ -77,7 +89,10 @@ type WorkspaceState = {
   blockMath: boolean
   mermaidDiagrams: boolean
   preferRelativeImages: boolean
+  showImages: boolean
   imageDotSlash: boolean
+  newEncoding: TextEncoding
+  fallbackEncoding: TextEncoding | "system"
   defaultLineEnding: LineEndingChoice
   openExportFolder: boolean
   exportBareHtml: boolean
@@ -186,6 +201,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   locale: "system",
   localeEpoch: 0,
   tagRequest: null,
+  compactPanels: false,
   sidebarCollapsed: false,
   sidebarWidth: panelSizes.sidebar.initial,
   sidebarMode: "files",
@@ -207,7 +223,9 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   blockMath: true,
   mermaidDiagrams: true,
   preferRelativeImages: true,
+  showImages: true,
   imageDotSlash: false,
+  newEncoding: "utf8", fallbackEncoding: "system",
   defaultLineEnding: "auto",
   openExportFolder: true,
   exportBareHtml: false,

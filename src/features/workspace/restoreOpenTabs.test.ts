@@ -20,6 +20,12 @@ it("limits startup reads and preserves tab order across missing files", async ()
   expect(open.mock.calls.map(([path]) => path)).toEqual(["a", "c", "d", "e"])
 })
 
+it("never reads snapshot-only tabs on startup", async () => {
+  const read = vi.spyOn(api, "readNote").mockResolvedValue({ text: "", lineEnding: "lf" })
+  await restoreOpenTabs(["one.md", "a.log", "b.JSON", "c.ini", "d.yaml", "e.yml", "two.txt"], () => false, vi.fn())
+  expect(read.mock.calls.flat()).toEqual(["one.md", "two.txt"])
+})
+
 it("does not publish stale tabs after workspace teardown", async () => {
   vi.spyOn(api, "readNote").mockResolvedValue({ text: "", lineEnding: "lf" })
   let stopped = false

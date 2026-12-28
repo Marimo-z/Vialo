@@ -89,6 +89,8 @@ import {
   configureSessionPersist,
   flushPersistSession,
 } from "./session"
+import { setEncodingPriority } from "../../shared/api"
+import { encodingIds, encodingLabel, legacy, type TextEncoding, isImage, isViewer, isPlain } from "../../shared/textFiles"
 import { activeReadOnly, askDialog, useWorkspace, type TreeNode } from "./store"
 
 export {
@@ -145,8 +147,8 @@ const documentWrites = new DocumentWrites()
 const checkpoints = new DraftCheckpoints(id => {
   const doc = documents.get(id)
   const tab = useWorkspace.getState().tabs.find(item => item.id === id)
-  return doc && tab && documents.isDirty(id)
-    ? { text: doc.text, lineEnding: doc.lineEnding, sourcePath: tab.path ?? tab.recoveredFrom ?? null }
+  return doc && tab && !isViewer(tab.path) && documents.isDirty(id)
+    ? { text: doc.text, encoding: tab.encoding, lineEnding: doc.lineEnding, sourcePath: tab.path ?? tab.recoveredFrom ?? null }
     : null
 }, api.checkpointDraft, error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
 let statusClearTimer = 0
@@ -346,7 +348,7 @@ export function openTabFromNote(path: string, note: NoteFile, focus = true) {
   }
   const id = nextId()
   documents.create(id, note.text, note.lineEnding)
-  useWorkspace.getState().setTabs([...useWorkspace.getState().tabs, { id, path, lineEnding: note.lineEnding, sourceMode: false }])
+  useWorkspace.getState().setTabs([...useWorkspace.getState().tabs, { id, path, encoding: note.encoding, lineEnding: note.lineEnding, sourceMode: false }])
   if (focus) {
     useWorkspace.getState().setActive(id)
     syncWindowTitle()
@@ -397,7 +399,7 @@ export function newUntitled() {
   const id = nextId()
   const lineEnding = defaultEnding()
   documents.create(id, "", lineEnding)
-  useWorkspace.getState().setTabs([...useWorkspace.getState().tabs, { id, path: null, lineEnding, sourceMode: false }])
+  useWorkspace.getState().setTabs([...useWorkspace.getState().tabs, { id, path: null, encoding: useWorkspace.getState().newEncoding, lineEnding, sourceMode: false }])
   useWorkspace.getState().setActive(id)
   useWorkspace.getState().setStatus(t("unsaved"))
   syncWindowTitle()
@@ -429,11 +431,22 @@ export async function openRecent(path: string) {
   }
 }
 
+async function confirmText(note: NoteFile) {
+  if (!note.large && !legacy(note.encoding)) return true
+  const body = [note.large && t("largeText"), legacy(note.encoding) && t("decodePrompt").replace("{encoding}", encodingLabel(note.encoding)),
+    legacy(note.encoding) && note.text.slice(0, 240)].filter(Boolean).join("\n")
+  const choice = await askDialog({ title: t("openFile"), body, actions: [
+    { id: "cancel", label: t("cancel"), tone: "ghost" },
+    { id: "ok", label: t("confirm"), tone: "primary" },
+  ] })
+  return choice.action === "ok"
+}
+
 export async function openFile() {
   try {
     const opened = await api.pickMarkdownFile(t("openFile"), useWorkspace.getState().root)
-    if (!opened) return
-    if (!useWorkspace.getState().root || opened.rootChanged) await showRoot(opened.root)
+    if (!opened || !await confirmText(opened)) return
+    if (!isViewer(opened.path) && (!useWorkspace.getState().root || opened.rootChanged)) await showRoot(opened.root)
     openTabFromNote(opened.path, opened, true)
   } catch (error) {
     toast(explain(error))
@@ -458,9 +471,11 @@ export async function openDroppedItems() {
 }
 
 export async function openExternalPath(path: string, keepRoot = false) {
+  if (isImage(path)) return openPath(path)
   try {
     const opened = await api.openExternalNote(path, useWorkspace.getState().root)
-    if (!useWorkspace.getState().root || (opened.rootChanged && !keepRoot)) await showRoot(opened.root)
+    if (!await confirmText(opened)) return
+    if (!isViewer(opened.path) && (!useWorkspace.getState().root || (opened.rootChanged && !keepRoot))) await showRoot(opened.root)
     openTabFromNote(opened.path, opened, true)
   } catch (error) {
     toast(explain(error))
@@ -475,9 +490,18 @@ async function openExternalPaths(paths: string[]) {
 
 export async function openPath(path: string) {
   const existing = useWorkspace.getState().tabs.find((tab) => tab.path && samePath(tab.path, path))
-  if (existing && existing.id === useWorkspace.getState().activeId) return
+  if (existing) {
+    await activateTab(existing.id)
+    return
+  }
   try {
+    if (isImage(path)) {
+      await flushCell()
+      openTabFromNote(path, { text: "", lineEnding: "lf" }, true)
+      return
+    }
     const note = await api.readNote(path)
+    if (!await confirmText(note)) return
     openTabFromNote(path, note, true)
   } catch (error) {
     toast(explain(error))
@@ -503,7 +527,9 @@ export function openBacklink(path: string, target: string) {
 async function openAtPosition(path: string, locate: (text: string) => number | undefined) {
   try {
     const tab = useWorkspace.getState().tabs.find(item => item.path && samePath(item.path, path))
-    const id = tab?.id ?? openTabFromNote(path, await api.readNote(path), true)
+    const note = tab ? null : await api.readNote(path)
+    if (note && !await confirmText(note)) return
+    const id = tab?.id ?? openTabFromNote(path, note!, true)
     if (tab) await activateTab(id)
     const doc = documents.get(id)
     if (!doc || useWorkspace.getState().activeId !== id) return
@@ -523,10 +549,10 @@ async function saveTab(id: string) {
   return documentWrites.run(id, () => writeTab(id))
 }
 
-async function writeTab(id: string) {
+async function writeTab(id: string, target?: TextEncoding) {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
-  if (!tab?.path || !doc || !documents.isDirty(id)) return
+  if (!tab?.path || isViewer(tab.path) || !doc || (!target && !documents.isDirty(id))) return
   const text = doc.text
   const path = tab.path
   const ending = doc.lineEnding
@@ -536,7 +562,15 @@ async function writeTab(id: string) {
     let skip = false
     while (true) {
       try {
-        if (protectExternal.has(doc)) {
+        if (target) {
+          await api.writeNote(path, text, ending, expected, skip, true, target, tab.encoding ?? "utf8")
+          protectExternal.delete(doc)
+          const state = useWorkspace.getState()
+          state.setTabs(state.tabs.map(item => item.id === id && item.path === path ? { ...item, encoding: target } : item))
+        } else if (tab.encoding) {
+          await api.writeNote(path, text, ending, expected, skip, protectExternal.has(doc), tab.encoding)
+          protectExternal.delete(doc)
+        } else if (protectExternal.has(doc)) {
           await api.writeNote(path, text, ending, expected, skip, true)
           protectExternal.delete(doc)
         } else {
@@ -544,6 +578,12 @@ async function writeTab(id: string) {
         }
         break
       } catch (reason) {
+        if (!target && errorMessage(reason) === "gbk-unrepresentable") {
+          pausedSaves.add(id)
+          clearSaveTimer(id)
+          await checkpoints.flush(id)
+          throw reason
+        }
         if (errorMessage(reason) !== "snapshot-failed") throw reason
         clearSaveTimer(id)
         pausedSaves.add(id)
@@ -633,7 +673,7 @@ export function toggleAutoSave() {
 
 export async function saveActive() {
   const tab = activeTab()
-  if (!tab || tab.id === GUIDE_ID) return
+  if (!tab || isViewer(tab.path) || tab.id === GUIDE_ID) return
   await flushCell(tab.id)
   if (!tab.path) {
     await saveActiveAs()
@@ -643,13 +683,58 @@ export async function saveActive() {
   try {
     await saveTab(tab.id)
   } catch (error) {
+    if (errorMessage(error) === "gbk-unrepresentable") {
+      const result = await askDialog({ title: t("saveAs"), body: t("gbkSave"), actions: [
+        { id: "cancel", label: t("cancel"), tone: "ghost" },
+        { id: "as", label: t("saveAs") + " UTF-8", tone: "primary" },
+      ] })
+      if (result.action === "as") await documentWrites.run(tab.id, () => saveAs(tab.id, "utf8"))
+      return
+    }
     toast(explain(error))
   }
 }
 
+export async function changeEncoding(target: TextEncoding, reopen: boolean) {
+  const tab = activeTab()
+  if (!tab || tab.id === GUIDE_ID || (!reopen && activeReadOnly(useWorkspace.getState()))) return
+  const { id, path } = tab
+  try {
+    await flushCell(id)
+    await documentWrites.run(id, async () => {
+      const doc = documents.get(id)
+      const current = () => activeTab()?.id === id && activeTab()?.path === path && documents.get(id) === doc
+      if (!doc || !current()) return
+      if (reopen) {
+        if (!path) return
+        if (documents.isDirty(id)) return toast(t("saveFirst"))
+        const note = await api.readNote(path, target)
+        const result = await askDialog({ title: t("reopenEncoding") + " · " + encodingLabel(target),
+          body: note.text.slice(0, 360), actions: [
+            { id: "cancel", label: t("cancel"), tone: "ghost" },
+            { id: "ok", label: t("confirm"), tone: "primary" },
+          ] })
+        if (!current() || result.action !== "ok" || documents.isDirty(id)) return
+        documents.replace(id, note.text, note.lineEnding, true)
+        const state = useWorkspace.getState()
+        state.setTabs(state.tabs.map(item => item.id === id ? { ...item, encoding: target, lineEnding: note.lineEnding } : item))
+        editorBridge.current?.forget(id)
+        state.bumpDoc(id)
+        invalidateIndex([path])
+      } else {
+        const answer = await askDialog({ title: t("convertEncoding"), body: [path, encodingLabel(tab.encoding) + " → " + encodingLabel(target)].filter(Boolean).join("\n"),
+          actions: [{ id: "cancel", label: t("cancel"), tone: "ghost" }, { id: "ok", label: t("save"), tone: "primary" }] })
+        if (answer.action !== "ok" || !current() || activeReadOnly(useWorkspace.getState())) return
+        if (!path) await saveAs(id, target)
+        else await writeTab(id, target)
+      }
+    })
+  } catch (error) { toast(explain(error)) }
+}
+
 export async function saveActiveAs() {
   const tab = activeTab()
-  if (!tab || tab.id === GUIDE_ID) return false
+  if (!tab || isViewer(tab.path) || tab.id === GUIDE_ID) return false
   await flushCell(tab.id)
   return documentWrites.run(tab.id, () => saveAs(tab.id))
 }
@@ -661,19 +746,23 @@ function resourceError(error: unknown) {
     : explain(error)
 }
 
-async function saveAs(id: string) {
+async function saveAs(id: string, target?: TextEncoding): Promise<boolean> {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
   if (!tab || !doc) return false
   try {
     const { text, lineEnding } = doc
     const sourcePath = tab.path ?? tab.recoveredFrom ?? null
-    const images = sourcePath ? noteImageEdits(text) : []
+    const images = sourcePath && !isPlain(sourcePath) ? noteImageEdits(text) : []
+    const encoding = target ?? tab.encoding ?? "utf8"
     const saved = await api.saveNoteAs({
+      ...(encoding === "utf8" ? {} : { encoding }),
       title: t("saveAs"),
       text,
       lineEnding,
-      suggestedName: sourcePath ? baseName(sourcePath) : t("untitled"),
+      suggestedName: sourcePath && target === "utf8" && legacy(tab.encoding)
+        ? baseName(sourcePath).replace(/(\.[^.]+)$/, "-UTF8$1")
+        : sourcePath ? baseName(sourcePath) : t("untitled"),
       currentRoot: useWorkspace.getState().root,
       notePath: sourcePath,
       images,
@@ -688,7 +777,8 @@ async function saveAs(id: string) {
     const live = current.text === text ? written : names.size
       ? relocateImages(current.text, noteImageEdits(current.text), names) : current.text
     const state = useWorkspace.getState()
-    state.setTabs(state.tabs.map(item => item.id === id ? { ...item, path: saved.path, recoveredFrom: undefined } : item))
+    state.setTabs(state.tabs.map(item => item.id === id ? { ...item, path: saved.path, encoding, recoveredFrom: undefined } : item))
+    if (isPlain(sourcePath) !== isPlain(saved.path)) state.bumpDoc(id)
     if (live !== current.text) {
       documents.setText(id, live)
       state.bumpDoc(id)
@@ -707,6 +797,13 @@ async function saveAs(id: string) {
     } catch (error) { toast(explain(error)) }
     return true
   } catch (error) {
+    if (!target && errorMessage(error) === "gbk-unrepresentable") {
+      const result = await askDialog({ title: t("saveAs"), body: t("gbkSave"), actions: [
+        { id: "cancel", label: t("cancel"), tone: "ghost" },
+        { id: "as", label: t("saveAs") + " UTF-8", tone: "primary" },
+      ] })
+      return result.action === "as" && saveAs(id, "utf8")
+    }
     toast(resourceError(error))
     return false
   }
@@ -838,11 +935,11 @@ export function cycleTab(direction: number) {
   void activateTab(state.tabs[next].id)
 }
 
-export async function createEntry(parent: string, isDir: boolean) {
+export async function createEntry(parent: string, isDir: boolean, txt = false) {
   const choice = await askDialog({
-    title: isDir ? t("newFolderPrompt") : t("newFilePrompt"),
+    title: txt ? t("newTxt") : isDir ? t("newFolderPrompt") : t("newFilePrompt"),
     value: "",
-    placeholder: isDir ? "notes" : "note.md",
+    placeholder: isDir ? "notes" : txt ? "note.txt" : "note.md",
     actions: [
       { id: "cancel", label: t("cancel"), tone: "ghost" },
       { id: "ok", label: t("confirm"), tone: "primary" },
@@ -851,9 +948,12 @@ export async function createEntry(parent: string, isDir: boolean) {
   if (choice.action !== "ok") return
   const name = choice.value.trim() || (isDir ? "notes" : "untitled")
   try {
-    const path = await api.createEntry(parent, name, isDir)
+    const encoding = useWorkspace.getState().newEncoding
+    const filename = txt && !/\.txt$/i.test(name) ? name + ".txt" : name
+    const path = isDir || encoding === "utf8" ? await api.createEntry(parent, filename, isDir)
+      : await api.createEntry(parent, filename, false, encoding)
     if (!isDir) {
-      openTabFromNote(path, { text: "", lineEnding: defaultEnding() }, true)
+      openTabFromNote(path, { text: "", encoding, lineEnding: defaultEnding() }, true)
     }
     await reloadDirectory(parent)
   } catch (error) {
@@ -889,12 +989,16 @@ export async function renameEntry(path: string, directory = false) {
     try {
       const [next, pending] = await api.renamePath(path, value)
       retarget(path, next)
+      if (isPlain(path) !== isPlain(next)) {
+        const tab = useWorkspace.getState().tabs.find(item => item.path && samePath(item.path, next))
+        if (tab) useWorkspace.getState().bumpDoc(tab.id)
+      }
       if (pending) await retryMigration()
       invalidateIndex()
       const root = useWorkspace.getState().root
       if (root) {
         await retargetFavorites(root, path, next)
-        if (!directory) await updateReferences(root,path,next).catch(error => toast(explain(error)))
+        if (!directory && !isPlain(path) && !isPlain(next)) await updateReferences(root,path,next).catch(error => toast(explain(error)))
       }
       await refreshTree()
       return
@@ -923,6 +1027,7 @@ async function updateReferences(root: string, old: string, next: string) {
       const state = useWorkspace.getState()
       if (state.root !== root) return
       const tab = state.tabs.find(tab => tab.path && samePath(tab.path,path))
+      if (legacy(disk.encoding) && !tab && !await confirmText(disk)) continue
       const doc = tab && documents.get(tab.id)
       if (doc && (doc.savedText !== disk.text || doc.savedLineEnding !== disk.lineEnding)) throw Error("conflict")
       const before = doc?.text ?? disk.text
@@ -941,7 +1046,7 @@ async function updateReferences(root: string, old: string, next: string) {
           if (state.autoSave) scheduleSave(tab.id)
         }
       } else {
-        await api.writeNote(path,text,disk.lineEnding,disk.text)
+        await api.writeNote(path,text,disk.lineEnding,disk.text,false,false,disk.encoding)
         selfWrites.remember(path)
       }
       invalidateIndex([path])
@@ -1025,7 +1130,7 @@ export async function duplicateEntry(path: string) {
       }
     }
     if (!created) throw new Error("duplicate failed")
-    await api.writeNote(created, note.text, note.lineEnding)
+    await api.writeNote(created, note.text, note.lineEnding, null, false, false, note.encoding)
     selfWrites.remember(created)
     await refreshTree()
     openTabFromNote(created, note, true)
@@ -1054,6 +1159,7 @@ export async function showProperties(path: string) {
 
 export async function exportActive() {
   const tab = activeTab()
+  if (isPlain(tab?.path ?? tab?.recoveredFrom)) return
   const doc = tab ? documents.get(tab.id) : undefined
   if (!tab || !doc) return
   const title = noteTitle(tab.path ?? tab.recoveredFrom ?? null, t("untitled"))
@@ -1098,6 +1204,7 @@ export function cycleLineEnding() {
 async function insertImage(file: File | { base64: string; mime: string }) {
   if (activeReadOnly(useWorkspace.getState())) return
   const tab = activeTab()
+  if (isPlain(tab?.path ?? tab?.recoveredFrom)) return
   if (!tab?.path) {
     toast(t("saveBeforeImage"))
     return
@@ -1152,6 +1259,7 @@ export async function openLink(rawUrl: string, sourceId = useWorkspace.getState(
         void activateTab(id)
       } else {
         const note = await api.readNote(absolute)
+        if (!await confirmText(note)) return
         if (linkRequest !== request || useWorkspace.getState().activeId !== sourceId) return
         id = openTabFromNote(absolute, note, true)
       }
@@ -1218,7 +1326,7 @@ export async function onFilesChanged(paths: string[]) {
   for (const [id, path] of affected) {
     const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
     const doc = documents.get(id)
-    if (!doc || tab?.path !== path) continue
+    if (!doc || tab?.path !== path || isViewer(path)) continue
     const { savedText, savedLineEnding } = doc
     const token = Symbol()
     pendingReads.set(doc, token)
@@ -1227,13 +1335,21 @@ export async function onFilesChanged(paths: string[]) {
       useWorkspace.getState().tabs.some(item => item.id === id && item.path === path)
     let note: NoteFile
     try {
-      note = await api.readNote(tab.path)
+      note = legacy(tab.encoding) ? await api.readNote(tab.path, tab.encoding) : await api.readNote(tab.path)
     } catch (error) {
       if (current() && isLikelyMissing(error)) await handleMissingTab(id)
       continue
     }
-    if (!current() || (note.text === savedText && note.lineEnding === savedLineEnding)) continue
+    if (!current()) continue
+    const changedEncoding = note.encoding && note.encoding !== (tab.encoding ?? "utf8")
+    if (changedEncoding && legacy(note.encoding) && (!await confirmText(note) || !current())) continue
+    const syncEncoding = () => {
+      if (changedEncoding) useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map(item =>
+        item.id === id ? { ...item, encoding: note.encoding } : item))
+    }
+    if (note.text === savedText && note.lineEnding === savedLineEnding && !changedEncoding) continue
     if (note.text === doc.text && note.lineEnding === doc.lineEnding) {
+      syncEncoding()
       clearSaveTimer(id)
       pausedSaves.delete(id)
       documents.markSaved(id, note.text, note.lineEnding)
@@ -1263,6 +1379,7 @@ export async function onFilesChanged(paths: string[]) {
         // The user explicitly kept this draft over the observed disk revision.
         // A subsequent external revision must still fail the write precondition.
         if (choice.action === "keep" && documents.get(tab.id) === doc) {
+          syncEncoding()
           protectExternal.add(doc)
           documents.markSaved(tab.id, note.text, note.lineEnding)
           useWorkspace.getState().setDirty(tab.id, documents.isDirty(tab.id))
@@ -1274,6 +1391,7 @@ export async function onFilesChanged(paths: string[]) {
     }
     pausedSaves.delete(id)
     protectExternal.delete(doc)
+    syncEncoding()
     documents.replace(tab.id, note.text, note.lineEnding, true)
     useWorkspace.getState().setDirty(tab.id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === tab.id ? { ...item, lineEnding: note.lineEnding } : item))
@@ -1386,11 +1504,11 @@ function resumeAfterCancelledQuit() {
   }
 }
 
-async function restoreDrafts(cancelled: () => boolean) {
+async function restoreDrafts(cancelled: () => boolean, drafts: ReturnType<typeof api.recoverDrafts>) {
   try {
-    const entries = await api.recoverDrafts()
+    const entries = await drafts
     if (cancelled()) return
-    for (const { id, text, lineEnding, sourcePath } of entries) {
+    for (const { id, text, lineEnding, sourcePath, encoding } of entries) {
       if (documents.get(id)) continue
       checkpoints.restored(id)
       const disk = sourcePath && useWorkspace.getState().tabs.find(tab => tab.path && samePath(tab.path, sourcePath))
@@ -1402,7 +1520,7 @@ async function restoreDrafts(cancelled: () => boolean) {
       }
       documents.create(id, text, lineEnding, true)
       const state = useWorkspace.getState()
-      state.setTabs([...state.tabs, { id, path: null, recoveredFrom: sourcePath, lineEnding, sourceMode: false }])
+      state.setTabs([...state.tabs, { id, path: null, encoding, recoveredFrom: sourcePath, lineEnding, sourceMode: false }])
       state.setDirty(id, true)
       state.setActive(id)
     }
@@ -1477,10 +1595,20 @@ export function startWorkspace() {
   })
 
   void (async () => {
+    // Read drafts concurrently, but merge only after disk tabs are restored.
+    // Delay one microtask so a discarded React mount never claims draft locks.
+    await Promise.resolve()
+    if (cancelled) return
+    const drafts = api.recoverDrafts()
+    void drafts.catch(() => {}) // restoreDrafts reports errors when the UI is ready.
     try {
       const [settings, packs] = await Promise.all([api.loadSettings(), api.languageFiles().catch(() => ({}))])
       if (cancelled) return
       loadPacks(packs ?? {})
+      const fallbackEncoding = settings.fallbackEncoding && settings.fallbackEncoding !== "system" &&
+        encodingIds.includes(settings.fallbackEncoding) && legacy(settings.fallbackEncoding) ? settings.fallbackEncoding : "system"
+      setEncodingPriority(fallbackEncoding)
+      useWorkspace.setState({ fallbackEncoding, newEncoding: encodingIds.find(id => id === settings.newEncoding) ?? "utf8" })
       useWorkspace.setState({ palettes: restorePalettes(settings.palettes) })
       useWorkspace.getState().setTheme(settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system")
       useWorkspace.getState().setLocale(isLocaleChoice(settings.locale) && languageChoices().includes(settings.locale) ? settings.locale : "system")
@@ -1504,6 +1632,7 @@ export function startWorkspace() {
       useWorkspace.getState().setBlockMath(settings.blockMath !== false)
       useWorkspace.getState().setMermaidDiagrams(settings.mermaidDiagrams !== false)
       useWorkspace.getState().setPreferRelativeImages(settings.preferRelativeImages !== false)
+      useWorkspace.setState({ showImages: settings.showImages !== false })
       useWorkspace.getState().setImageDotSlash(!!settings.imageDotSlash)
       useWorkspace.getState().setDefaultLineEnding(
         settings.defaultLineEnding === "lf" || settings.defaultLineEnding === "crlf" ? settings.defaultLineEnding : "auto",
@@ -1539,7 +1668,11 @@ export function startWorkspace() {
           const root = await api.openKnownRoot(settings.lastRoot)
           if (cancelled) return
           await showRoot(root)
-          await restoreOpenTabs(settings.openTabs, () => cancelled, (path, note) => openTabFromNote(path, note, false))
+          await restoreOpenTabs(settings.openTabs, () => cancelled, async (path, note) => {
+            // The launch screen hides Prompt until the workspace is ready.
+            if (note.large || legacy(note.encoding)) useWorkspace.getState().setReady(true)
+            if (await confirmText(note) && !cancelled) openTabFromNote(path, note, false)
+          })
           if (cancelled) return
           const match = useWorkspace.getState().tabs.find((tab) => tab.path && settings.activeTab && samePath(tab.path, settings.activeTab))
           useWorkspace.getState().setActive(match?.id ?? useWorkspace.getState().tabs[0]?.id ?? null)
@@ -1548,7 +1681,7 @@ export function startWorkspace() {
         }
       }
     } finally {
-      if (!cancelled) await restoreDrafts(() => cancelled)
+      if (!cancelled) await restoreDrafts(() => cancelled, drafts)
       if (!cancelled) useWorkspace.getState().setReady(true)
       if (!cancelled && "__TAURI_INTERNALS__" in window) void api.retryHistory().catch(retryMigration)
       if (!cancelled) {

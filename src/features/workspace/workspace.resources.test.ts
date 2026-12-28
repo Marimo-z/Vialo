@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api, type SavedNote } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { useWorkspace } from "./store"
-import { cycleLineEnding, exportActive, openTabFromNote, saveActiveAs } from "./workspace"
+import { cycleLineEnding, exportActive, openTabFromNote, saveActive, saveActiveAs } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
@@ -19,6 +19,22 @@ beforeEach(() => {
 afterEach(() => {
   for (const { id } of useWorkspace.getState().tabs) documents.remove(id)
   vi.restoreAllMocks()
+})
+
+it("passes the source encoding on TXT writes and blocks viewer writes", async () => {
+  const write = vi.spyOn(api, "writeNote").mockResolvedValue()
+  const saveAs = vi.spyOn(api, "saveNoteAs").mockResolvedValue(null)
+  const id = openTabFromNote("C:/old/n.txt", { text: "原文", lineEnding: "crlf", encoding: "gbk" })
+  documents.setText(id, "新版")
+  await saveActive()
+  expect(write).toHaveBeenCalledWith("C:/old/n.txt", "新版", "crlf", "原文", false, false, "gbk")
+  for (const ext of ["log", "JSON", "yaml", "yml", "ini"]) {
+    openTabFromNote("C:/old/n." + ext, { text: "data", lineEnding: "lf" })
+    await saveActive()
+    expect(await saveActiveAs()).toBe(false)
+  }
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(saveAs).not.toHaveBeenCalled()
 })
 
 describe("workspace image workflows", () => {
@@ -44,7 +60,7 @@ describe("workspace image workflows", () => {
     expect(useWorkspace.getState().docGen[id]).toBe(1)
     expect(useWorkspace.getState().dirty[id]).toBe(true)
     expect(api.checkpointDraft).toHaveBeenCalledWith(id, {
-      text: documents.get(id)!.text, lineEnding: "lf", sourcePath: "C:/new/n.md",
+      text: documents.get(id)!.text, encoding: "utf8", lineEnding: "lf", sourcePath: "C:/new/n.md",
     })
   })
 

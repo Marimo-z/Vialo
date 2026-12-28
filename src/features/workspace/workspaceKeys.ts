@@ -1,3 +1,4 @@
+import { isImage } from "../../shared/textFiles"
 import { navigate } from "./navigation"
 import { changeZoom } from "../../app/zoom"
 import { stepFontSize } from "../settings/appearance"
@@ -54,6 +55,11 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
   }
   if (!mod) return
   const key = event.key.toLowerCase()
+  if (isImage(state.tabs.find(tab => tab.id === state.activeId)?.path) && !event.altKey &&
+    !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
+    if (["0", "+", "=", "-", "c"].includes(key)) return
+    if (key === "f" && !event.shiftKey) { event.preventDefault(); return }
+  }
   if (event.altKey && !event.getModifierState?.("AltGraph") && ["+", "=", "-", "0"].includes(key)) {
     event.preventDefault()
     event.stopPropagation()

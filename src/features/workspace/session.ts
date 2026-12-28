@@ -1,3 +1,4 @@
+import { isViewer } from "../../shared/textFiles"
 import { api, type SessionPatch } from "../../shared/api"
 import { useWorkspace } from "./store"
 
@@ -21,7 +22,7 @@ export function buildSessionPatch(
   state: ReturnType<typeof useWorkspace.getState>,
   tabViews: SessionPatch["tabViews"],
 ): SessionPatch {
-  const openTabs = state.tabs.flatMap((tab) => (tab.path ? [tab.path] : []))
+  const openTabs = state.tabs.flatMap((tab) => (tab.path && !isViewer(tab.path) ? [tab.path] : []))
   const activeTab = state.tabs.find((tab) => tab.id === state.activeId)?.path ?? null
   return {
     theme: state.theme,
@@ -45,7 +46,9 @@ export function buildSessionPatch(
     blockMath: state.blockMath,
     mermaidDiagrams: state.mermaidDiagrams,
     preferRelativeImages: state.preferRelativeImages,
+    showImages: state.showImages,
     imageDotSlash: state.imageDotSlash,
+    newEncoding: state.newEncoding, fallbackEncoding: state.fallbackEncoding,
     defaultLineEnding: state.defaultLineEnding,
     openExportFolder: state.openExportFolder,
     exportBareHtml: state.exportBareHtml,
@@ -60,12 +63,12 @@ export function buildSessionPatch(
     foldersFirst: state.fileSort.foldersFirst,
     fileSortKey: state.fileSort.key,
     fileSortReverse: state.fileSort.reverse,
-    tabViews,
+    tabViews: Object.fromEntries(Object.entries(tabViews ?? {}).filter(([path]) => !isViewer(path))),
     aiPanelOpen: state.aiPanelOpen,
     aiPanelWidth: state.aiPanelWidth,
     lastRoot: state.root,
     openTabs,
-    activeTab,
+    activeTab: isViewer(activeTab) ? null : activeTab,
   }
 }
 

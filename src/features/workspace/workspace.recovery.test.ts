@@ -5,7 +5,7 @@ import { navigate, trackNavigation } from "./navigation"
 import { api } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { useWorkspace } from "./store"
-import { onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
@@ -66,6 +66,58 @@ async function choose(action: string, value = "") {
   useWorkspace.getState().setDialog(null)
   dialog.resolve({ action, value })
 }
+
+it("keeps incompatible GBK edits recoverable and offers a separate UTF-8 copy", async () => {
+  const path = "C:/notes/会议.txt"
+  const id = openTabFromNote(path, { text: "原文", encoding: "gbk", lineEnding: "crlf" })
+  documents.setText(id, "确认 ✅")
+  vi.mocked(api.writeNote).mockRejectedValueOnce("gbk-unrepresentable")
+  vi.mocked(api.saveNoteAs).mockResolvedValueOnce(null)
+  const pending = saveActive()
+  await choose("as")
+  await pending
+  expect(api.checkpointDraft).toHaveBeenCalledWith(id, {
+    sourcePath: path, text: "确认 ✅", encoding: "gbk", lineEnding: "crlf",
+  })
+  expect(api.saveNoteAs).toHaveBeenCalledWith(expect.objectContaining({
+    suggestedName: "会议-UTF8.txt", text: "确认 ✅", images: [],
+  }))
+  expect(documents.isDirty(id)).toBe(true)
+  expect(documents.get(id)?.savedText).toBe("原文")
+  documents.setText(id, "确认")
+  await saveActive()
+  expect(documents.isDirty(id)).toBe(false)
+})
+
+it("previews a different decoding without writing or discarding edits", async () => {
+  const id = named()
+  const read = vi.spyOn(api, "readNote").mockResolvedValue({ text: "日本語", encoding: "shift_jis", lineEnding: "lf" })
+  documents.setText(id, "保留修改")
+  await changeEncoding("shift_jis", true)
+  expect(read).not.toHaveBeenCalled()
+  expect(documents.get(id)?.text).toBe("保留修改")
+  documents.setText(id, "第一稿")
+  const pending = changeEncoding("shift_jis", true)
+  await choose("ok")
+  await pending
+  expect(documents.get(id)?.text).toBe("日本語")
+  expect(api.writeNote).not.toHaveBeenCalled()
+})
+
+it("converts an unchanged note only on confirmation and preserves the encoding on failure", async () => {
+  const id = openTabFromNote("test.txt", { text: "日本語", lineEnding: "lf", encoding: "shift_jis" })
+  vi.mocked(api.writeNote).mockRejectedValueOnce("gbk-unrepresentable")
+  const attempt = changeEncoding("windows-1252", false)
+  await choose("ok")
+  await attempt
+  expect(useWorkspace.getState().tabs[0].encoding).toBe("shift_jis")
+  expect(documents.get(id)?.text).toBe("日本語")
+  const pending = changeEncoding("utf8", false)
+  await choose("ok")
+  await pending
+  expect(api.writeNote).toHaveBeenLastCalledWith("test.txt", "日本語", "lf", "日本語", false, true, "utf8", "shift_jis")
+  expect(useWorkspace.getState().tabs[0].encoding).toBe("utf8")
+})
 
 describe("closing and reopening documents", () => {
   it("never writes a named note before confirmation and cancels without losing edits", async () => {
