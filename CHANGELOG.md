@@ -6,7 +6,14 @@
 
 [Back to README](README.md) · [Downloads and checksums](#downloads)
 
-## 1.5.0 (unreleased)
+<a id="v150"></a>
+
+## Vialo 1.5.0 · Windows x64
+
+- Preview PDFs separately from system printing. Adjust paper, margins, headers, footers and typography before saving. Fix dark page edges and incorrect warnings when exporting outside the workspace.
+- Use square table borders, repeat headers across pages and group wide Markdown tables by columns with a shared first column. Wrap long code lines while preserving indentation and highlighting.
+- Choose system fonts or import TTF and OTF files. Improve font search and scrollbar dragging.
+- Change heading levels using line markers. Preserve supported structure on rich paste. Improve code indentation, language detection and syntax highlighting.
 
 - Expand Replace from the Find bar, or press Ctrl+H on Windows or Option+Command+F on macOS. Search highlights follow the current palette. Undo Replace All in a single step.
 - Improve two-way scrolling in split preview for documents with images and tables.
@@ -24,6 +31,7 @@
 
 | Release | Published (UTC) | Highlights |
 | --- | --- | --- |
+| [1.5.0](#v150) | 2026-12-29 | PDF preview, custom fonts, structured paste and code editing |
 | [1.4.0](#v140) | 2026-12-26 | Version comparison, English spelling and table editing |
 | [1.3.0](#v130) | 2026-12-21 | Translation, navigation and conflict review |
 | [1.2.0](#v120) | 2026-12-18 | Palettes, linked notes and local history |
@@ -116,6 +124,8 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
+| [Vialo_1.5.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) | `de3b3474f872706ec3a149dd4b6d34fd35541ad32d3dfce8031b9b6c01686c94` |
+| [Vialo_1.5.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) | `5a1ac753f1ba3db8f75f677da2135e4f75940ddd17ef54f7372b11fa2a967721` |
 | [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `56a82d17e32b50e3dc7a9c3261e4d3ddba07ad86d9c6dba9853fd72467d328c1` |
 | [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `3095917faa663627be0e09e088626378b373f5a979072f7e6e78d65ad5028f14` |
 | [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `4ceeb9f0f41d189f672a24b9ba0317f0d19fa81f6ab0c6cea086c69879f9ec48` |

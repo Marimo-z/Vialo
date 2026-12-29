@@ -10,10 +10,12 @@ name = "vialo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Globalization", "Win32_System_Com"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_System_Com"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSSpellChecker"] }

@@ -36,7 +36,7 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     return
   }
   if (event.key === "Escape") {
-    if (document.querySelector(".menu-backdrop, .menubar-item.is-open, .toolbar-menu.is-open, .folder-panel")) return
+    if (document.querySelector(".menu-backdrop, .menubar-item.is-open, .toolbar-menu.is-open, .folder-panel, .line-heading-menu")) return
     if (state.findOpen) {
       state.setFind(false)
       if (event.target instanceof Element && event.target.closest(".findbar")) {

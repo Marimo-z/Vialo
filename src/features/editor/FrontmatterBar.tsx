@@ -102,10 +102,10 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
     </div>
     {focused && root && indexFailed && !dismissed &&
       <div className="fm-options" role="status">{t("indexFailed")}</div>}
-    {matches.length > 0 && <div id="fm-options" className="fm-options" role="listbox" aria-label={t("fmTags")}>
+    {matches.length > 0 && <div id="fm-options" className="fm-options" role="listbox" aria-label={t("fmTags")} onMouseDown={event => event.preventDefault()}>
       {matches.map((name, i) => <button type="button" role="option" tabIndex={-1}
         id={"fm-option-" + i} key={name} data-tip-overflow="" data-tip={name} aria-selected={cursor === i}
-        onMouseDown={event => event.preventDefault()} onClick={() => add(name)}>#{name}</button>)}
+        onClick={() => add(name)}>#{name}</button>)}
     </div>}
     <button className="fm-end" type="button" aria-label={t("fmTagsPlaceholder")}
       onMouseDown={event => event.preventDefault()}

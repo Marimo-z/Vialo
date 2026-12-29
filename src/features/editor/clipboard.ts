@@ -6,8 +6,20 @@ async function writeClipboard(text: string) {
   await navigator.clipboard.writeText(text)
 }
 
-async function readClipboard(): Promise<string> {
-  return navigator.clipboard.readText()
+async function readClipboard(rich: boolean) {
+  if (rich && navigator.clipboard.read) {
+    try {
+      const [item] = await navigator.clipboard.read()
+      if (item?.types.includes("text/html")) {
+        const html = await (await item.getType("text/html")).text()
+        const text = item.types.includes("text/plain") ? await (await item.getType("text/plain")).text() : ""
+        return { text, html }
+      }
+    } catch {
+      // Some WebViews allow readText but deny access to rich clipboard formats.
+    }
+  }
+  return { text: await navigator.clipboard.readText(), html: "" }
 }
 
 function selectedOrDoc(view: EditorView): string {
@@ -48,11 +60,11 @@ export async function cutSelection(view: EditorView) {
 export async function pasteClipboard(view: EditorView, smartPasteOn: boolean) {
   const { doc, selection: ranges, readOnly } = view.state
   if (readOnly) return
-  const text = await readClipboard()
+  const { text, html } = await readClipboard(smartPasteOn)
   if (view.state.readOnly || view.state.doc !== doc || !ranges.eq(view.state.selection)) return
   const raw = text.replace(/\r\n?/g, "\n")
-  const next = smartPasteOn ? smartPasteForSelection(view.state, raw) ?? raw : raw
-  insertAtSelection(view, next)
+  const next = smartPasteOn ? smartPasteForSelection(view.state, raw, html) ?? raw : raw
+  if (next) insertAtSelection(view, next)
 }
 
 export async function copyAsMarkdown(view: EditorView) {

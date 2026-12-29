@@ -1,0 +1,119 @@
+import { bracketMatching, syntaxTree } from "@codemirror/language"
+import { Prec, type EditorState } from "@codemirror/state"
+import { Decoration, keymap, type EditorView } from "@codemirror/view"
+import { resolveCodeLanguage } from "./codeHighlight"
+
+const fourSpaces = new Set(["Python", "Java", "Kotlin", "C#", "Rust", "Swift", "PHP", "C", "C++", "PowerShell"])
+
+function defaultCodeIndent(info: string) {
+  const name = resolveCodeLanguage(info)?.name ?? ""
+  return name === "Go" ? "\t" : fourSpaces.has(name) ? "    " : "  "
+}
+
+export function codeIndent(state: EditorState, start: number, end: number, base: string, info: string) {
+  // Follow the first existing indentation level, including pasted tab-based code.
+  for (let i = start; i <= Math.min(start + 39, end); i++) {
+    const text = state.doc.line(i).text
+    if (!text.startsWith(base)) continue
+    const indent = /^(\t| {2}| {4})(?=\S)/.exec(text.slice(base.length))
+    if (indent) return indent[1]
+  }
+  return defaultCodeIndent(info)
+}
+
+function blockAt(state: EditorState, pos: number) {
+  const node = syntaxTree(state).resolve(pos, 1)
+  return node.name === "FencedCode" ? node : node.parent?.name === "FencedCode" ? node.parent : null
+}
+
+function body(view: EditorView) {
+  const { state } = view
+  if (state.readOnly || view.composing || state.selection.ranges.length !== 1) return
+  const { doc } = state
+  const { from, to } = state.selection.main
+  const first = doc.lineAt(from)
+  const last = doc.lineAt(to > from && doc.lineAt(to).from === to ? to - 1 : to)
+  const block = blockAt(state, first.from)
+  if (!block) return
+  const open = doc.lineAt(block.from)
+  const close = block.lastChild
+  if (first.number <= open.number || last.to > block.to ||
+      (close?.name === "CodeMark" && close.from !== block.firstChild?.from && last.number >= doc.lineAt(close.from).number)) return
+  const marker = /^([ \t]*)(?:\x60{3,}|~{3,})(.*)$/.exec(open.text)
+  if (!marker) return
+  const [, base, info] = marker
+  const unit = codeIndent(state, open.number + 1, doc.lineAt(block.to).number, base, info)
+  return { first, last, base, info, unit }
+}
+
+function shift(view: EditorView, direction: 1 | -1) {
+  const context = body(view)
+  if (!context) return false
+  const { first, last, base, unit } = context
+  const { state } = view
+  const selected = state.selection.main
+  if (selected.empty && direction === 1) {
+    const column = selected.head - first.from - base.length
+    const insert = unit === "\t" ? unit : unit.slice(Math.max(0, column) % unit.length)
+    view.dispatch(state.replaceSelection(insert), { userEvent: "input.indent", scrollIntoView: true })
+    return true
+  }
+  const edits = []
+  for (let i = first.number; i <= last.number; i++) {
+    const line = state.doc.line(i)
+    const from = line.from + (line.text.startsWith(base) ? base.length : 0)
+    const prefix = /^[ \t]*/.exec(line.text.slice(from - line.from))![0]
+    const remove = prefix.startsWith("\t") ? 1 : Math.min(prefix.length, unit === "\t" ? state.tabSize : unit.length)
+    if (direction === 1) edits.push({ from, insert: unit })
+    else if (remove) edits.push({ from, to: from + remove })
+  }
+  if (edits.length) view.dispatch({ changes: edits, userEvent: "input.indent", scrollIntoView: true })
+  return true
+}
+
+const closers = new Map([["{", "}"], ["[", "]"], ["(", ")"]])
+
+function newline(view: EditorView) {
+  const { state } = view
+  const { head, empty } = state.selection.main
+  if (!empty) return false
+  const context = body(view)
+  if (!context) return false
+  const { first, base, info, unit } = context
+  const left = state.sliceDoc(first.from, head)
+  const right = state.sliceDoc(head, first.to)
+  const indent = /^[ \t]*/.exec(left)![0] || base
+  const before = left.trimEnd()
+  const opener = before.slice(-1)
+  const close = closers.get(opener)
+  const name = resolveCodeLanguage(info)?.name
+  const extra = close || (name === "Python" && /:\s*(?:#.*)?$/.test(before) && !before.trimStart().startsWith("#"))
+    || (name === "Shell" && /\b(?:then|do|case)\s*$/.test(before))
+    || (name === "YAML" && before.endsWith(":"))
+  const next = "\n" + indent + (extra ? unit : "")
+  const split = close && right.trimStart().startsWith(close)
+  view.dispatch({
+    changes: { from: head, to: head + (split ? right.length - right.trimStart().length : 0),
+      insert: next + (split ? "\n" + indent : "") },
+    selection: { anchor: head + next.length },
+    userEvent: "input.type",
+    scrollIntoView: true,
+  })
+  return true
+}
+
+export const codeEditing = [
+  Prec.highest(keymap.of([
+    { key: "Tab", run: view => shift(view, 1), shift: view => shift(view, -1) },
+    { key: "Enter", run: newline },
+  ])),
+  bracketMatching({
+    renderMatch(match, state) {
+      const block = blockAt(state, match.start.from)
+      if (!block) return []
+      const end = match.end && match.end.to <= block.to && match.end.from >= block.from ? match.end : null
+      const mark = Decoration.mark({ class: end && match.matched ? "vp-bracket" : "vp-bracket-error" })
+      return [match.start, ...(end ? [end] : [])].map(range => mark.range(range.from, range.to))
+    },
+  }),
+]

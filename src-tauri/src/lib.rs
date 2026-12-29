@@ -8,7 +8,9 @@ mod history;
 mod open_files;
 mod resources;
 mod recovery;
+mod pdf;
 mod settings;
+mod fonts;
 mod state;
 mod spelling;
 mod update;
@@ -45,6 +47,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            fonts::system_fonts,
             update::available_update,
             recovery::checkpoint_draft,
             recovery::recover_drafts,
@@ -73,6 +76,10 @@ pub fn run() {
             commands::read_bytes,
             commands::save_note_as,
             commands::export_html,
+            pdf::preview_pdf,
+            pdf::pdf_page,
+            pdf::release_pdf,
+            pdf::export_pdf,
             commands::search_notes,
             commands::load_settings,
             commands::save_session,

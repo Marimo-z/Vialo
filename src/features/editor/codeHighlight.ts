@@ -1,6 +1,39 @@
-import { LanguageDescription } from "@codemirror/language"
+import { LanguageDescription, LanguageSupport, StreamLanguage } from "@codemirror/language"
 import { languages } from "@codemirror/language-data"
 import { tagHighlighter, tags } from "@lezer/highlight"
+
+// GraphQL isn't in language-data. Keep its lexer local and independent of a schema.
+const graphql = LanguageDescription.of({
+  name: "GraphQL", alias: ["gql"],
+  support: new LanguageSupport(StreamLanguage.define({
+    name: "graphql",
+    startState: () => ({ block: false }),
+    token(stream, state) {
+      if (state.block || stream.match('"""')) {
+        state.block = !stream.match(/^.*?"""/)
+        if (state.block) stream.skipToEnd()
+        return "string"
+      }
+      if (stream.match(/^#.*/)) return "comment"
+      if (stream.match(/^"(?:\\.|[^"\\])*"?/)) return "string"
+      if (stream.match(/^(?:query|mutation|subscription|fragment|on|schema|type|interface|input|enum|scalar|union|extend|directive|implements)\b/)) return "keyword"
+      if (stream.match(/^(?:null|true|false)\b/)) return "atom"
+      if (stream.match(/^[$@]\w+/)) return "variableName.special"
+      if (stream.match(/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/)) return "number"
+      if (stream.match(/^[A-Z]\w*/)) return "typeName"
+      if (stream.match(/^\w+/)) return "propertyName"
+      if (stream.eatSpace()) return null
+      stream.next()
+      return "punctuation"
+    },
+  })),
+})
+
+export const codeParsers = [...languages, graphql]
+
+export function parserLabel(name: string) {
+  return name.toLowerCase().replace(/[\s()]+/g, "-").replace(/-$/, "")
+}
 
 /** Fence labels that should stay plain (or are rendered by another widget). */
 const SKIP = new Set(["plaintext", "text", "txt", "plain", "none", "mermaid", "math", "katex"])
@@ -10,6 +43,13 @@ const SKIP = new Set(["plaintext", "text", "txt", "plain", "none", "mermaid", "m
  * language name or alias. Values are looked up again by name / alias / extension.
  */
 const EXTRA: Record<string, string> = {
+  postgres: "postgresql", pgsql: "postgresql", mssql: "ms-sql", mariadb: "mariadb-sql",
+  basic: "vb.net", vb: "vb.net", svelte: "html", astro: "html",
+  jsonc: "json", jsonl: "json", ndjson: "json", env: "ini", dotenv: "ini",
+  objc: "objective-c", "objective-cpp": "objective-c++", fs: "f#", fsharp: "f#",
+  shellsession: "shell", fish: "shell", nodejs: "javascript", node: "javascript",
+  mjs: "javascript", cjs: "javascript", mts: "typescript", cts: "typescript",
+  "react-jsx": "jsx", "react-tsx": "tsx", py3: "python", python3: "python",
   docker: "dockerfile",
   golang: "go",
   py: "python",
@@ -36,7 +76,6 @@ const EXTRA: Record<string, string> = {
   bash: "shell",
   sh: "shell",
   proto: "protobuf",
-  latex: "stex",
   tex: "stex",
   jinja2: "jinja",
   jade: "pug",
@@ -50,30 +89,33 @@ const PRELOAD = ["javascript", "typescript", "python", "json", "shell", "markdow
 let preloaded = false
 
 function fenceToken(info: string): string {
-  return info.trim().toLowerCase().split(/[\s{]/)[0]?.replace(/[,:]+$/, "") ?? ""
+  return info.trim().toLowerCase().replace(/^(?:\{\.|language-|lang-)/, "").replace(/\}$/, "").split(/[\s{]/)[0]?.replace(/[,:]+$/, "") ?? ""
 }
 
-function matchExact(name: string): LanguageDescription | null {
-  const lower = name.toLowerCase()
-  for (const lang of languages) {
-    if (lang.name.toLowerCase() === lower || lang.alias.includes(lower)) return lang
-  }
-  if (lower.length < 2) return null
-  for (const lang of languages) {
-    if (lang.extensions.includes(lower)) return lang
-  }
-  return null
+// Names outrank aliases, and aliases outrank ambiguous filename extensions.
+// Build this once: the preview also looks up indentation on every block.
+const byLabel = new Map<string, LanguageDescription>()
+for (const lang of codeParsers) byLabel.set(parserLabel(lang.name), lang)
+for (const lang of codeParsers) {
+  for (const alias of lang.alias) if (!byLabel.has(alias)) byLabel.set(alias, lang)
+}
+for (const lang of codeParsers) {
+  for (const ext of lang.extensions) if (ext.length > 1 && !byLabel.has(ext)) byLabel.set(ext, lang)
 }
 
 /** Resolve a fenced-code info string to a language, without fuzzy substring matches. */
 export function resolveCodeLanguage(info: string): LanguageDescription | null {
   const token = fenceToken(info)
   if (!token || SKIP.has(token)) return null
-  const direct = matchExact(token)
-  if (direct) return direct
-  const mapped = EXTRA[token]
-  return mapped ? matchExact(mapped) : null
+  const mapped = Object.hasOwn(EXTRA, token) ? EXTRA[token] : token
+  return byLabel.get(mapped) ?? null
 }
+
+export const codeLabels = [
+  ...codeParsers.map(lang => parserLabel(lang.name)),
+  ...codeParsers.flatMap(lang => lang.alias.filter(alias => !/\s/.test(alias))),
+  ...Object.keys(EXTRA),
+]
 
 /** Start loading the languages people actually fence, so the first block is not plain. */
 export function preloadFenceLanguages() {

@@ -9,7 +9,7 @@ import { palettes, type PaletteId } from "../themes"
 import { moveMenuFocus } from "../shared/lib/menuKeys"
 import { useEffect, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../features/editor/bridge"
-import { exportActivePdf } from "../features/export/pdfAction"
+import { exportActivePdf, printActive } from "../features/export/pdfAction"
 import { IconTipButton } from "../shared/ui/Tip"
 import { api } from "../shared/api"
 import { currentLang, languageChoices, localeNativeLabel, t } from "../shared/i18n"
@@ -158,6 +158,7 @@ export function MenuBar() {
         { id: "sep-export", sep: true },
         { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", action: () => void exportActive() },
         { id: "exportPdf", label: t("exportPdf"), action: () => void exportActivePdf() },
+        { id: "printDocument", label: t("printDocument"), action: () => void printActive() },
         {
           id: "preferences",
           label: t("preferences"),

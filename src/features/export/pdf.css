@@ -23,17 +23,62 @@
   color-scheme: light;
   background: white;
   color: var(--ink);
-  font: 11pt/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-family: var(--font-editor, sans-serif);
+  font-size: var(--editor-font-size, 17px);
+  line-height: var(--editor-line-height, 1.65);
   overflow-wrap: anywhere;
 }
 
 .vialo-pdf h1, .vialo-pdf h2, .vialo-pdf h3,
 .vialo-pdf h4, .vialo-pdf h5, .vialo-pdf h6 { break-after: avoid; }
 .vialo-pdf p { orphans: 2; widows: 2; }
-.preview-article.vialo-pdf pre { white-space: pre-wrap; overflow: visible; }
+/* Screen code is horizontally scrollable. Print must wrap even a single long token. */
+.preview-article.vialo-pdf pre {
+  max-width: 100%;
+  padding: .72em .9em;
+  border: 1px solid #d3dce5;
+  border-left: 3px solid #8199b1;
+  border-radius: 5px;
+  background: #f5f7fa;
+  overflow: visible;
+  orphans: 3;
+  widows: 3;
+  line-height: 1.5;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.preview-article.vialo-pdf pre,
+.preview-article.vialo-pdf pre code {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  color: #203246;
+  --tok-comment: #526679;
+  --tok-keyword: #864396;
+  --tok-modifier: #864396;
+  --tok-string: #166441;
+  --tok-string2: #97531d;
+  --tok-regexp: #97531d;
+  --tok-number: #95451b;
+  --tok-constant: #95451b;
+  --tok-function: #14579b;
+  --tok-type: #714182;
+  --tok-variable: #203246;
+  --tok-property: #15577b;
+  --tok-tag: #83408a;
+  --tok-attribute: #166441;
+  --tok-operator: #46536a;
+  --tok-punctuation: #46536a;
+  --tok-namespace: #14579b;
+  --tok-macro: #904327;
+  --tok-invalid: #a32518;
+  --tok-inserted: #166441;
+  --tok-deleted: #a32518;
+}
 .vialo-pdf img, .vialo-pdf .vp-mermaid svg {
   max-width: 100%;
-  max-height: 245mm;
+  max-height: var(--pdf-max-height, 245mm);
   object-fit: contain;
   break-inside: avoid;
 }
@@ -42,21 +87,29 @@
 .vialo-pdf table { break-inside: auto; }
 .preview-article.vialo-pdf table {
   background: white;
+  border-collapse: collapse;
   border-radius: 0;
-  border-color: #cbd3da;
-  font-size: 10pt;
-  line-height: 1.5;
+  border: 0;
+  font-size: .95em;
+  line-height: inherit;
 }
 .preview-article.vialo-pdf table tr > :is(th, td) {
-  min-width: 0;
-  border-radius: 0;
-  border-color: #cbd3da;
+  min-width: var(--pdf-col-floor, 0);
+  /* Override the editor's first/last-cell corner rules, including repeated headers. */
+  border-radius: 0 !important;
+  border: 1px solid #cbd3da;
+  white-space: normal;
   padding: .42em .7em;
   color: #202b36;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
-.preview-article.vialo-pdf table th { background: #e8eef3; }
+.preview-article.vialo-pdf table th { background: #e8eef3; color: #1a354e; }
+.preview-article.vialo-pdf table.pdf-compact { font-size: .86em; line-height: 1.45; }
+.preview-article.vialo-pdf table.pdf-compact tr > :is(th, td) { padding: .35em .4em; }
+.preview-article.vialo-pdf .pdf-keep { break-inside: avoid; }
+.preview-article.vialo-pdf thead { break-after: avoid; }
+.preview-article.vialo-pdf :is(th, td) :is(code, a) { white-space: normal; overflow-wrap: anywhere; }
 .preview-article.vialo-pdf tbody tr:nth-child(even) td { background: #f6f8fa; }
 .preview-article.vialo-pdf :not(pre) > code {
   background: #eff2f5;
@@ -75,8 +128,7 @@
 
 @page vialo-note {
   size: A4;
-  /* Leave no browser header/footer area. Clone the page inset on fragments. */
-  margin: 0 18mm;
+  margin: 16mm 18mm;
 }
 @media print {
   html.vialo-printing, .vialo-printing body {
@@ -84,14 +136,15 @@
     height: auto;
     margin: 0;
     overflow: visible;
-    background: white;
+    background: white !important;
+    color-scheme: only light !important;
     page: vialo-note;
   }
+  .vialo-printing dialog::backdrop { display: none !important; }
   .vialo-printing body > :not(.vialo-pdf) { display: none !important; }
   .vialo-printing .preview-article.vialo-pdf {
     position: static;
-    box-decoration-break: clone;
-    padding-block: 16mm;
+    padding: 0;
     width: auto;
     visibility: visible;
     print-color-adjust: exact;

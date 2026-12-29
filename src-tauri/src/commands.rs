@@ -555,6 +555,22 @@ pub async fn save_note_as(
     }))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportResult {
+    path: String,
+    reveal_failed: bool,
+}
+
+// Only use the destination returned by the native save dialog after the write
+// succeeds. Exporting must not grant workspace access to its parent folder.
+pub(crate) fn finish_export(path: &Path, reveal: bool) -> ExportResult {
+    ExportResult {
+        path: files::path_string(path),
+        reveal_failed: reveal && files::reveal_in_file_manager(path).is_err(),
+    }
+}
+
 #[tauri::command]
 pub async fn export_html(
     app: AppHandle,
@@ -564,7 +580,8 @@ pub async fn export_html(
     suggested_name: String,
     note_path: Option<String>,
     images: Vec<ImageEdit>,
-) -> Result<Option<String>, String> {
+    reveal: bool,
+) -> Result<Option<ExportResult>, String> {
     let name = if suggested_name.to_ascii_lowercase().ends_with(".html") {
         suggested_name
     } else {
@@ -596,7 +613,7 @@ pub async fn export_html(
         &images,
         Format::Html,
     )?;
-    Ok(Some(files::path_string(&destination)))
+    Ok(Some(finish_export(&destination, reveal)))
 }
 
 #[tauri::command]

@@ -832,6 +832,11 @@ pub fn open_themes_folder(app: &AppHandle) -> Result<(), String> {
 fn sanitize_editor_font(value: &str) -> String {
     match value {
         "default" | "serif" | "sans" | "songti" => value.to_string(),
+        _ if ["system:", "file:"].iter().any(|prefix| {
+            value.strip_prefix(prefix).is_some_and(|name| {
+                !name.trim().is_empty() && name.len() <= 1024 && !name.contains(char::is_control)
+            })
+        }) => value.to_string(),
         _ => default_editor_font(),
     }
 }
@@ -912,6 +917,21 @@ mod view_defaults {
                 assert_eq!((saved.font_size, saved.line_height), (20, 1.9));
             }
         }
+    }
+
+    #[test]
+    fn custom_font_settings_survive_reload() {
+        for key in ["system:Microsoft YaHei", "file:Sample.otf", "file:Sample.ttf"] {
+            let dir = tempfile::tempdir().unwrap();
+            let prefs = dir.path().join("preferences.json");
+            let session = dir.path().join("session.json");
+            let old = dir.path().join("settings.json");
+            let mut settings = load_files(&prefs, &session, &old).unwrap();
+            settings.editor_font = sanitize_editor_font(key);
+            write_json(&prefs, &split(&settings).0).unwrap();
+            assert_eq!(load_files(&prefs, &session, &old).unwrap().editor_font, key);
+        }
+        assert_eq!(sanitize_editor_font("system:"), "default");
     }
 
     #[test]

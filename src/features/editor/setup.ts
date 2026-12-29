@@ -14,6 +14,7 @@ import {
   placeholder,
 } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
+import { codeEditing } from "./codeEditing"
 import { codeHighlighter, preloadFenceLanguages, resolveCodeLanguage } from "./codeHighlight"
 import { GFM } from "@lezer/markdown"
 import { t } from "../../shared/i18n"
@@ -22,6 +23,7 @@ import { useWorkspace } from "../workspace/store"
 import { autoPair } from "./autoPair"
 import { editorBridge } from "./bridge"
 import { fenceLangPicker } from "./fenceLangPicker"
+import { headingMenu } from "./headingMenu"
 import { fenceAt } from "./format"
 import { htmlEditField } from "./htmlEdit"
 import { positionForTableCell, tableAction, tableEditField } from "./tableOps"
@@ -35,8 +37,8 @@ import {
   type PreviewOptions,
 } from "./livePreview"
 import { findHighlight } from "./find"
-import { smartPasteForSelection, webPaste } from "./smartPaste"
-import { inCode, pairFences, writingKeys } from "./writing"
+import { smartPasteForSelection } from "./smartPaste"
+import { pairFences, writingKeys } from "./writing"
 import { typewriterExtension } from "./typewriter"
 
 export const liveCompartment = new Compartment()
@@ -91,15 +93,11 @@ export function behaviorExtensions(autoPairOn: boolean, smartPasteOn: boolean): 
       EditorView.domEventHandlers({
         paste(event, view) {
           if (view.state.readOnly) return false
-          if (imageFile(event.clipboardData?.files)) return false
-          const text = event.clipboardData?.getData("text/plain")
-          if (!text) return false
-          const selection = view.state.selection.main
+          const text = event.clipboardData?.getData("text/plain") ?? ""
           const html = event.clipboardData?.getData("text/html")
-          const web = html && !text.includes("\t") && selection.empty && !inCode(view.state, selection.head)
-            && view.dom.classList.contains("is-live") && !view.state.doc.lineAt(selection.head).text.trim()
-            ? webPaste(html) : null
-          const next = web ?? smartPasteForSelection(view.state, text)
+          if (!text && !html) return false
+          const selection = view.state.selection.main
+          const next = smartPasteForSelection(view.state, text, html)
           if (!next) return false
           event.preventDefault()
           view.dispatch({
@@ -219,8 +217,10 @@ export function editorExtensions(onUpdate: Extension, initialText = "", plain = 
     behaviorCompartment.of(behaviorExtensions(autoPairOn, smartPasteOn)),
     spellingExceptions,
     spellcheckCompartment.of(spellcheckExtension(useWorkspace.getState().spellcheck)),
+    codeEditing,
     writingKeys,
     ...proseLanguage(initialText),
+    headingMenu,
     fenceLangPicker,
     tableToolbar,
     syntaxHighlighting(codeHighlighter),

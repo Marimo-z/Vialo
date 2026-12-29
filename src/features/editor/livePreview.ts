@@ -3,6 +3,7 @@ import { expandActiveBlocks } from "./focusBlocks"
 import { TaskWidget, BulletWidget, NumberWidget } from "./listWidgets"
 import { readFrontMatter, splitTags } from "./frontmatter"
 import { incrementalProse, trackWidgets, unformattedProse } from "./incrementalProse"
+import { codeIndent } from "./codeEditing"
 import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
 import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
 import { EditorSelection, Facet, StateEffect, StateField, EditorState } from "@codemirror/state"
@@ -906,6 +907,7 @@ function insideCode(state: EditorState, from: number, to: number, fences: Return
 /** Line-based fence chrome — syntax trees often truncate nested-language fences. */
 function paintFenceChrome(
   state: EditorState,
+  styles: StyleSpan[],
   lines: Map<number, Set<string>>,
   replaces: ReplaceSpan[],
   fences: ReturnType<typeof findFences>,
@@ -922,7 +924,13 @@ function paintFenceChrome(
     if (!body) continue
     const contentStart = doc.lineAt(body.from).number
     const contentEnd = doc.lineAt(body.to).number
+    const base = /^[ \t]*/.exec(startLine.text)![0]
+    const indent = codeIndent(state, contentStart, contentEnd, base, fence.info)
     for (let line = contentStart; line <= contentEnd; line += 1) {
+      const row = doc.line(line)
+      const spaces = /^[ \t]+/.exec(row.text)?.[0]
+      if (spaces) styles.push({ from: row.from, to: row.from + spaces.length,
+        className: indent === "  " ? "vp-indent" : "vp-indent-wide" })
       addLine(lines, doc.line(line).from, "vp-code-line")
       if (line === contentStart) addLine(lines, doc.line(line).from, "vp-code-start")
       if (line === contentEnd) addLine(lines, doc.line(line).from, "vp-code-end")
@@ -949,7 +957,7 @@ function paintFenceChrome(
 type Range = { from: number; to: number }
 type ReplaceSpan = Range & { deco: Decoration }
 
-function frontMatter(state: EditorState): { from: number; to: number; inner: string } | null {
+export function frontMatter(state: EditorState): { from: number; to: number; inner: string } | null {
   const doc = state.doc
   if (doc.lines < 3 || doc.line(1).text.trim() !== "---") return null
   for (let line = 2; line <= doc.lines; line += 1) {
@@ -1510,7 +1518,7 @@ function build(state: EditorState): DecorationSet {
     fences = findFences(doc)
     fenceCache.set(doc, fences)
   }
-  paintFenceChrome(state, lines, replaces, fences)
+  paintFenceChrome(state, styles, lines, replaces, fences)
   expandActiveBlocks(doc, lines)
 
   if (preview.inlineMath || preview.blockMath) {

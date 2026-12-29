@@ -2,6 +2,8 @@ import { encodingIds, encodingLabel, legacy } from "../../shared/textFiles"
 import { setEncodingPriority } from "../../shared/api"
 import { IconRefresh } from "../../shared/ui/icons"
 import { IconTipButton } from "../../shared/ui/Tip"
+import { pdfKey, pdfPreferences, type PdfPreferences } from "../export/pdfPreferences"
+import { FontPicker } from "./FontPicker"
 import { LanguageSettings } from "./LanguageSettings"
 import { CloseButton } from "../../shared/ui/CloseButton"
 import { AiPane } from "../ai/AiSettings"
@@ -11,7 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { type ContentWidth, type LineEndingChoice, type ThemeChoice } from "../../shared/api"
 import { SpellingPreference } from "../editor/SpellingControls"
 import { setZoom, useZoom, zoomOptions } from "../../app/zoom"
-import { applyCustomTheme, EDITOR_FONT_PRESETS, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "./appearance"
+import { applyCustomTheme, LINE_HEIGHT_PRESETS, MONO_FONT_PRESETS } from "./appearance"
 import { editorBridge } from "../editor/bridge"
 import { t, type Key } from "../../shared/i18n"
 import { useWorkspace } from "../workspace/store"
@@ -29,7 +31,6 @@ import {
   setDefaultLineEnding,
   setExportBareHtml,
   setFontSize,
-  setEditorFont,
   setMonoFont,
   setLineHeight,
   setAutoSaveDelay,
@@ -79,6 +80,8 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
       "zoom",
       "fontSize",
       "editorFont",
+      "customFont",
+      "importFont",
       "monoFont",
       "lineHeight",
       "contentWidth",
@@ -120,7 +123,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
     id: "export",
     label: "settingsExport",
-    terms: ["settingsExport", "openExportFolder", "exportBareHtml"],
+    terms: ["settingsExport", "openExportFolder", "exportBareHtml", "pdfFollow", "pdfTitle", "pdfDate", "pdfNumbers", "exportPdf"],
   },
   {
     id: "ai",
@@ -274,6 +277,12 @@ function EditorPaneSettings() {
 }
 
 function ExportPane() {
+  const [pdf, setPdf] = useState(pdfPreferences)
+  function change(patch: Partial<PdfPreferences>) {
+    const next = { ...pdf, ...patch }
+    setPdf(next)
+    try { localStorage.setItem(pdfKey, JSON.stringify(next)) } catch { useWorkspace.getState().setToast(t("pdfSettingsError")) }
+  }
   const openExportFolder = useWorkspace((state) => state.openExportFolder)
   const exportBareHtml = useWorkspace((state) => state.exportBareHtml)
   return (
@@ -281,6 +290,21 @@ function ExportPane() {
       <h3>{t("settingsExport")}</h3>
       <ToggleRow checked={openExportFolder} label={t("openExportFolder")} onChange={(value) => void setOpenExportFolder(value)} />
       <ToggleRow checked={exportBareHtml} label={t("exportBareHtml")} onChange={(value) => void setExportBareHtml(value)} />
+      <div className="settings-group">
+        <h3>PDF</h3>
+        <ToggleRow label={t("pdfTitle")} checked={pdf.title} onChange={title => change({ title })} />
+        <ToggleRow label={t("pdfDate")} checked={pdf.date} onChange={date => change({ date })} />
+        <ToggleRow label={t("pdfNumbers")} checked={pdf.numbers} onChange={numbers => change({ numbers })} />
+        <ToggleRow label={t("pdfFollow")} checked={pdf.follow} onChange={follow => change({ follow })} />
+        {!pdf.follow && <div className="settings-typography">
+          <FontPicker value={pdf.editorFont} onChange={editorFont => change({ editorFont })} />
+          <SelectRow label={t("monoFont")} value={pdf.monoFont} onChange={monoFont => change({ monoFont })}
+            options={MONO_FONT_PRESETS.map(id => ({ id, label: t(MONO_FONT_LABEL[id]) }))} />
+          <SliderRow label={t("fontSize")} value={pdf.fontSize} min={14} max={32} onChange={fontSize => change({ fontSize })} />
+          <ChoiceRow label={t("lineHeight")} value={pdf.lineHeight} onChange={lineHeight => change({ lineHeight })}
+            options={LINE_HEIGHT_PRESETS.map(id => ({ id, label: String(id) }))} />
+        </div>}
+      </div>
     </>
   )
 }
@@ -342,13 +366,6 @@ function MarkdownPane() {
       />
     </>
   )
-}
-
-const EDITOR_FONT_LABEL: Record<(typeof EDITOR_FONT_PRESETS)[number], Key> = {
-  default: "fontDefault",
-  serif: "fontSerif",
-  sans: "fontSans",
-  songti: "fontSongti",
 }
 
 const MONO_FONT_LABEL: Record<(typeof MONO_FONT_PRESETS)[number], Key> = {
@@ -450,35 +467,32 @@ function AppearancePane() {
         )
       })}
       <SelectRow label={t("zoom")} options={zoomOptions} value={zoom} onChange={(value) => void setZoom(value)} />
-      <SliderRow label={t("fontSize")} max={32} min={14} onChange={(value) => void setFontSize(value)} value={fontSize} />
-      <ChoiceRow
-        label={t("editorFont")}
-        onChange={(value) => void setEditorFont(value)}
-        options={EDITOR_FONT_PRESETS.map((id) => ({ id, label: t(EDITOR_FONT_LABEL[id]) }))}
-        value={editorFont}
-      />
-      <ChoiceRow
-        label={t("monoFont")}
-        onChange={(value) => void setMonoFont(value)}
-        options={MONO_FONT_PRESETS.map((id) => ({ id, label: t(MONO_FONT_LABEL[id]) }))}
-        value={monoFont}
-      />
-      <ChoiceRow
-        label={t("lineHeight")}
-        onChange={(value) => void setLineHeight(value)}
-        options={LINE_HEIGHT_PRESETS.map((id) => ({ id, label: String(id) }))}
-        value={lineHeight}
-      />
-      <ChoiceRow
-        label={t("contentWidth")}
-        onChange={(value) => void setContentWidth(value)}
-        options={[
-          { id: "narrow" as ContentWidth, label: t("widthNarrow") },
-          { id: "normal" as ContentWidth, label: t("widthNormal") },
-          { id: "wide" as ContentWidth, label: t("widthWide") },
-        ]}
-        value={contentWidth}
-      />
+      <div className="settings-typography">
+        <FontPicker value={editorFont} />
+        <SelectRow
+          label={t("monoFont")}
+          onChange={(value) => void setMonoFont(value)}
+          options={MONO_FONT_PRESETS.map((id) => ({ id, label: t(MONO_FONT_LABEL[id]) }))}
+          value={monoFont}
+        />
+        <SliderRow label={t("fontSize")} max={32} min={14} onChange={(value) => void setFontSize(value)} value={fontSize} />
+        <ChoiceRow
+          label={t("lineHeight")}
+          onChange={(value) => void setLineHeight(value)}
+          options={LINE_HEIGHT_PRESETS.map((id) => ({ id, label: String(id) }))}
+          value={lineHeight}
+        />
+        <ChoiceRow
+          label={t("contentWidth")}
+          onChange={(value) => void setContentWidth(value)}
+          options={[
+            { id: "narrow" as ContentWidth, label: t("widthNarrow") },
+            { id: "normal" as ContentWidth, label: t("widthNormal") },
+            { id: "wide" as ContentWidth, label: t("widthWide") },
+          ]}
+          value={contentWidth}
+        />
+      </div>
       <CustomThemeRow enabled={customTheme} />
     </>
   )
@@ -555,7 +569,9 @@ export function SettingsPanel() {
     initialTarget.current = undefined
     node.scrollTop = 0
     const search = query.trim().toLowerCase()
-    const term = search === t("spellLanguage").toLowerCase() ? t("spellcheck").toLowerCase() : search
+    const fontSearch = search && [t("customFont"), t("importFont")].some(label => label.toLowerCase().includes(search))
+    const term = search === t("spellLanguage").toLowerCase() ? t("spellcheck").toLowerCase()
+      : fontSearch ? t("editorFont").toLowerCase() : search
     if (!term) return
     const targets = [...node.querySelectorAll<HTMLElement>(
       ".settings-label, .custom-theme-actions button, .language-settings button, .settings-ai-block-head button, .settings-row button, .settings-row label, .settings-row option",

@@ -205,6 +205,8 @@ function preferred() {
   return fallbackEncoding === "system" ? systemEncoding(navigator.language) : fallbackEncoding
 }
 
+export type ExportResult = { path: string; revealFailed: boolean }
+
 export const api = {
   availableUpdate: () => invoke<string | null>("available_update"),
   languageFiles: () => invoke<Record<string, string>>("language_files"),
@@ -260,8 +262,8 @@ export const api = {
     notePath: string | null
     images: ImageEdit[]
   }) => invoke<SavedNote | null>("save_note_as", { request }),
-  exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[]) =>
-    invoke<string | null>("export_html", { title, html, suggestedName, notePath, images }),
+  exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[], reveal: boolean) =>
+    invoke<ExportResult | null>("export_html", { title, html, suggestedName, notePath, images, reveal }),
   searchNotes: (root: string, query: string, options?: { sensitive: boolean; regex: boolean; drafts: Record<string, string> }) =>
     invoke<SearchHit[]>("search_notes", { root, query, options: { ...options, preferred: preferred() } }),
   loadSettings: () => invoke<Settings>("load_settings"),

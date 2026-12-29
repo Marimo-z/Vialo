@@ -7,7 +7,7 @@ import { palettes } from "../themes"
 import { selectPalette } from "../features/settings/prefs"
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../features/editor/bridge"
-import { exportActivePdf } from "../features/export/pdfAction"
+import { exportActivePdf, printActive } from "../features/export/pdfAction"
 import { t } from "../shared/i18n"
 import { baseName, noteTitle } from "../shared/lib/paths"
 import { activeReadOnly, useWorkspace } from "../features/workspace/store"
@@ -75,6 +75,7 @@ export function CommandPalette() {
       { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", run: () => void saveActiveAs() },
       { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", run: () => void exportActive() },
       { id: "exportPdf", label: t("exportPdf"), run: exportActivePdf },
+      { id: "printDocument", label: t("printDocument"), run: printActive },
       {
         id: "find",
         label: t("find"),
@@ -352,7 +353,7 @@ export function CommandPalette() {
           role="combobox"
           value={query}
         />
-        <div aria-label={mode === "files" ? t("paletteFiles") : t("paletteCommands")} className="palette-list" id={listId} ref={list} role="listbox">
+        <div aria-label={mode === "files" ? t("paletteFiles") : t("paletteCommands")} className="palette-list" id={listId} ref={list} role="listbox" onMouseDown={event => event.preventDefault()}>
           {items.length === 0 ? (
             <div className="palette-empty">{empty}</div>
           ) : (
@@ -363,7 +364,6 @@ export function CommandPalette() {
                 id={`${listId}-${itemIndex}`}
                 key={item.id}
                 onClick={() => run(item)}
-                onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setIndex(itemIndex)}
                 role="option"
                 tabIndex={-1}

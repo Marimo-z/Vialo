@@ -1195,11 +1195,11 @@ export async function exportActive() {
         return { src, suffix: target.suffix, copy: { source: target.source, fileName: baseName(target.source) } }
       },
     })
-    const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images)
+    const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images, useWorkspace.getState().openExportFolder)
     if (destination) {
       const linked = tab.path && references(doc.text, tab.path).some(link => /\.(md|markdown)$/i.test(link.target))
-      toast(t("exportDone") + (linked ? " · 相对链接需保留目录结构 / Keep linked files in their relative locations" : ""))
-      if (useWorkspace.getState().openExportFolder) await reveal(destination)
+      const message = destination.revealFailed ? t("exportRevealFailed") + " · " + destination.path : t("exportDone")
+      toast(message + (linked ? " · 相对链接需保留目录结构 / Keep linked files in their relative locations" : ""))
     }
   } catch (error) {
     toast(resourceError(error))

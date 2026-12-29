@@ -1,5 +1,7 @@
+import { codeLabels } from "./codeHighlight"
+
 /** Common fence languages for picker / context menu. */
-export const CODE_LANGUAGES = [
+const common = [
   "plaintext",
   "javascript",
   "js",
@@ -53,15 +55,15 @@ export const CODE_LANGUAGES = [
   "jade",
   "pug",
   "jinja2",
-] as const
+]
 
-const unique = [...new Set(CODE_LANGUAGES)]
+export const CODE_LANGUAGES = [...new Set([...common, ...codeLabels])]
 
-export function filterCodeLanguages(query: string, limit = 12): string[] {
+export function filterCodeLanguages(query: string, limit = Infinity): string[] {
   const q = query.trim().toLowerCase()
   if (limit <= 0) return []
-  if (!q) return unique.slice(0, limit)
-  return unique
+  if (!q) return CODE_LANGUAGES.slice(0, limit)
+  return CODE_LANGUAGES
     .map((lang) => ({
       lang,
       score: lang === q ? 100 : lang.startsWith(q) ? 80 : lang.includes(q) ? 50 : 0,

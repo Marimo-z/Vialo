@@ -6,7 +6,14 @@
 
 [返回项目说明](README.zh-CN.md) · [安装包与校验值](#downloads)
 
-## 1.5.0（尚未发布）
+<a id="v150"></a>
+
+## Vialo 1.5.0 · Windows x64
+
+- PDF 导出与系统打印分开。预览时可调整纸张、四边页边距、标题、日期、页码和排版，确认后保存预览文件。修复深色主题黑边和导出到工作区外的误提示。
+- PDF 表格统一为直角细边框，跨页重复表头，过宽的 Markdown 表格按列分组并保留首列。代码块保留缩进与语法高亮，超长代码行自动折行。
+- 正文字体支持系统字体与本地 TTF、OTF 文件。优化字体选择器、搜索和滚动条拖动。
+- 点击行首标记切换标题层级。粘贴富文本保留支持的文档结构并统一排版。增强代码块缩进、语言识别和高亮。
 
 - 查找栏可展开替换，也可按 Windows 的 Ctrl+H 或 macOS 的 ⌥⌘F 直接打开。匹配高亮跟随主题，全部替换可一次撤销。
 - 优化分栏预览双向同步滚动，减少图文和表格混排时的重复定位。
@@ -24,6 +31,7 @@
 
 | 版本 | 首发日期 (UTC) | 主要变化 |
 | --- | --- | --- |
+| [1.5.0](#v150) | 2026-12-29 | PDF 分页预览、自定义字体、结构化粘贴与代码编辑 |
 | [1.4.0](#v140) | 2026-12-26 | 版本对比、英文拼写检查与表格编辑 |
 | [1.3.0](#v130) | 2026-12-21 | 选区翻译、编辑导航与冲突对比 |
 | [1.2.0](#v120) | 2026-12-18 | 六套主题、笔记关联与本地历史 |
@@ -118,6 +126,8 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.5.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) | `de3b3474f872706ec3a149dd4b6d34fd35541ad32d3dfce8031b9b6c01686c94` |
+| [Vialo_1.5.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) | `5a1ac753f1ba3db8f75f677da2135e4f75940ddd17ef54f7372b11fa2a967721` |
 | [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `56a82d17e32b50e3dc7a9c3261e4d3ddba07ad86d9c6dba9853fd72467d328c1` |
 | [Vialo_1.4.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) | `3095917faa663627be0e09e088626378b373f5a979072f7e6e78d65ad5028f14` |
 | [Vialo_1.4.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) | `4ceeb9f0f41d189f672a24b9ba0317f0d19fa81f6ab0c6cea086c69879f9ec48` |

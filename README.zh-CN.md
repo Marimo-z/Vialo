@@ -33,11 +33,11 @@
 
 ## 下载与安装
 
-**Vialo 1.4.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
+**Vialo 1.5.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
-| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) · [免安装 ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) · [免安装 ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) |
 | macOS | Apple Silicon / Intel | [DMG 1.4.0](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) |
 
 Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vialo 拖入「应用程序」。
@@ -56,7 +56,14 @@ Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vi
 | 工作区 | 本地文件夹、多标签页、快速打开、编辑位置回溯 |
 | 文档关联 | YAML 元数据、收藏、标签、相对链接补全、反向链接 |
 | 全文检索 | 支持目录筛选、区分大小写和正则表达式，涵盖未保存的修改 |
-| 导出 | HTML、可搜索的 PDF（通过系统打印） |
+| 导出 | HTML、可搜索的 PDF 预览与导出、系统打印 |
+
+### 编辑和导出（Windows 1.5.0）
+
+- 点击标题或段落首行左侧的标记，直接切换正文和一至六级标题。从网页或文档粘贴时，保留支持的标题、列表和表格结构，排版跟随编辑器。
+- 在「偏好设置 → 外观」选择系统字体或导入 TTF、OTF 文件。正文字体设置对所有文档生效。
+- 选择「文件 → 导出 PDF」，在预览中调整纸张大小、四边页边距、页眉页脚、字体、字号和行距。确认后选择保存位置。预览调整只影响本次导出。
+- 在「偏好设置 → 导出」设置 PDF 默认排版。默认跟随编辑器，关闭标题、日期和页码。要使用系统打印机，请选择「文件 → 打印」。
 
 ### 版本与冲突
 

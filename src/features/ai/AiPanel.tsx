@@ -430,10 +430,10 @@ export function AiPanel({ width, maxWidth }: { width: number; maxWidth: number }
             ) : null}
 
             <div className="ai-composer">
-              {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")}>
+              {selected && <div id="ai-commands" className="ai-slash-actions" role="listbox" aria-label={t("aiTools")} onMouseDown={event => event.preventDefault()}>
                 {actions.map((key, index) => <button id={key} key={key} type="button" role="option"
                   tabIndex={-1} aria-selected={key === selected}
-                  onMouseDown={event => event.preventDefault()} onMouseMove={() => setSlashIndex(index)}
+                  onMouseMove={() => setSlashIndex(index)}
                   onClick={() => chooseTool(key)}>
                   <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                     strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d={toolIcons[key]} /></svg>

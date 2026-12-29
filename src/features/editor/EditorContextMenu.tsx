@@ -428,7 +428,7 @@ export function EditorContextMenu() {
                     ref={langInput}
                     value={langQuery}
                   />
-                  <div className="ctx-lang-list">
+                  <div className="ctx-lang-list" onMouseDown={event => event.preventDefault()}>
                     {languages.map((language) => (
                       <button key={language} onClick={() => pickLanguage(language)} type="button">
                         <IconCodeBlock />{language}

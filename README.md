@@ -33,11 +33,11 @@
 
 ## Installation
 
-**Vialo 1.4.0** · [Checksums](CHANGELOG.md#downloads) · [All releases](https://github.com/Marimo-z/Vialo/releases)
+**Vialo 1.5.0** · [Checksums](CHANGELOG.md#downloads) · [All releases](https://github.com/Marimo-z/Vialo/releases)
 
 | Platform | Architecture | Installer |
 | --- | --- | --- |
-| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-setup.exe) · [Portable ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_x64-portable.zip) |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) · [Portable ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) |
 | macOS | Apple Silicon / Intel | [DMG 1.4.0](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) |
 
 On Windows, run the installer. On macOS, open the disk image and drag Vialo into Applications.
@@ -56,7 +56,14 @@ On Windows, run the installer. On macOS, open the disk image and drag Vialo into
 | Workspace | Local folders, tabs, quick open, and navigation between editing positions |
 | Linked notes | YAML front matter, favorites, tags, relative link completion, and backlinks |
 | Full-text search | Folder filters, case sensitivity, and regular expressions, including unsaved edits |
-| Export | HTML and searchable PDF via the system print dialog |
+| Export | HTML, searchable PDF with page preview, and system printing |
+
+### Editing and exporting on Windows 1.5.0
+
+- Click the marker beside the first line of a paragraph or heading to switch between body text and heading levels 1–6. Pasted content keeps supported headings, lists and tables while adopting editor typography.
+- In Preferences → Appearance, choose a system font or import a TTF or OTF file. Body font settings apply to all documents.
+- Choose File → Export PDF to preview pages. Adjust paper size, margins, headers, footers, fonts, text size and line spacing before choosing a destination. Preview adjustments apply only to this export.
+- Set defaults in Preferences → Export. PDFs inherit editor typography and omit titles, dates and page numbers by default. Choose File → Print for the system print dialog.
 
 ### Version history and conflicts
 

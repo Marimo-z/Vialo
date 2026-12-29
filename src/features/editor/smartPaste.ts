@@ -38,7 +38,7 @@ export function formatSmartPaste(text: string, selected: string): string | null 
   return items.map((line) => `- ${line}`).join("\n")
 }
 
-export function smartPasteForSelection(state: EditorState, text: string) {
+export function smartPasteForSelection(state: EditorState, text: string, html = "") {
   const { from, to } = state.selection.main
   if (state.selection.ranges.length !== 1 || inCode(state, from) || inCode(state, to)) return null
   const line = state.doc.lineAt(from)
@@ -46,12 +46,35 @@ export function smartPasteForSelection(state: EditorState, text: string) {
   const after = state.doc.sliceString(to, state.doc.lineAt(to).to)
   // Preserve a link destination, including the selected "url" placeholder from Ctrl+K.
   if (/\]\([^)]*$/.test(before) || /<$/.test(before) && /^>/.test(after)) return null
+  // Source editors may also provide syntax-highlighted HTML. Prefer their Markdown.
+  const markdown = /^(?:#{1,6}\s|~~~|\x60{3}|[^\n]*\|[^\n]*\r?\n\|?\s*:?-{3,})/m.test(text)
+    || /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^)]+\)/.test(text)
+  if (html && !markdown && !isUrl(text)) {
+    const rich = webPaste(html)
+    if (rich) {
+      if (/^(?:#{1,6} |\||- |\d+\. |\x60{3})/m.test(rich)) {
+        if (before && !after && rich.startsWith("|")) {
+          const nested = nestedTableInsert(state, rich)
+          if (nested) return nested.text + "\n"
+        }
+        return (before ? "\n\n" : "") + rich + (after ? "\n\n" : "")
+      }
+      return rich
+    }
+  }
+  if (markdown && !before && !after) return null
+  if ((before || after) && !markdown && text.includes("\t")) {
+    const rows = sheetRows(text)
+    if (rows && rows.length > 1) {
+      const table = serializeTable(rows[0], [], rows.slice(1))
+      const nested = nestedTableInsert(state, table)
+      return nested ? nested.text + "\n" : (before ? "\n\n" : "") + table + (after ? "\n\n" : "")
+    }
+  }
   if (text.trim().includes("\n") && (before || after)) {
     if (after || from !== to) return null
     const raw = text.replace(/\r\n?/g, "\n").trimEnd()
-    const grid = sheetRows(text)
-    const table = grid && grid.length > 1 ? serializeTable(grid[0], [], grid.slice(1))
-      : raw.split("\n").every(line => /^\s*\|/.test(line)) && parseTableSource(raw) ? raw : null
+    const table = raw.split("\n").every(line => /^\s*\|/.test(line)) && parseTableSource(raw) ? raw : null
     if (table) {
       const nested = nestedTableInsert(state, table)
       return nested ? nested.text + "\n" : null
@@ -75,15 +98,21 @@ export function smartPasteForSelection(state: EditorState, text: string) {
 // Parse clipboard markup in an inert template. Copy only text and a small
 // set of writing structures, never the original HTML or its attributes.
 export function webPaste(html: string): string | null {
-  if (!/<(?:h[1-6]|ul|ol|a|strong|em|pre)\b/i.test(html)) return null
+  if (!/<(?:h[1-6]|ul|ol|a|b|i|strong|em|pre|table|p\b[^>]*(?:Mso(?:Heading|List)\w*|mso-outline-level)|span\b[^>]*font-weight)\b/i.test(html)) return null
   const template = document.createElement("template")
   template.innerHTML = html
-  if (template.content.querySelector("table, img, iframe, svg, form")) return null
   function convert(node: Node): string {
     if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\s+/g, " ").replace(/([\\*_[\]<>])/g, "\\$1")
     if (!(node instanceof Element)) return ""
     const tag = node.tagName
-    if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(tag)) return ""
+    if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "SVG", "FORM", "OBJECT", "HEAD"].includes(tag)) return ""
+    if (tag === "IMG") return node.getAttribute("alt")?.replace(/([\\*_[\]<>])/g, "\\$1") ?? ""
+    if (tag === "TABLE") {
+      const rows = Array.from((node as HTMLTableElement).rows, row =>
+        Array.from(row.cells, cell => convert(cell).trim().replace(/\n+/g, "<br>").replace(/\|/g, "\\|")))
+      if (!rows.length || !rows.some(row => row.length)) return ""
+      return "\n\n" + serializeTable(rows[0], [], rows.slice(1)) + "\n\n"
+    }
     if (tag === "BR") return "  \n"
     if (tag === "PRE") {
       const body = node.textContent ?? ""
@@ -94,6 +123,13 @@ export function webPaste(html: string): string | null {
     const content = body.trim()
     if (!content) return ""
     if (/^H[1-6]$/.test(tag)) return "\n\n" + "#".repeat(Number(tag[1])) + " " + content + "\n\n"
+    if (tag === "P") {
+      const level = /MsoHeading([1-6])/i.exec(node.className)?.[1]
+        ?? /mso-outline-level:\s*([1-6])/i.exec(node.getAttribute("style") ?? "")?.[1]
+      if (level) return "\n\n" + "#".repeat(Number(level)) + " " + content + "\n\n"
+      if (/MsoListParagraph/i.test(node.className)) return "- " + content.replace(/^(?:[•·-]|\d+[.)])\s*/, "") + "\n"
+    }
+    if (tag === "SPAN" && /font-weight:\s*(bold|[6-9]00)/i.test(node.getAttribute("style") ?? "")) return "**" + content + "**"
     if (tag === "P" || tag === "DIV") return "\n\n" + content + "\n\n"
     if (tag === "STRONG" || tag === "B") return "**" + content + "**"
     if (tag === "EM" || tag === "I") return "*" + content + "*"
@@ -104,10 +140,10 @@ export function webPaste(html: string): string | null {
     if (tag === "OL" || tag === "UL") return "\n\n" + content + "\n\n"
     if (tag === "LI") {
       const list = node.parentElement
-      const prefix = list?.tagName === "OL" ? (Array.from(list.children).indexOf(node) + 1) + ". " : "- "
+      const prefix = list?.tagName === "OL" ? (Array.from(list.children).indexOf(node) + (list as HTMLOListElement).start) + ". " : "- "
       return prefix + content.replace(/\n+/g, "\n" + " ".repeat(prefix.length)) + "\n"
     }
     return body
   }
-  return Array.from(template.content.childNodes, convert).join("").replace(/\n[ \t]*\n+/g, "\n\n").trim() || null
+  return Array.from(template.content.childNodes, convert).join("").replace(/\n(?:[ \t]*\n)+/g, "\n\n").trim() || null
 }

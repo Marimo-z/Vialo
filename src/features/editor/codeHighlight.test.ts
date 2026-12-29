@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { resolveCodeLanguage } from "./codeHighlight"
+import { CODE_LANGUAGES } from "./codeLanguages"
+import { codeParsers, parserLabel, resolveCodeLanguage } from "./codeHighlight"
 
 describe("code language resolution", () => {
   it("maps fence labels onto the right language", () => {
@@ -23,3 +24,16 @@ describe("code language resolution", () => {
     expect(resolveCodeLanguage("not-a-language")).toBeNull()
   })
 })
+
+it("offers a resolvable fence tag for every installed parser", () => {
+  for (const parser of codeParsers) {
+    const label = parserLabel(parser.name)
+    expect(CODE_LANGUAGES).toContain(label)
+    expect(resolveCodeLanguage(label)?.name, label).toBe(parser.name)
+  }
+  expect([...new Set(CODE_LANGUAGES)].filter(label => !resolveCodeLanguage(label))).toEqual(["plaintext", "mermaid", "math"])
+})
+
+it.each([["{.python}", "Python"], ["language-ts", "TypeScript"], ["pgsql", "PostgreSQL"],
+  ["mssql", "MS SQL"], ["gql", "GraphQL"], ["csharp", "C#"], ["pwsh", "PowerShell"]])(
+  "recognizes %s as %s", (label, name) => expect(resolveCodeLanguage(label)?.name).toBe(name))

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { EditorState } from "@codemirror/state"
+import { undo } from "@codemirror/commands"
+import { EditorState, StateEffect } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
 import {
@@ -326,4 +327,78 @@ it.each([
   insertTable(editor)
   expect(editor.state.doc.toString()).toBe(source + lead + "|  |  |\n" + indent + "| --- | --- |\n" + indent + "|  |  |\n")
   expect(editor.dom.querySelector("th.is-editing")).toBeTruthy()
+})
+
+describe("line heading menu", () => {
+  function clickLine(editor: EditorView, index: number) {
+    const line = editor.contentDOM.querySelectorAll(".cm-line")[index]
+    line.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: -10 }))
+    return document.querySelectorAll<HTMLButtonElement>(".line-heading-menu button")
+  }
+
+  it("formats only the clicked paragraph, can clear it and supports undo", () => {
+    const editor = mount("first\n\nsecond", { anchor: 0, head: 13 })
+    const buttons = clickLine(editor, 2)
+    expect(buttons).toHaveLength(7)
+    buttons[3].click()
+    expect(editor.state.doc.toString()).toBe("first\n\n### second")
+    clickLine(editor, 2)[0].click()
+    expect(editor.state.doc.toString()).toBe("first\n\nsecond")
+    undo(editor)
+    expect(editor.state.doc.toString()).toBe("first\n\n### second")
+  })
+
+  it("keeps just one badge on the first line across soft and hard breaks", () => {
+    const editor = mount("first\nsecond  \nthird\n\nnext", { anchor: 23 })
+    const lines = editor.contentDOM.querySelectorAll<HTMLElement>(".cm-line")
+    expect(Array.from(lines, row => row.dataset.lineMark)).toEqual(["¶", undefined, undefined, undefined, "¶"])
+    lines[2].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
+    expect(lines[0].classList.contains("paragraph-active")).toBe(true)
+    lines[4].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
+    expect(lines[0].classList.contains("paragraph-active")).toBe(false)
+    editor.dispatch({ selection: { anchor: 8 } })
+    expect(editor.contentDOM.querySelector<HTMLElement>(".paragraph-active")?.dataset.lineMark).toBe("¶")
+  })
+
+  it.each([false, true])("reserves badges for top-level text and headings (source: %s)", source => {
+    const editor = mount([
+      "---", "title: metadata", "---", "", "## Heading", "", "Prose", "",
+      "- item", "  continuation", "  - child", "", "1. ordered", "", "> quote", "",
+      "<div>", "HTML", "</div>", "", "| a |", "| --- |", "| b |", "", "~~~js", "foo()", "~~~",
+      "", "---", "", "![alt](foo.png)", "", "[TOC]",
+    ].join("\n"))
+    if (source) editor.dispatch({ effects: modeEffects(true, "") })
+    const badges = editor.contentDOM.querySelectorAll<HTMLElement>("[data-line-mark]")
+    expect(Array.from(badges, row => row.dataset.lineMark)).toEqual(["h2", "¶"])
+  })
+
+  it("keeps the selection on cancel and lets the keyboard browse heading levels", () => {
+    const editor = mount("## Title\n\nBody", { anchor: 10, head: 14 })
+    const original = editor.state.selection
+    const items = clickLine(editor, 0)
+    expect(items[2].getAttribute("aria-checked")).toBe("true")
+    expect(document.activeElement).toBe(items[2])
+    items[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+    expect(document.activeElement).toBe(items[3])
+    items[3].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(editor.state.selection.eq(original)).toBe(true)
+    expect(document.querySelector(".line-heading-menu")).toBeNull()
+  })
+
+  it("changes a Setext heading without leaving its underline behind", () => {
+    const editor = mount("Title\n=====\n\nBody")
+    clickLine(editor, 0)[2].click()
+    expect(editor.state.doc.toString()).toBe("## Title\n\nBody")
+  })
+
+  it("protects code, tables and read-only notes", () => {
+    const editor = mount("~~~\nx\n~~~\n\n| a |\n| --- |\n| b |")
+    editor.dispatch({ effects: modeEffects(true, "") })
+    // Stop the native selection handler that needs browser layout in jsdom.
+    editor.dispatch({ effects: StateEffect.appendConfig.of(EditorView.domEventHandlers({ mousedown: () => true })) })
+    expect(clickLine(editor, 1)).toHaveLength(0)
+    expect(clickLine(editor, 4)).toHaveLength(0)
+    editor.dispatch({ effects: modeEffects(true, "", false, undefined, true, true, true) })
+    expect(clickLine(editor, 3)).toHaveLength(0)
+  })
 })

@@ -1,4 +1,5 @@
 import { api, type ContentWidth, type ThemeChoice } from "../../shared/api"
+import { customFamily, loadImportedFont } from "./fonts"
 import { htmlLang } from "../../shared/i18n"
 import { useWorkspace } from "../workspace/store"
 
@@ -8,14 +9,14 @@ const WIDTH_MAP: Record<ContentWidth, string> = {
   wide: "880px",
 }
 
-const EDITOR_FONTS: Record<string, string> = {
+export const EDITOR_FONTS: Record<string, string> = {
   default: "var(--font-ui)",
   serif: 'Georgia, "Times New Roman", "Songti SC", serif',
   sans: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
   songti: '"Songti SC", SimSun, "Noto Serif CJK SC", serif',
 }
 
-const MONO_FONTS: Record<string, string> = {
+export const MONO_FONTS: Record<string, string> = {
   default: '"Cascadia Code", "Sarasa Mono SC", Consolas, ui-monospace, monospace',
   cascadiacode: '"Cascadia Code", Consolas, monospace',
   consolas: 'Consolas, "Courier New", monospace',
@@ -62,6 +63,7 @@ export function normalizeDelay(ms: number) {
 }
 
 export function normalizeEditorFont(font: string | undefined) {
+  if (font && /^(system|file):\S[^\x00-\x1f\x7f]*$/.test(font)) return font
   return EDITOR_FONT_PRESETS.includes(font as (typeof EDITOR_FONT_PRESETS)[number]) ? font! : "default"
 }
 
@@ -151,7 +153,13 @@ export function applyTypography(
   root.setProperty("--content-width", WIDTH_MAP[contentWidth] ?? WIDTH_MAP.normal)
   root.setProperty("--content-pad-x", contentWidth === "wide" ? "48px" : contentWidth === "narrow" ? "36px" : "40px")
   root.setProperty("--content-pad-y", fontSize >= 21 ? "40px" : "32px")
-  root.setProperty("--font-editor", EDITOR_FONTS[state.editorFont] ?? EDITOR_FONTS.default)
+  const key = normalizeEditorFont(state.editorFont)
+  root.setProperty("--font-editor", EDITOR_FONTS[key] ?? customFamily(key))
+  if (key.startsWith("file:")) {
+    void loadImportedFont(key).then(family => {
+      if (useWorkspace.getState().editorFont === key) root.setProperty("--font-editor", family)
+    }).catch(() => { /* Keep the default if the local copy is unavailable. */ })
+  }
   root.setProperty("--font-mono", MONO_FONTS[state.monoFont] ?? MONO_FONTS.default)
   const lineHeight = Number.isFinite(state.lineHeight) ? state.lineHeight : 1.65
   root.setProperty("--editor-line-height", String(lineHeight))

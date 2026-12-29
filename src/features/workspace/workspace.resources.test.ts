@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api, type SavedNote } from "../../shared/api"
 import { documents } from "../../shared/docs"
+import { t } from "../../shared/i18n"
+import { exportActivePdf } from "../export/pdfAction"
 import { useWorkspace } from "./store"
 import { cycleLineEnding, exportActive, openTabFromNote, saveActive, saveActiveAs } from "./workspace"
 
@@ -35,6 +37,24 @@ it("passes the source encoding on TXT writes and blocks viewer writes", async ()
   }
   expect(write).toHaveBeenCalledTimes(1)
   expect(saveAs).not.toHaveBeenCalled()
+})
+
+it.each([true, false])("exports outside the workspace without a second path check (reveal=%s)", async reveal => {
+  useWorkspace.setState({ openExportFolder: reveal })
+  openTabFromNote("C:/old/n.md", { text: "# Note", lineEnding: "lf" })
+  const check = vi.spyOn(api, "revealPath").mockRejectedValue("outside")
+  const html = vi.spyOn(api, "exportHtml").mockResolvedValue({ path: "D:/out/n.html", revealFailed: false })
+  await exportActive()
+  expect(html.mock.calls[0][5]).toBe(reveal)
+  expect(useWorkspace.getState().toast).toBe(t("exportDone"))
+  const pdf = vi.spyOn(await import("../export/PdfPreview"), "previewPdf")
+    .mockResolvedValue({ path: "D:/out/n.pdf", revealFailed: false })
+  Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve() } })
+  await exportActivePdf()
+  expect(useWorkspace.getState().toast).toBe(t("exportDone"))
+  expect(pdf.mock.calls[0][3]).toBe(reveal)
+  expect(check).not.toHaveBeenCalled()
+  expect(useWorkspace.getState().root).toBe("C:/old")
 })
 
 describe("workspace image workflows", () => {

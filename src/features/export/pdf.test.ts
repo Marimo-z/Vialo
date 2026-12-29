@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { api } from "../../shared/api"
-import { printMarkdown } from "./pdf"
+import { pdfKey, pdfPreferences } from "./pdfPreferences"
+import { useWorkspace } from "../workspace/store"
+import { printMarkdown, type UpdatePage } from "./pdf"
 import { resolvePdfImage } from "./pdfAction"
 
 const print = vi.fn()
@@ -26,6 +28,52 @@ afterEach(() => {
 })
 
 describe("PDF print snapshot", () => {
+  it("follows editor typography by default and keeps overrides local to PDF", () => {
+    const { fontSize, editorFont, monoFont, lineHeight } = useWorkspace.getState()
+    try {
+      expect(pdfPreferences()).toEqual({
+        follow: true, title: false, date: false, numbers: false, fontSize, editorFont, monoFont, lineHeight,
+      })
+      const custom = { follow: false, editorFont: "system:Georgia", fontSize: 20, lineHeight: 1.9, numbers: true }
+      localStorage.setItem(pdfKey, JSON.stringify(custom))
+      expect(pdfPreferences()).toMatchObject(custom)
+      expect(useWorkspace.getState()).toMatchObject({ fontSize, editorFont, monoFont, lineHeight })
+    } finally {
+      localStorage.removeItem(pdfKey)
+    }
+  })
+
+  it("reflows the snapshot and releases its print styles on preview failure", async () => {
+    const labels = { title: "笔记", date: "", numbers: true }
+    const preview = vi.fn(async (update: UpdatePage) => {
+      const style = document.querySelector<HTMLElement>(".vialo-pdf")!.style
+      expect(style.getPropertyValue("--font-editor")).toContain("Georgia")
+      expect(style.getPropertyValue("--editor-font-size")).toBe("20px")
+      expect(style.getPropertyValue("--editor-line-height")).toBe("1.9")
+      expect(document.title).toBe("Vialo")
+      await update({ ...typography, fontSize: 16 }, labels,
+        { width: 148, height: 210, top: 12, right: 15, bottom: 18, left: 20 })
+      expect(style.width).toBe("113mm")
+      expect(style.getPropertyValue("--editor-font-size")).toBe("16px")
+      expect(document.head.textContent).toContain("size: 148mm 210mm; margin: 12mm 15mm 18mm 20mm")
+      throw new Error("preview failed")
+    })
+    const typography = { editorFont: "system:Georgia", monoFont: "default", fontSize: 20, lineHeight: 1.9 }
+    await expect(printMarkdown({ ...options(), preview, typography })).rejects.toThrow("preview failed")
+    expect(preview).toHaveBeenCalledOnce()
+    expect(print).not.toHaveBeenCalled()
+    expect(document.head.textContent).not.toContain("size: 148mm")
+    expect(document.querySelector(".vialo-pdf, .vialo-printing")).toBeNull()
+  })
+
+  it("preserves long lines, indentation and source text when highlighting code for PDF", async () => {
+    const source = '  const value = "' + "X".repeat(330) + '";\n'
+    await printMarkdown({ ...options(), markdown: "~~~js\n" + source + "~~~" })
+    const code = document.querySelector(".vialo-pdf pre code")!
+    expect(code.textContent).toBe(source)
+    expect(code.querySelector(".tok-keyword")?.textContent).toBe("const")
+  })
+
   it("keeps centered README images and linked badges in HTML blocks", async () => {
     const config = options()
     await printMarkdown({ ...config, markdown: [

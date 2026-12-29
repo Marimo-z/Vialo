@@ -73,6 +73,8 @@ class FenceLangPickerHost {
   readonly list: HTMLDivElement
   private backgrounds = new Map<string, HTMLDivElement>()
   private fence: FenceInfo | null = null
+  private rendered?: string
+  private selected = 0
   private focused = false
   private query = ""
   private resetQuery = true
@@ -101,6 +103,9 @@ class FenceLangPickerHost {
 
     this.input.addEventListener("focus", () => {
       this.focused = true
+      this.selected = 0
+      this.input.select()
+      this.list.scrollTop = 0
       this.renderList()
     })
     this.input.addEventListener("blur", () => {
@@ -113,11 +118,21 @@ class FenceLangPickerHost {
       }, 0)
     })
     this.input.addEventListener("input", () => {
+      this.selected = 0
       this.query = this.input.value
       this.renderList()
     })
     this.input.addEventListener("keydown", (event) => {
       if (event.isComposing || event.keyCode === 229) return
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault()
+        const count = this.list.childElementCount
+        if (!count) return
+        this.selected = (this.selected + (event.key === "ArrowDown" ? 1 : -1) + count) % count
+        this.highlightOption()
+        this.list.children[this.selected].scrollIntoView({ block: "nearest" })
+        return
+      }
       if (event.key === "Escape") {
         event.preventDefault()
         this.input.blur()
@@ -127,15 +142,16 @@ class FenceLangPickerHost {
       if (event.key === "Enter") {
         event.preventDefault()
         const options = this.options()
-        this.apply(options[0] ?? this.query.trim())
+        this.apply(options[this.selected] ?? this.query.trim())
       }
     })
     this.list.addEventListener("mousedown", (event) => {
+      // Keep focus in the filter when the scrollbar, rather than a button, is pressed.
+      event.preventDefault()
       const target = event.target
       if (!(target instanceof HTMLElement)) return
       const button = target.closest("button[data-lang]")
       if (!(button instanceof HTMLButtonElement)) return
-      event.preventDefault()
       this.apply(button.dataset.lang ?? "")
     })
 
@@ -172,7 +188,7 @@ class FenceLangPickerHost {
         }
         const selection = view.state.selection.main
         // Hide language picker while dragging a range so it doesn't steal selection.
-        const activeFence = selection.empty ? fenceAt(view, selection.head) : null
+        const activeFence = selection.empty && !view.state.readOnly ? fenceAt(view, selection.head) : null
         const activeBox = activeFence ? measureBody(view, activeFence) : null
         const activeCorner = activeFence && activeBox ? measureCorner(view, activeFence, activeBox) : null
         return {
@@ -244,14 +260,21 @@ class FenceLangPickerHost {
   }
 
   private options(): string[] {
-    const filtered = filterCodeLanguages(this.query, 10)
+    const filtered = filterCodeLanguages(this.query)
     const typed = this.query.trim().toLowerCase()
-    if (typed && !filtered.includes(typed)) return [typed, ...filtered].slice(0, 10)
+    if (typed && !filtered.includes(typed)) return [...filtered, typed]
     return filtered
   }
 
   private renderList() {
     const current = (this.fence?.info || "plaintext").toLowerCase()
+    const key = current + "\n" + this.query
+    if (this.rendered === key) {
+      this.list.hidden = false
+      this.highlightOption()
+      return
+    }
+    this.rendered = key
     const options = this.options()
     this.list.replaceChildren()
     for (const language of options) {
@@ -262,6 +285,13 @@ class FenceLangPickerHost {
       this.list.appendChild(button)
     }
     this.list.hidden = options.length === 0
+    this.highlightOption()
+    if (!this.selected) this.list.scrollTop = 0
+  }
+
+  private highlightOption() {
+    this.list.querySelector(".is-selected")?.classList.remove("is-selected")
+    this.list.children[this.selected]?.classList.add("is-selected")
   }
 
   private apply(language: string) {
