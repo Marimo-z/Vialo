@@ -39,6 +39,18 @@ static BOOL addLabels(NSURL *url, NSString *title, NSString *date, BOOL numbers,
     return count && [data writeToURL:url atomically:YES];
 }
 
+@interface VialoPrintResult : NSObject
+@property BOOL done;
+@property BOOL success;
+@end
+@implementation VialoPrintResult
+- (void)printOperationDidRun:(NSPrintOperation *)operation success:(BOOL)success contextInfo:(void *)context {
+    self.success = success;
+    self.done = YES;
+    CFRelease(context);
+}
+@end
+
 bool vialo_print_pdf(void *handle, const char *path, const char *title, const char *date, bool numbers, const double *layout) {
     @autoreleasepool {
         @try {
@@ -53,8 +65,8 @@ bool vialo_print_pdf(void *handle, const char *path, const char *title, const ch
                 info.bottomMargin = layout[3] * mm;
                 info.leftMargin = layout[4] * mm;
                 info.rightMargin = layout[5] * mm;
-                info.horizontalPagination = NSFitPagination;
-                info.verticalPagination = NSAutoPagination;
+                info.horizontalPagination = NSPrintingPaginationModeFit;
+                info.verticalPagination = NSPrintingPaginationModeAutomatic;
                 [info setVerticallyCentered:NO];
                 info.scalingFactor = 1.0;
                 info.jobDisposition = NSPrintSaveJob;
@@ -63,7 +75,23 @@ bool vialo_print_pdf(void *handle, const char *path, const char *title, const ch
                 NSPrintOperation *operation = [web printOperationWithPrintInfo:info];
                 operation.showsPrintPanel = NO;
                 operation.showsProgressPanel = NO;
-                if (![operation runOperation]) return false;
+                // WebKit computes the page range asynchronously. Blocking the main
+                // thread in runOperation can print blank pages indefinitely.
+                if (!web.window) return false;
+                operation.canSpawnSeparateThread = YES;
+                VialoPrintResult *result = [VialoPrintResult new];
+                [operation runOperationModalForWindow:web.window
+                                             delegate:result
+                                       didRunSelector:@selector(printOperationDidRun:success:contextInfo:)
+                                          contextInfo:(__bridge_retained void *)result];
+                NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:175];
+                while (!result.done) {
+                    if (deadline.timeIntervalSinceNow <= 0) return false;
+                    @autoreleasepool {
+                        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+                    }
+                }
+                if (!result.success) return false;
                 if (!*title && !*date && !numbers) return true;
                 return addLabels(url, [NSString stringWithUTF8String:title],
                                  [NSString stringWithUTF8String:date], numbers, layout);
@@ -101,7 +129,10 @@ uint32_t vialo_pdf_page(const char *path, int32_t index, void *ctx,
             if (!cg) return 0;
             CGContextSetRGBFillColor(cg, 1, 1, 1, 1);
             CGContextFillRect(cg, rect);
-            CGContextConcatCTM(cg, CGPDFPageGetDrawingTransform(page, kCGPDFMediaBox, rect, 0, true));
+            // Our generated portrait pages have no rotation. Scale explicitly
+            // because CGPDFPageGetDrawingTransform can cap enlargement at 1x.
+            CGContextScaleCTM(cg, rect.size.width / box.size.width, rect.size.height / box.size.height);
+            CGContextTranslateCTM(cg, -box.origin.x, -box.origin.y);
             CGContextDrawPDFPage(cg, page);
             NSData *png = [image representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
             if (!png.length) return 0;
