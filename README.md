@@ -38,7 +38,7 @@
 | Platform | Architecture | Installer |
 | --- | --- | --- |
 | Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) · [Portable ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) |
-| macOS | Apple Silicon / Intel | [DMG 1.4.0](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) |
+| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) |
 
 On Windows, run the installer. On macOS, open the disk image and drag Vialo into Applications.
 
@@ -58,7 +58,7 @@ On Windows, run the installer. On macOS, open the disk image and drag Vialo into
 | Full-text search | Folder filters, case sensitivity, and regular expressions, including unsaved edits |
 | Export | HTML, searchable PDF with page preview, and system printing |
 
-### Editing and exporting on Windows 1.5.0
+### Editing and exporting in 1.5.0
 
 - Click the marker beside the first line of a paragraph or heading to switch between body text and heading levels 1–6. Pasted content keeps supported headings, lists and tables while adopting editor typography.
 - In Preferences → Appearance, choose a system font or import a TTF or OTF file. Body font settings apply to all documents.

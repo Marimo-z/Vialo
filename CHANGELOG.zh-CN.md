@@ -8,8 +8,9 @@
 
 <a id="v150"></a>
 
-## Vialo 1.5.0 · Windows x64
+## Vialo 1.5.0 · Windows x64 / macOS Universal
 
+- 修复 macOS 导出 PDF 时可能持续生成空白页、预览内容过小的问题。
 - PDF 导出与系统打印分开。预览时可调整纸张、四边页边距、标题、日期、页码和排版，确认后保存预览文件。修复深色主题黑边和导出到工作区外的误提示。
 - PDF 表格统一为直角细边框，跨页重复表头，过宽的 Markdown 表格按列分组并保留首列。代码块保留缩进与语法高亮，超长代码行自动折行。
 - 正文字体支持系统字体与本地 TTF、OTF 文件。优化字体选择器、搜索和滚动条拖动。
@@ -126,6 +127,7 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.5.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) | `2633decbb173fa5a5be16e43f3564b48b8a43fc7cbc907dda88ce40388f66c53` |
 | [Vialo_1.5.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) | `de3b3474f872706ec3a149dd4b6d34fd35541ad32d3dfce8031b9b6c01686c94` |
 | [Vialo_1.5.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) | `5a1ac753f1ba3db8f75f677da2135e4f75940ddd17ef54f7372b11fa2a967721` |
 | [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `56a82d17e32b50e3dc7a9c3261e4d3ddba07ad86d9c6dba9853fd72467d328c1` |

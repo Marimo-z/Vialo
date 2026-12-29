@@ -8,8 +8,9 @@
 
 <a id="v150"></a>
 
-## Vialo 1.5.0 · Windows x64
+## Vialo 1.5.0 · Windows x64 / macOS Universal
 
+- Fixed an issue on macOS that could generate blank PDF pages indefinitely. PDF previews now fill the available page area.
 - Preview PDFs separately from system printing. Adjust paper, margins, headers, footers and typography before saving. Fix dark page edges and incorrect warnings when exporting outside the workspace.
 - Use square table borders, repeat headers across pages and group wide Markdown tables by columns with a shared first column. Wrap long code lines while preserving indentation and highlighting.
 - Choose system fonts or import TTF and OTF files. Improve font search and scrollbar dragging.
@@ -124,6 +125,7 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
+| [Vialo_1.5.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) | `2633decbb173fa5a5be16e43f3564b48b8a43fc7cbc907dda88ce40388f66c53` |
 | [Vialo_1.5.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) | `de3b3474f872706ec3a149dd4b6d34fd35541ad32d3dfce8031b9b6c01686c94` |
 | [Vialo_1.5.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) | `5a1ac753f1ba3db8f75f677da2135e4f75940ddd17ef54f7372b11fa2a967721` |
 | [Vialo_1.4.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.4.0/Vialo_1.4.0_universal.dmg) | `56a82d17e32b50e3dc7a9c3261e4d3ddba07ad86d9c6dba9853fd72467d328c1` |
