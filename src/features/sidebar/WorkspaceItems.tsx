@@ -13,6 +13,7 @@ export function ownerOf(spaces: Space[], path: string) {
 }
 
 const symbols = {
+  close: "M5 5l10 10M15 5 5 15",
   folder: "M2 4h5l2 2h9v10H2z",
   child: "M4 3v9h12m-4-4 4 4-4 4",
   pin: "M11 2l7 7-2.8.1-4.3 4.3L10 18 2 10l4.6-.9 4.3-4.3zM6 14l-4 4",
@@ -149,8 +150,10 @@ export function Backlinks({root,path,close}:{root:string;path:string;close:()=>v
     return () => { stale = true }
   },[root,path])
   return <section className="space-links" onKeyDown={e => { if (e.key === "Escape") close() }}>
-    <div className="space-row"><strong>{t("backlinkList")} · {baseName(path)}</strong>
-      <button type="button" aria-label={t("close")} onClick={close}>×</button></div>
+    <div className="space-row"><strong title={path}>{t("backlinkList")} · {baseName(path)}</strong>
+      <TipButton tip={t("close")} type="button" aria-label={t("close")} onClick={close}>
+        <PanelIcon name="close" />
+      </TipButton></div>
     {failed && <div role="status">{t("indexFailed")}</div>}
     {!rows && !failed ? "…" : rows?.length === 0 ? t("emptyBacklinks") : rows?.map(file =>
       <button key={file} title={file} onClick={() => openBacklink(file,path)}>{baseName(file)}</button>)}

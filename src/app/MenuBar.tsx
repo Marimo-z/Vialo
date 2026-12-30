@@ -7,7 +7,7 @@ import { GUIDE_ID } from "./guide"
 import { selectPalette } from "../features/settings/prefs"
 import { palettes, type PaletteId } from "../themes"
 import { moveMenuFocus } from "../shared/lib/menuKeys"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../features/editor/bridge"
 import { exportActivePdf, printActive } from "../features/export/pdfAction"
 import { IconTipButton } from "../shared/ui/Tip"
@@ -98,10 +98,23 @@ export function MenuBar() {
   const autoSave = useWorkspace((state) => state.autoSave)
   const locale = useWorkspace((state) => state.locale)
 
+  useLayoutEffect(() => {
+    if (!open) return
+    const panel = root.current?.querySelector<HTMLElement>(".menubar-dropdown")
+    if (!panel) return
+    const place = () => {
+      const left = panel.parentElement!.getBoundingClientRect().left
+      panel.style.left = Math.min(0, window.innerWidth - 8 - left - panel.offsetWidth) + "px"
+    }
+    place()
+    window.addEventListener("resize", place)
+    return () => window.removeEventListener("resize", place)
+  }, [open, locale])
+
   useEffect(() => {
     if (!open) return
     const onPointer = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(null)
+      if (!(event.target as Element).closest(".menubar-item")) setOpen(null)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return
@@ -118,6 +131,7 @@ export function MenuBar() {
         const next = buttons[(i + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length]
         next.focus()
         next.click()
+        requestAnimationFrame(() => next.parentElement?.querySelector<HTMLButtonElement>(".menubar-dropdown button:not(:disabled)")?.focus())
       } else moveMenuFocus(event, active?.querySelector(".menubar-dropdown"))
     }
     const onBlur = () => setOpen(null)
@@ -436,10 +450,14 @@ export function MenuBar() {
             <button
               aria-expanded={open === menu.id}
               onKeyDown={event => {
-                if (!open && event.key === "ArrowDown") {
+                if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
                   event.preventDefault()
                   setOpen(menu.id)
-                  requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>(".menubar-dropdown button:not(:disabled)")?.focus())
+                  const last = event.key === "ArrowUp"
+                  requestAnimationFrame(() => {
+                    const items = root.current?.querySelectorAll<HTMLButtonElement>(".menubar-dropdown button:not(:disabled)")
+                    items?.[last ? items.length - 1 : 0]?.focus()
+                  })
                 }
               }}
               onClick={() => setOpen((current) => (current === menu.id ? null : menu.id))}
@@ -451,15 +469,15 @@ export function MenuBar() {
               {menu.label}
             </button>
             {open === menu.id ? (
-              <div className="menubar-dropdown">
+              <div className="menubar-dropdown" role="group" aria-label={menu.label}>
                 {menu.id === "view" && <ZoomControls />}
                 {menu.items.map((item) =>
                   item.sep ? (
                     <div className="menubar-sep" key={item.id} />
                   ) : (
                     <button
-                      aria-pressed={menu.id === "theme" ? item.checked : undefined}
                       disabled={(isPlain(documentPath) && markdownCommand(item.id)) || (readOnlyMode && requiresEditing(item.id)) || (guide && ["save", "saveAs", "readOnly"].includes(item.id))}
+                      aria-pressed={item.checked}
                       className={item.checked ? "is-checked" : undefined}
                       key={item.id}
                       onClick={() => {
@@ -468,10 +486,12 @@ export function MenuBar() {
                       }}
                       type="button"
                     >
-                      <span>
-                        {item.checked ? "✓ " : ""}
-                        {item.label}
+                      <span className="menu-mark" aria-hidden="true">
+                        {item.checked && <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                          <path d="m3 8 3 3 7-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>}
                       </span>
+                      <span>{item.label}</span>
                       {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
                       {item.palette && (
                         <span className="palette-sample menu-swatch" data-palette={item.palette.id}

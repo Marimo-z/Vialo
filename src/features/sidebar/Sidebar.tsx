@@ -1,4 +1,5 @@
-import { startImageDrag } from "../editor/imageDrag"
+import { storePreference } from "../../shared/portable"
+import { linkForClipboard, startImageDrag } from "../editor/imageDrag"
 import { isImage, isPlain } from "../../shared/textFiles"
 import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
@@ -11,7 +12,7 @@ import { CONTEXT_CHAR_LIMIT } from "../ai/types"
 import { parseOutline, sectionBody, outlineHasChildren, outlineIsVisible, type AnchoredHeading } from "../editor/outline"
 import { setAiPanelOpen } from "../settings/prefs"
 import { t } from "../../shared/i18n"
-import { baseName, noteTitle, parentDir, pathKey, samePath } from "../../shared/lib/paths"
+import { baseName, noteTitle, pathKey, samePath } from "../../shared/lib/paths"
 import { anchorFromPoint, type MenuAnchor } from "../../shared/lib/placeMenu"
 import { activeReadOnly, useWorkspace, type FileSort, type TreeNode } from "../workspace/store"
 import {
@@ -32,6 +33,7 @@ import {
   refreshTree,
   revealInTree,
   renameEntry,
+  moveEntry,
   reveal,
   setSidebarMode,
   showProperties,
@@ -325,7 +327,7 @@ function navigateFiles(event: ReactKeyboardEvent<HTMLDivElement>) {
   const expanded = current.getAttribute("aria-expanded")
   const node = current.closest(".tree-node")
   let target: HTMLButtonElement | undefined
-  if (isImage(path) && current.dataset.directory !== "true" && ["F2", "Delete"].includes(event.key)) return
+  if (isImage(path) && current.dataset.directory !== "true" && event.key === "Delete") return
   switch (event.key) {
     case "ArrowUp": target = rows[index - 1]; break
     case "ArrowDown": target = rows[index + 1]; break
@@ -408,6 +410,8 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
   const wrap = useRef<HTMLDivElement>(null)
   const lastView = useRef<{ path: string | null; root: string | null; kind: string; scroll: number } | null>(null)
   const path = active?.path ?? null
+  const dotSlash = useWorkspace(state => state.imageDotSlash)
+  const link = menu && "path" in menu && !menu.isDir ? linkForClipboard(path, menu.path, dotSlash) : null
   const treeReady = !!tree && (filesView === "tree" || flatNotes.length > 0)
 
   useLayoutEffect(() => {
@@ -492,7 +496,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
     }
     let cancelled = false
     setListBusy(true)
-    void collectMarkdownFiles(root, true, showImages)
+    void collectMarkdownFiles(root, true, showImages, () => cancelled)
       .then((notes) => {
         if (!cancelled) {
           setFlatNotes(notes)
@@ -552,7 +556,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
       ) : (
         <div
           className="tree-wrap"
-          onPointerDown={startImageDrag}
+          onPointerDown={event => startImageDrag(event, moveEntry)}
           ref={wrap}
           onKeyDown={navigateFiles}
           onContextMenu={(event) => {
@@ -702,146 +706,48 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </FloatingMenu>
       ) : menu ? (
         <FloatingMenu anchor={menu.anchor} minWidth={210} onClose={() => setMenu(null)} prefer="below">
-          {!menu.isDir ? (
+          {menu.isDir ? (
             <>
-              <button
-                onClick={() => {
+              <NewFileItems parent={menu.path} close={() => setMenu(null)} />
+              <button type="button" onClick={() => { setMenu(null); void createEntry(menu.path, true) }}>{t("newFolder")}</button>
+              {root && spaceFor(root)?.pinned && !samePath(menu.path,root) && !spaceFor(menu.path)?.pinned &&
+                <button type="button" onClick={() => {
                   setMenu(null)
-                  void openPath(menu.path)
-                }}
-                type="button"
-              >
-                {t("openItem")}
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null)
-                  void openPath(menu.path)
-                }}
-                type="button"
-              >
-                {t("openInNewWindow")}
-              </button>
-              {!isPlain(menu.path) && <button type="button" onClick={() => { setReference(menu.path); setMenu(null) }}>{t("viewLinks")}</button>}
-              <div className="menu-sep" />
+                  void saveSpace({ ...(spaceFor(menu.path) ?? emptySpace(menu.path)), pinned: true })
+                    .catch(error => useWorkspace.getState().setToast(explain(error)))
+                }}>{t("pinShortcut")}</button>}
             </>
-          ) : null}
-          {menu.isDir && root && spaceFor(root)?.pinned && !samePath(menu.path,root) && !spaceFor(menu.path)?.pinned &&
-            <button type="button" onClick={() => {
-              setMenu(null)
-              void saveSpace({ ...(spaceFor(menu.path) ?? emptySpace(menu.path)), pinned: true })
-                .catch(error => useWorkspace.getState().setToast(explain(error)))
-            }}>{t("pinShortcut")}</button>}
-          <NewFileItems parent={menu.isDir ? menu.path : parentDir(menu.path)} close={() => setMenu(null)} />
-          <button
-            onClick={() => {
-              const parent = menu.isDir ? menu.path : parentDir(menu.path)
-              setMenu(null)
-              void createEntry(parent, true)
-            }}
-            type="button"
-          >
-            {t("newFolder")}
-          </button>
+          ) : (
+            <>
+              <button type="button" onClick={() => { setMenu(null); void openPath(menu.path) }}>{t("openItem")}</button>
+              {!isPlain(menu.path) && (
+                <button type="button" onClick={() => { setReference(menu.path); setMenu(null) }}>{t("viewLinks")}</button>
+              )}
+            </>
+          )}
+          <button type="button" onClick={() => { setMenu(null); void reveal(menu.path) }}>{t("revealLocation")}</button>
           <div className="menu-sep" />
-          <button
-            onClick={() => {
-              setMenu(null)
-              openGlobalSearch()
-            }}
-            type="button"
-          >
-            {t("search")}
-          </button>
+          <button type="button" onClick={() => { setMenu(null); void renameEntry(menu.path, menu.isDir) }}>{t("rename")}</button>
+          {!menu.isDir && !isImage(menu.path) && (
+            <button type="button" onClick={() => { setMenu(null); void duplicateEntry(menu.path) }}>{t("duplicate")}</button>
+          )}
+          <button type="button" onClick={() => { setMenu(null); void showProperties(menu.path) }}>{t("properties")}</button>
           <div className="menu-sep" />
-          <button
-            className={filesView === "list" ? "is-checked" : undefined}
-            onClick={() => {
-              setMenu(null)
-              if (filesView !== "list") toggleFilesView()
-            }}
-            type="button"
-          >
-            {filesView === "list" ? "✓ " : ""}
-            {t("documentList")}
-          </button>
-          <button
-            className={filesView === "tree" ? "is-checked" : undefined}
-            onClick={() => {
-              setMenu(null)
-              if (filesView !== "tree") toggleFilesView()
-            }}
-            type="button"
-          >
-            {filesView === "tree" ? "✓ " : ""}
-            {t("documentTree")}
-          </button>
-          <div className="menu-sep" />
-          {(menu.isDir || !isImage(menu.path)) && <>
-          <button
-            onClick={() => {
-              setMenu(null)
-              void renameEntry(menu.path, menu.isDir)
-            }}
-            type="button"
-          >
-            {t("rename")}
-          </button>
-          {!menu.isDir ? (
-            <button
-              onClick={() => {
-                setMenu(null)
-                void duplicateEntry(menu.path)
-              }}
-              type="button"
-            >
-              {t("duplicate")}
-            </button>
-          ) : null}
-          <div className="menu-sep" />
-          <button
-            className="danger"
-            onClick={() => {
-              setMenu(null)
-              void deleteEntry(menu.path)
-            }}
-            type="button"
-          >
-            {t("delete")}
-          </button>
-          </>}
-          <div className="menu-sep" />
-          <button
-            onClick={() => {
-              setMenu(null)
-              void showProperties(menu.path)
-            }}
-            type="button"
-          >
-            {t("properties")}
-          </button>
-          <button
-            onClick={() => {
-              setMenu(null)
-              void copyPath(menu.path)
-            }}
-            type="button"
-          >
-            {t("copyPath")}
-          </button>
+          <button type="button" onClick={() => { setMenu(null); void copyPath(menu.path) }}>{t("copyPath")}</button>
           {root && pathStartsWith(menu.path, root) && <button type="button" onClick={() => {
             setMenu(null)
             void copyPath(workspacePath(root, menu.path)!)
           }}>{t("copyRelativePath")}</button>}
-          <button
-            onClick={() => {
-              setMenu(null)
-              void reveal(menu.path)
-            }}
-            type="button"
-          >
-            {t("revealLocation")}
-          </button>
+          {link && <button type="button" onClick={() => {
+            setMenu(null)
+            void copyPath(link, t("aiCopied"))
+          }}>{t("copyMarkdownLink")}</button>}
+          {(menu.isDir || !isImage(menu.path)) && (
+            <>
+              <div className="menu-sep" />
+              <button type="button" className="danger" onClick={() => { setMenu(null); void deleteEntry(menu.path) }}>{t("delete")}</button>
+            </>
+          )}
         </FloatingMenu>
       ) : null}
 
@@ -892,7 +798,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
             </div>
             <button type="button" role="switch" aria-checked={follow} className="folder-follow" onClick={() => {
               setFollow(!follow)
-              localStorage.setItem("vialo.follow", follow ? "off" : "on")
+              storePreference("vialo.follow", follow ? "off" : "on")
             }}><span>{t("followFile")}</span><i aria-hidden="true" /></button>
             <div className="folder-panel-sort">
               <span>{t("folderPanelSort")}</span>

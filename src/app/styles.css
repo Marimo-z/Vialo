@@ -956,6 +956,19 @@
   background-color: color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: 3px;
 }
+/* Keep native track clicks and dragging, with the same gutter as the editor. */
+.editor-scroll-rail {
+  position: absolute;
+  inset: 0 0 auto auto;
+  /* Keep 1px of content beside the 10px track in non-overlay WebViews. */
+  width: 11px;
+  overflow: hidden scroll;
+  overscroll-behavior: contain;
+  z-index: 4;
+}
+.cm-editor:has(> .editor-scroll-rail:not([hidden])) > .cm-scroller::-webkit-scrollbar-thumb:vertical {
+  background: transparent;
+}
 .cm-editor .cm-content .find-match {
   background: color-mix(in srgb, var(--accent) 30%, var(--paper));
   color: var(--ink);
@@ -1362,7 +1375,7 @@
   color: var(--ink);
 }
 .cm-line { padding: 0 2px; }
-.is-live .cm-content > .cm-line:where(:not(.vp-list, .vp-quote, .vp-code-line)) { padding-inline: 0; }
+.is-live .cm-content > .cm-line:where(:not(.vp-list, .vp-quote, .vp-code-line, .vp-html-source)) { padding-inline: 0; }
 .cm-editor .cm-cursor,
 .cm-editor .cm-dropCursor {
   border-left-color: var(--caret) !important;
@@ -1823,6 +1836,8 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
 }
 .vp-html:hover .vp-html-badge { opacity: 1; }
 .cm-line.vp-html-source {
+  /* Match the code block's 1em inset at its 0.88em font size. */
+  padding-inline: 0.88em;
   background: color-mix(in srgb, var(--code) 78%, transparent);
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--line) 75%, transparent),
     inset -1px 0 0 color-mix(in srgb, var(--line) 75%, transparent);
@@ -2043,15 +2058,13 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   background: color-mix(in srgb, var(--ink) 5%, var(--paper));
   font-weight: 600;
 }
-:is(.vp-table-wrap, .preview-pane .md-table-wrap):has(tbody tr:nth-child(15)) {
-  max-height: 68vh;
-  overflow: auto;
-  scroll-padding-top: 3em;
+/* Long tables scroll with the document. Only wide tables need a local rail. */
+:is(.vp-table-wrap, .preview-pane .md-table-wrap) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
-:is(.vp-table-wrap, .preview-pane .md-table-wrap) thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+:is(.vp-table-wrap, .preview-pane .md-table-wrap)::-webkit-scrollbar {
+  height: 6px;
 }
 .vp-table-wrap tbody tr:hover > td:not(.is-editing, .is-cell-on) {
   background: color-mix(in srgb, var(--ink) 4%, var(--paper));
@@ -2987,8 +3000,12 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   overflow: hidden;
   /* No enter animation — palette is keyboard-opened many times a day */
 }
+@media (max-width: 600px) {
+  .palette .palette-tabs kbd { display: none; }
+}
 .palette-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 10px 10px 0;
 }
@@ -3997,7 +4014,16 @@ button.dialog-close { width: 28px; height: 28px; flex: none; padding: 0; }
 
 .space-row { display: flex; align-items: center; gap: 4px; }
 .space-row > :first-child { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.space-links .space-row button { width: 28px; justify-content: center; }
+.space-links .space-row { padding-left: 5px; margin-bottom: 3px; }
+.space-links .space-row button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.space-links > button { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .space-links { flex: none; max-height: 35vh; overflow: auto; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 13px; }
 .space-links button { display: block; width: 100%; border: 0; background: none; color: inherit; text-align: left; padding: 5px; border-radius: 5px; }
 .space-links button:hover { background: var(--accent-soft); }
