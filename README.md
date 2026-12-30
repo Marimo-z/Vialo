@@ -54,7 +54,8 @@ On Windows, run the installer. On macOS, open the disk image and drag Vialo into
 | Formatting | Tables, task lists, drag-and-drop images, and relative image paths |
 | Technical writing | Syntax highlighting, KaTeX equations, and Mermaid diagrams |
 | Workspace | Local folders, tabs, quick open, and navigation between editing positions |
-| Linked notes | YAML front matter, favorites, tags, relative link completion, and backlinks |
+| Workspaces | Pin folders, switch between sessions, and recover drafts and deleted-note history |
+| Linked notes | YAML front matter, searchable tags, relative link completion, and on-demand backlinks |
 | Full-text search | Folder filters, case sensitivity, and regular expressions, including unsaved edits |
 | Export | HTML, searchable PDF with page preview, and system printing |
 

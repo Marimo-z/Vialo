@@ -6,6 +6,16 @@
 
 [Back to README](README.md) · [Downloads and checksums](#downloads)
 
+<a id="v160"></a>
+## Vialo 1.6.0 · Unreleased
+
+- Restore the active note first, open other saved tabs on demand, and remember expanded folders and tree position. Locate offline workspaces from the switcher.
+- Load history lists in batches and protect checkpoints with independent temporary files.
+- Pin folders and switch workspaces from the sidebar. Keep tabs, reading positions and drafts per workspace. External files open in the current workspace.
+- Use the file menu to view backlinks on demand. Tags stay in Markdown and legacy favorites remain accessible in the folder menu.
+- Move files and folders to the system trash only. Review local snapshots and restore history as a draft from Preferences → Files.
+- The Windows portable ZIP continues to share the current user's settings and local data with the installed app.
+
 <a id="v150"></a>
 
 ## Vialo 1.5.0 · Windows x64 / macOS Universal
