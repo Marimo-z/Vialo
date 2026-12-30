@@ -171,28 +171,23 @@ pub fn resolve_allowed(roots: &[PathBuf], candidate: &Path) -> Result<PathBuf, S
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "bad-path".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    let mut temporary_name = path
-        .file_name()
-        .ok_or_else(|| "bad-path".to_string())?
-        .to_os_string();
-    temporary_name.push(".vialo-tmp");
-    let temporary = path.with_file_name(temporary_name);
-    let result = (|| -> Result<(), String> {
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&temporary)
-            .map_err(|error| error.to_string())?;
-        file.write_all(bytes).map_err(|error| error.to_string())?;
-        file.sync_all().map_err(|error| error.to_string())?;
-        drop(file);
-        replace_file(&temporary, path).map_err(|error| error.to_string())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+    // Each writer owns its temporary name. A stale file from a crash (or
+    // another process) must never be truncated or committed by this writer.
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".vialo-")
+        .suffix(".vialo-tmp")
+        .make_in(parent, |name| OpenOptions::new().create_new(true).write(true).open(name))
+        .map_err(|e| e.to_string())?;
+    tmp.write_all(bytes).map_err(|e| e.to_string())?;
+    tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+    let pending = tmp.into_temp_path();
+    replace_file(&pending, path).map_err(|e| e.to_string())?;
+    // Persist the renamed directory entry where the filesystem supports it.
+    #[cfg(unix)]
+    if let Ok(directory) = fs::File::open(parent) {
+        let _ = directory.sync_all();
     }
-    result
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -768,6 +763,17 @@ mod tests {
         assert_eq!(strip_bom("\u{feff}hello"), "hello");
         assert!(decode_utf8(&[0xFF, 0xFE, 0x61, 0x00]).is_err());
         assert_eq!(decode_utf8(&[0xEF, 0xBB, 0xBF, b'h', b'i']).unwrap(), "hi");
+    }
+
+    #[test]
+    fn stale_temporary_file_is_not_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let stale = dir.path().join("note.md.vialo-tmp");
+        fs::write(&stale, b"interrupted").unwrap();
+        let file = dir.path().join("note.md");
+        atomic_write(&file, b"committed").unwrap();
+        assert_eq!(fs::read(file).unwrap(), b"committed");
+        assert_eq!(fs::read(stale).unwrap(), b"interrupted");
     }
 
     #[test]
