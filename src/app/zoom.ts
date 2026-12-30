@@ -1,3 +1,4 @@
+import { storePreference } from "../shared/portable"
 import { getCurrentWebview } from "@tauri-apps/api/webview"
 import { create } from "zustand"
 import { t } from "../shared/i18n"
@@ -43,7 +44,7 @@ async function syncZoom() {
       const target = useZoom.getState().percent
       await getCurrentWebview().setZoom(target / 100)
       applied = target
-      try { localStorage.setItem(storageKey, String(target)) } catch { /* Session only. */ }
+      try { storePreference(storageKey, String(target)) } catch { /* Session only. */ }
     }
   } catch {
     useZoom.setState({ percent: applied })

@@ -1,3 +1,4 @@
+import { storePreference } from "../../shared/portable"
 const key = "vialo.translation.language"
 
 // Missing follows the operating system. An explicit empty value means manual entry.
@@ -17,6 +18,6 @@ export function translationTarget() {
 }
 
 export function saveTranslationLanguage(value: string | null) {
-  if (value === null) localStorage.removeItem(key)
-  else localStorage.setItem(key, value.trim())
+  if (value === null) storePreference(key, null)
+  else storePreference(key, value.trim())
 }

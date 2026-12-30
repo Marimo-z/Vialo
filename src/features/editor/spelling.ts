@@ -1,3 +1,4 @@
+import { storePreference } from "../../shared/portable"
 import { invoke } from "@tauri-apps/api/core"
 import { syntaxTree } from "@codemirror/language"
 import { StateEffect, StateField, type EditorState } from "@codemirror/state"
@@ -41,7 +42,7 @@ export async function loadDictionaries() {
 
 export function chooseDictionary(language: string) {
   useDictionary.setState({ language })
-  localStorage.setItem(key, language)
+  storePreference(key, language)
 }
 
 type Ignore = { from: number; to: number; word: string; scope: "once" | "document" | "personal" }
@@ -69,7 +70,7 @@ export const spellingExceptions = StateField.define<Ignore[]>({
 })
 
 function saveWords(personal: string[]) {
-  localStorage.setItem(personalKey, JSON.stringify(personal))
+  storePreference(personalKey, JSON.stringify(personal))
   useDictionary.setState({ personal })
 }
 

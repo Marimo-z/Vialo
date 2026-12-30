@@ -39,6 +39,18 @@ pub struct AiConfig {
     pub prompts: HashMap<String, String>,
 }
 
+// A portable session never queries the host keyring. Keep keys bound to
+// their original provider and endpoint even if the on-disk file changes.
+static SESSION: Mutex<Option<AiConfig>> = Mutex::new(None);
+
+fn without_keys(config: &AiConfig) -> AiConfig {
+    let mut disk = config.clone();
+    for provider in &mut disk.providers {
+        provider.api_key.clear();
+    }
+    disk
+}
+
 const KEYRING_SERVICE: &str = "app.vialo.desktop";
 
 fn ai_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -46,6 +58,7 @@ fn ai_path(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_config_dir()
         .map_err(|error| error.to_string())?;
+    crate::portable::check(&directory)?;
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     Ok(directory.join("ai.json"))
 }
@@ -195,6 +208,13 @@ fn write_disk(path: &std::path::Path, config: &AiConfig) -> Result<(), String> {
 pub fn load(app: &AppHandle) -> Result<AiConfig, String> {
     let _guard = ai_lock().lock().map_err(|_| "lock".to_string())?;
     let path = ai_path(app)?;
+    if crate::portable::enabled() {
+        let mut session = SESSION.lock().map_err(|_| "lock")?;
+        if let Some(config) = &*session { return Ok(config.clone()); }
+        let disk = without_keys(&read_raw(&path)?);
+        *session = Some(disk.clone());
+        return Ok(disk);
+    }
     if !path.exists() {
         return Ok(AiConfig::default());
     }
@@ -208,8 +228,14 @@ pub fn load(app: &AppHandle) -> Result<AiConfig, String> {
 pub fn store(app: &AppHandle, config: &AiConfig) -> Result<(), String> {
     let _guard = ai_lock().lock().map_err(|_| "lock".to_string())?;
     let path = ai_path(app)?;
-    let previous = read_raw(&path)?;
     let next = normalize(config);
+    if crate::portable::enabled() {
+        let disk = serde_json::to_vec_pretty(&without_keys(&next)).map_err(|e| e.to_string())?;
+        files::atomic_write(&path, &disk)?;
+        *SESSION.lock().map_err(|_| "lock")? = Some(next);
+        return Ok(());
+    }
+    let previous = read_raw(&path)?;
     sync_keyring(&previous, &next);
     write_disk(&path, &next)
 }
@@ -222,4 +248,20 @@ pub fn active_provider(app: &AppHandle) -> Result<Option<AiProvider>, String> {
         }
     }
     Ok(config.providers.into_iter().next())
+}
+
+#[cfg(test)]
+mod portable_tests {
+    use super::*;
+    #[test]
+    fn removing_keys_keeps_the_session_and_model_intact() {
+        let config: AiConfig = serde_json::from_value(serde_json::json!({
+            "providers":[{"id":"one","preset":"custom","name":"test","model":"demo",
+                "baseUrl":"https://example.org","apiKey":"test-session-secret"}]
+        })).unwrap();
+        let saved = without_keys(&config);
+        assert!(!serde_json::to_string(&saved).unwrap().contains("test-session-secret"));
+        assert_eq!(config.providers[0].api_key, "test-session-secret");
+        assert_eq!(saved.providers[0].model, "demo");
+    }
 }

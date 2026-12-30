@@ -562,6 +562,7 @@ fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_config_dir()
         .map_err(|error| error.to_string())?;
+    crate::portable::check(&directory)?;
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     Ok(directory)
 }
@@ -582,11 +583,18 @@ fn read_json<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {
     let Ok(bytes) = fs::read(path) else {
         return T::default();
     };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+    crate::portable::decode(&bytes).unwrap_or_default()
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let json = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
+    let json = if crate::portable::enabled() {
+        crate::portable::encode(value)
+    } else {
+        serde_json::to_vec_pretty(value)
+    }.map_err(|error| error.to_string())?;
+    if crate::portable::enabled() && fs::read(path).is_ok_and(|saved| saved == json) {
+        return Ok(());
+    }
     files::atomic_write(path, &json)
 }
 
@@ -614,7 +622,7 @@ fn reset_typography(prefs: &mut Preferences) {
 fn load_preferences(path: &Path) -> Result<Preferences, String> {
     // Never persist fallback defaults over a file we could not read.
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    let mut prefs: Preferences = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut prefs: Preferences = crate::portable::decode(&bytes).map_err(|e| e.to_string())?;
     if prefs.typography_version < TYPOGRAPHY_VERSION {
         reset_typography(&mut prefs);
         write_json(path, &prefs)?;
@@ -633,7 +641,7 @@ fn load_files(prefs_path: &Path, session_file: &Path, legacy: &Path) -> Result<S
     if !prefs_path.exists() {
         if legacy.exists() {
             let bytes = fs::read(legacy).map_err(|e| e.to_string())?;
-            let settings: Settings = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            let settings: Settings = crate::portable::decode(&bytes).map_err(|e| e.to_string())?;
             let (mut prefs, session) = split(&settings);
             reset_typography(&mut prefs);
             write_json(session_file, &session)?;
@@ -645,7 +653,7 @@ fn load_files(prefs_path: &Path, session_file: &Path, legacy: &Path) -> Result<S
     // Back up the split files before any preference migration can rewrite them.
     for file in [prefs_path, session_file] {
         let backup = file.with_extension("json.pre-1.6");
-        if file.exists() && !backup.exists() {
+        if !crate::portable::enabled() && file.exists() && !backup.exists() {
             files::atomic_write(&backup, &fs::read(file).map_err(|e| e.to_string())?)?;
         }
     }

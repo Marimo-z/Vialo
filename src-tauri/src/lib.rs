@@ -11,6 +11,7 @@ mod recovery;
 mod recycle;
 mod spaces;
 mod pdf;
+mod portable;
 mod settings;
 mod fonts;
 mod state;
@@ -22,6 +23,18 @@ use state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(windows)]
+    let cache = match portable::windows::configure(context.config_mut()) {
+        Ok(cache) => cache,
+        Err(error) => {
+            portable::windows::alert(&format!("便携版启动失败，请检查 U 盘写入权限、可用空间和运行环境。\nPortable startup failed. Check drive permissions, space and runtime.\n{error}"));
+            return;
+        }
+    };
+    #[cfg(windows)]
+    let webview_dir = cache.as_ref().map(|c| c.path.join("WebView"));
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -40,7 +53,14 @@ pub fn run() {
         .manage(open_files::PendingOpenFiles::default())
         .manage(open_files::PendingDrop::default())
         .on_window_event(open_files::handle_drop)
-        .setup(|#[allow(unused_variables)] app| {
+        .setup(move |#[allow(unused_variables)] app| {
+            #[cfg(windows)]
+            if let Some(dir) = webview_dir {
+                tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                    .initialization_script("window.__VIALO_PORTABLE__ = true;")
+                    .data_directory(dir)
+                    .build()?;
+            }
             #[cfg(any(windows, target_os = "linux"))]
             {
                 let files = open_files::collect_cli_files();
@@ -49,6 +69,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            portable::portable_preferences,
             fonts::system_fonts,
             update::available_update,
             recovery::checkpoint_draft,
@@ -103,8 +124,19 @@ pub fn run() {
             commands::read_custom_theme,
             open_files::take_pending_open_files,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while running Vialo");
+        .build(context);
+    #[cfg(windows)]
+    if let Err(error) = &app {
+        portable::windows::alert(&error.to_string());
+        return;
+    }
+    let app = app.expect("error while running Vialo");
+    #[cfg(windows)]
+    if let Some(cache) = cache {
+        let status = app.run_return(|_, _| {});
+        drop(cache);
+        std::process::exit(status);
+    }
 
     app.run(|#[allow(unused_variables)] app_handle, #[allow(unused_variables)] event| {
         #[cfg(any(target_os = "macos", target_os = "ios"))]

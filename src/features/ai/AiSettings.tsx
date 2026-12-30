@@ -1,3 +1,4 @@
+import { portable } from "../../shared/portable"
 import { CloseButton } from "../../shared/ui/CloseButton"
 import { saveTranslationLanguage, systemLanguage, translationPreference } from "./translation"
 import { Select } from "../../shared/ui/Select"
@@ -198,7 +199,7 @@ function AiModelDialog({
             <input onChange={(event) => onChange({ ...draft, baseUrl: event.target.value })} value={draft.baseUrl} />
           </label>
           <label>
-            <span>{t("aiProviderApiKey")}</span>
+            <span>{t("aiProviderApiKey")}{portable && " · " + t("sessionKey")}</span>
             <input
               onChange={(event) => onChange({ ...draft, apiKey: event.target.value })}
               placeholder={vendor.needsKey ? undefined : t("aiKeyOptional")}
