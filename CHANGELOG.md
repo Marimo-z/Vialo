@@ -7,14 +7,21 @@
 [Back to README](README.md) · [Downloads and checksums](#downloads)
 
 <a id="v160"></a>
-## Vialo 1.6.0 · Unreleased
+## Vialo 1.6.0 · Windows x64
 
+- Drag a file, image or folder into another folder in the same workspace. Before moving or renaming, review affected Markdown links and choose to update them, keep them unchanged or cancel. Dropping an image into the editor still inserts it.
+- Copy links relative to the active Markdown document from the tree or tabs, close tabs to the left and find images in Quick Open when visible in the tree.
+- Switch pinned workspaces with Ctrl/Cmd + Shift + L and go to a line with Ctrl/Cmd + G. Aligned HTML source padding with code blocks, serialized workspace writes and improved draft recovery after deletion.
 - Restore the active note first, open other saved tabs on demand, and remember expanded folders and tree position. Locate offline workspaces from the switcher.
 - Load history lists in batches and protect checkpoints with independent temporary files.
 - Pin folders and switch workspaces from the sidebar. Keep tabs, reading positions and drafts per workspace. External files open in the current workspace.
 - Use the file menu to view backlinks on demand. Tags stay in Markdown and legacy favorites remain accessible in the folder menu.
 - Move files and folders to the system trash only. Review local snapshots and restore history as a draft from Preferences → Files.
-- The Windows portable ZIP continues to share the current user's settings and local data with the installed app.
+- Windows portable mode isolates profiles and instances, follows USB drive-letter changes and supports an optional offline WebView2 runtime. AI keys last for the session. Temporary caches are cleaned up on normal exit.
+- Stabilized the editor scrollbar. Long tables scroll with the document and wide tables still scroll horizontally.
+- Simplified file context menus, refined the backlinks panel and aligned shortcuts across menus with arrow-key navigation.
+
+The macOS build will follow separately. [SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-SHA256SUMS.txt)
 
 <a id="v150"></a>
 
@@ -42,6 +49,7 @@
 
 | Release | Published (UTC) | Highlights |
 | --- | --- | --- |
+| [1.6.0](#v160) | 2026-12-30 | Independent workspaces, drag-and-drop moves, link updates and USB mode |
 | [1.5.0](#v150) | 2026-12-29 | PDF preview, custom fonts, structured paste and code editing |
 | [1.4.0](#v140) | 2026-12-26 | Version comparison, English spelling and table editing |
 | [1.3.0](#v130) | 2026-12-21 | Translation, navigation and conflict review |
@@ -135,6 +143,8 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
+| [Vialo_1.6.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) | `69c43dcaa96d272d010f17596878390ba752b3f939f454dc926aff343a7aedb6` |
+| [Vialo_1.6.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) | `ca60c9c3735b0fc8b915b4e07f438b11e10cfe25bbd57f81e89d1435a139102b` |
 | [Vialo_1.5.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) | `2633decbb173fa5a5be16e43f3564b48b8a43fc7cbc907dda88ce40388f66c53` |
 | [Vialo_1.5.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) | `de3b3474f872706ec3a149dd4b6d34fd35541ad32d3dfce8031b9b6c01686c94` |
 | [Vialo_1.5.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) | `5a1ac753f1ba3db8f75f677da2135e4f75940ddd17ef54f7372b11fa2a967721` |

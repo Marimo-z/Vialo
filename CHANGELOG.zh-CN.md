@@ -7,14 +7,21 @@
 [返回项目说明](README.zh-CN.md) · [安装包与校验值](#downloads)
 
 <a id="v160"></a>
-## Vialo 1.6.0 · 尚未发布
+## Vialo 1.6.0 · Windows x64
 
+- 在文件树内拖动单个文件、图片或文件夹到其他目录。移动或重命名前检查 Markdown 引用，可更新、保留原引用或取消。拖图片到正文仍然插入图片。
+- 文件树和标签页可复制相对于当前 Markdown 文档的链接，标签页可关闭左侧标签。快速打开支持按设置显示图片。
+- 使用 Ctrl/Cmd + Shift + L 切换固定工作区，Ctrl/Cmd + G 跳转到指定行。调整 HTML 源码内边距，改善工作区保存顺序和删除后的草稿恢复。
 - 优先恢复当前文章，其他已保存标签按需读取。记忆目录展开状态与滚动位置，支持直接重新定位离线工作区。
 - 历史列表分批显示，草稿与文件写入使用独立临时文件。
 - 从侧栏固定和切换工作区，分别保留标签页、阅读位置及草稿。外部文件在当前工作区打开。
 - 文件右键按需查看引用。标签保留在 Markdown 中，旧版收藏可从目录菜单查阅。
 - 文件和目录仅移入系统回收站或废纸篓。在「偏好设置 → 文件 → 本地存储」查看快照并将历史恢复为草稿。
-- Windows 免安装版继续与安装版共用当前用户的设置和本地数据。
+- Windows 便携版支持独立数据和实例、U 盘盘符变化及可选离线 WebView2。AI 密钥仅在本次会话使用。正常退出时清理本机临时缓存。
+- 正文滚动条更稳定，长表格随正文滚动，宽表格仍可横向滚动。
+- 精简文件右键菜单，调整引用面板布局，统一顶栏菜单的快捷键对齐和方向键导航。
+
+macOS 版稍后补充。 [SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-SHA256SUMS.txt)
 
 <a id="v150"></a>
 
@@ -42,6 +49,7 @@
 
 | 版本 | 首发日期 (UTC) | 主要变化 |
 | --- | --- | --- |
+| [1.6.0](#v160) | 2026-12-30 | 独立工作区、文件拖动与链接更新、U 盘便携模式 |
 | [1.5.0](#v150) | 2026-12-29 | PDF 分页预览、自定义字体、结构化粘贴与代码编辑 |
 | [1.4.0](#v140) | 2026-12-26 | 版本对比、英文拼写检查与表格编辑 |
 | [1.3.0](#v130) | 2026-12-21 | 选区翻译、编辑导航与冲突对比 |
@@ -137,6 +145,8 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.6.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) | `69c43dcaa96d272d010f17596878390ba752b3f939f454dc926aff343a7aedb6` |
+| [Vialo_1.6.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) | `ca60c9c3735b0fc8b915b4e07f438b11e10cfe25bbd57f81e89d1435a139102b` |
 | [Vialo_1.5.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) | `2633decbb173fa5a5be16e43f3564b48b8a43fc7cbc907dda88ce40388f66c53` |
 | [Vialo_1.5.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) | `de3b3474f872706ec3a149dd4b6d34fd35541ad32d3dfce8031b9b6c01686c94` |
 | [Vialo_1.5.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) | `5a1ac753f1ba3db8f75f677da2135e4f75940ddd17ef54f7372b11fa2a967721` |

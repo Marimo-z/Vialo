@@ -33,12 +33,12 @@
 
 ## Installation
 
-**Vialo 1.5.0** · [Checksums](CHANGELOG.md#downloads) · [All releases](https://github.com/Marimo-z/Vialo/releases)
+**Vialo 1.6.0** · [Checksums](CHANGELOG.md#downloads) · [All releases](https://github.com/Marimo-z/Vialo/releases)
 
 | Platform | Architecture | Installer |
 | --- | --- | --- |
-| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) · [Portable ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) |
-| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) · [Portable ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) |
+| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) · 1.6.0 coming later |
 
 On Windows, run the installer. On macOS, open the disk image and drag Vialo into Applications.
 
@@ -47,19 +47,21 @@ On Windows, run the installer. On macOS, open the disk image and drag Vialo into
 
 ## Features
 
+Drag files and folders in the tree and review Markdown link updates before moving them. Press Ctrl + Shift + L to switch workspaces or Ctrl + G to jump to a line.
+
 | Area | Capabilities |
 | --- | --- |
 | Editing | Live preview, source mode, and split view with synchronized scrolling |
 | Long-form writing | Document outline, focus mode, typewriter mode, and word counts |
 | Formatting | Tables, task lists, drag-and-drop images, and relative image paths |
 | Technical writing | Syntax highlighting, KaTeX equations, and Mermaid diagrams |
-| Workspace | Local folders, tabs, quick open, and navigation between editing positions |
+| Navigation | Local folders, tabs, quick open, and navigation between editing positions |
 | Workspaces | Pin folders, switch between sessions, and recover drafts and deleted-note history |
 | Linked notes | YAML front matter, searchable tags, relative link completion, and on-demand backlinks |
 | Full-text search | Folder filters, case sensitivity, and regular expressions, including unsaved edits |
 | Export | HTML, searchable PDF with page preview, and system printing |
 
-### Editing and exporting in 1.5.0
+### Editing and exporting
 
 - Click the marker beside the first line of a paragraph or heading to switch between body text and heading levels 1–6. Pasted content keeps supported headings, lists and tables while adopting editor typography.
 - In Preferences → Appearance, choose a system font or import a TTF or OTF file. Body font settings apply to all documents.
@@ -78,7 +80,13 @@ Connect a model in **Preferences → AI Settings** to translate selections, revi
 
 ## Data and privacy
 
-Editing, search, and version recovery run locally. AI requests send your instructions, selected text, and attached excerpts to your chosen provider. API keys stay in the system keychain.
+Editing, search, and version recovery run locally. AI requests send your instructions, selected text, and attached excerpts to your chosen provider. The installed edition uses the system keychain. Windows portable mode in 1.6.0 keeps AI keys in memory for the session.
+
+### Windows USB mode (1.6.0)
+
+Extract the full 1.6.0 ZIP to a writable drive and keep `portable.flag` next to `Vialo.exe`. Settings, drafts, history and workspaces live in a separate `data/` folder. Keep notes in their own folder on the same drive. Workspace records follow drive-letter changes. Absolute paths in Markdown are unchanged.
+
+Vialo prefers the system WebView2. For offline PCs without it, extract [Microsoft's x64 Fixed Version](https://developer.microsoft.com/microsoft-edge/webview2/) into `runtime/`. The host needs writable temporary storage. A crash can leave caches behind. Back up and retain `data/` and your notes when upgrading. Exit before safely ejecting. See the [portable guide](scripts/windows-portable/README.txt).
 
 ## Appearance and languages
 

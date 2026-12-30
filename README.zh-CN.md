@@ -33,12 +33,12 @@
 
 ## 下载与安装
 
-**Vialo 1.5.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
+**Vialo 1.6.0** · [安装包校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
-| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-setup.exe) · [免安装 ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_x64-portable.zip) |
-| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) |
+| Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) · [免安装 ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) |
+| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) · 1.6.0 稍后补充 |
 
 Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vialo 拖入「应用程序」。
 
@@ -47,19 +47,21 @@ Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vi
 
 ## 核心功能
 
+在文件树内拖动文件或文件夹，移动前可检查并选择是否更新 Markdown 链接。按 Ctrl + Shift + L 切换工作区，按 Ctrl + G 跳转到指定行。
+
 | 场景 | 功能 |
 | --- | --- |
 | 写作 | 即时渲染、源码编辑、分栏预览与双向同步滚动 |
 | 长文 | 章节大纲、专注模式、打字机模式、字数统计 |
 | 排版 | 表格、任务列表、图片拖放与相对路径 |
 | 技术文档 | 代码高亮、KaTeX 公式、Mermaid 图表 |
-| 工作区 | 本地文件夹、多标签页、快速打开、编辑位置回溯 |
+| 导航 | 本地文件夹、多标签页、快速打开、编辑位置回溯 |
 | 工作区 | 固定目录、切换独立会话、恢复草稿及已删除文章的历史 |
 | 文档关联 | YAML 元数据、标签搜索、相对链接补全、按需查看引用 |
 | 全文检索 | 支持目录筛选、区分大小写和正则表达式，涵盖未保存的修改 |
 | 导出 | HTML、可搜索的 PDF 预览与导出、系统打印 |
 
-### 编辑和导出（1.5.0）
+### 编辑和导出
 
 - 点击标题或段落首行左侧的标记，直接切换正文和一至六级标题。从网页或文档粘贴时，保留支持的标题、列表和表格结构，排版跟随编辑器。
 - 在「偏好设置 → 外观」选择系统字体或导入 TTF、OTF 文件。正文字体设置对所有文档生效。
@@ -78,7 +80,13 @@ Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vi
 
 ## 数据与隐私
 
-编辑、检索和版本恢复均在本地完成。使用 AI 功能时，指令、所选正文及引用片段会发送至你指定的服务商。API 密钥保存在系统钥匙串中。
+编辑、检索和版本恢复均在本地完成。使用 AI 功能时，指令、所选正文及引用片段会发送至你指定的服务商。安装版使用系统凭据存储。1.6.0 Windows 便携版仅在当前会话中使用 AI 密钥。
+
+### Windows U 盘便携模式（1.6.0）
+
+1.6.0 便携版需完整解压至可写目录，保留 `Vialo.exe` 旁的 `portable.flag`。设置、草稿、历史和工作区独立保存在 `data/`。把笔记放在同一 U 盘的独立文件夹，使用相对链接。换电脑后可按新盘符恢复工作区，正文中的绝对路径不会被改写。
+
+默认使用系统 WebView2。缺少运行时的离线电脑可提前准备[微软固定版 x64 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，解压到 `runtime/`。电脑需要可写临时空间，异常退出后可能留下缓存。升级前备份并保留 `data/` 和笔记，正常退出后再安全弹出。参阅[便携版说明](scripts/windows-portable/README.txt)。
 
 ## 外观与语言
 
