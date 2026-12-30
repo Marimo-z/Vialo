@@ -5,13 +5,14 @@ import { navigate, trackNavigation } from "./navigation"
 import { api } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { useWorkspace } from "./store"
-import { deleteEntry, changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { activateTab, showRoot, openExternalPath, deleteEntry, changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
   return { ...actual, api: { ...actual.api,
     setTitle: vi.fn(async () => {}), writeNote: vi.fn(async () => {}),
     checkpointDraft: vi.fn(async () => {}), recoverDrafts: vi.fn(async () => []),
+    activateSpace: vi.fn(async () => {}),
     listDir: vi.fn(async () => []), saveNoteAs: vi.fn(), saveSession: vi.fn(async () => {}),
     onOpenFiles: vi.fn(async () => () => {}), takePendingOpenFiles: vi.fn(async () => []),
   } }
@@ -388,4 +389,161 @@ it("keeps unsaved edits and the explicit workspace on a mixed drop", async () =>
   expect(state.activeId).toBe(id)
   expect(documents.get(id)?.text).toBe("draft")
   expect(api.writeNote).not.toHaveBeenCalled()
+})
+
+describe("independent workspaces", () => {
+  function install() {
+    const drafts = new Map<string,import("../../shared/api").Draft>()
+    vi.mocked(api.checkpointDraft).mockImplementation(async (id,draft) => {
+      if (draft) drafts.set(id,draft)
+      else drafts.delete(id)
+    })
+    vi.mocked(api.recoverDrafts).mockImplementation(async ids =>
+      [...drafts].filter(([id]) => !ids || ids.includes(id)).map(([id,draft]) => ({ id, ...draft })))
+    vi.spyOn(api,"spaces").mockImplementation(async update => {
+      const items = useWorkspace.getState().spaces
+      return update ? [...items.filter(s => s.id !== update.id), update] : items
+    })
+    vi.spyOn(api,"readNote").mockResolvedValue({text:"第一稿",lineEnding:"lf"})
+    useWorkspace.setState({root:"C:\\notes",autoSave:false})
+    return drafts
+  }
+
+  it("reads the active tab first, preserving order and loading others only on demand", async () => {
+    install()
+    const first = named()
+    const active = openTabFromNote("C:\\notes\\b.md",{text:"b",lineEnding:"lf"})
+    await showRoot("D:\\other")
+    await showRoot("C:\\notes")
+    expect(api.readNote).toHaveBeenCalledTimes(1)
+    expect(api.readNote).toHaveBeenCalledWith("C:\\notes\\b.md")
+    expect(useWorkspace.getState().tabs.map(t=>t.id)).toEqual([first,active])
+    expect(useWorkspace.getState().activeId).toBe(active)
+    expect(documents.get(first)).toBeUndefined()
+    await activateTab(first)
+    expect(api.readNote).toHaveBeenCalledTimes(2)
+    expect(documents.get(first)?.text).toBe("第一稿")
+    await activateTab(active)
+    await activateTab(first)
+    expect(api.readNote).toHaveBeenCalledTimes(2)
+  })
+
+  it("closes unopened tabs without loading their contents",async()=>{
+    install()
+    named()
+    openTabFromNote("C:\\notes\\later.md",{text:"later",lineEnding:"lf"},false)
+    await showRoot("D:\\other")
+    await showRoot("C:\\notes")
+    expect(api.readNote).toHaveBeenCalledTimes(1)
+    await closeAllTabs()
+    expect(useWorkspace.getState().tabs).toHaveLength(0)
+    expect(api.readNote).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps focus if an older deferred read finishes late",async()=>{
+    install()
+    const first=named()
+    const second=openTabFromNote("C:\\notes\\two.md",{text:"two",lineEnding:"lf"})
+    await showRoot("D:\\other")
+    await showRoot("C:\\notes")
+    let finish!:()=>void
+    vi.mocked(api.readNote).mockImplementationOnce(()=>new Promise(resolve=>{
+      finish=()=>resolve({text:"late",lineEnding:"lf"})
+    }))
+    const load=activateTab(first)
+    await vi.waitFor(()=>expect(finish).toBeDefined())
+    await activateTab(second)
+    finish()
+    await load
+    expect(useWorkspace.getState().activeId).toBe(second)
+    expect(documents.get(first)).toBeUndefined()
+  })
+
+  it("restores expanded folders and scroll without scanning collapsed siblings", async()=>{
+    install()
+    const root="C:\\notes"
+    const path=root+"\\sub"
+    vi.mocked(api.listDir).mockImplementation(async dir=>dir===root ? [
+      {path, name:"sub",isDir:true},{path:root+"\\closed",name:"closed",isDir:true}
+    ]:[])
+    useWorkspace.setState({expanded:{[path]:true}})
+    const aside=document.createElement("aside")
+    aside.id="sidebar-panel"
+    aside.innerHTML='<div class="tree-wrap"></div>'
+    document.body.append(aside)
+    const pane=aside.firstElementChild!
+    try {
+      pane.scrollTop=213
+      await showRoot("D:\\other")
+      pane.scrollTop=0
+      await showRoot(root)
+      await vi.waitFor(()=>expect(pane.scrollTop).toBe(213))
+      expect(useWorkspace.getState().expanded[path]).toBe(true)
+      expect(api.listDir).not.toHaveBeenCalledWith(root+"\\closed")
+    } finally {aside.remove()}
+  })
+
+  it("does not abandon the current workspace when a suspended checkpoint is missing",async()=>{
+    const drafts=install()
+    const first=named()
+    documents.setText(first,"local")
+    await showRoot("D:\\other")
+    drafts.clear()
+    await expect(showRoot("C:\\notes")).rejects.toThrow()
+    expect(useWorkspace.getState().root).toBe("D:\\other")
+  })
+
+  it("round trips dirty and untitled tabs in order without saving the original",async () => {
+    const drafts = install()
+    const first = named()
+    documents.setText(first,"revised")
+    newUntitled()
+    const second = useWorkspace.getState().activeId!
+    documents.setText(second,"scratch")
+    await showRoot("D:\\other")
+    expect(useWorkspace.getState().tabs).toHaveLength(0)
+    expect(documents.get(first)).toBeUndefined()
+    expect(drafts.size).toBe(2)
+    expect(await prepareToQuit()).toBe(true)
+    expect(drafts.size).toBe(2)
+    await showRoot("C:\\notes")
+    expect(useWorkspace.getState().tabs.map(tab=>tab.id)).toEqual([first,second])
+    expect(useWorkspace.getState().activeId).toBe(second)
+    expect(documents.get(first)?.text).toBe("revised")
+    expect(documents.get(second)?.text).toBe("scratch")
+    expect(documents.isDirty(first)).toBe(true)
+    expect(api.writeNote).not.toHaveBeenCalled()
+  })
+  it("keeps a changed disk file separate from a suspended draft",async () => {
+    install()
+    const first=named()
+    documents.setText(first,"local")
+    await showRoot("D:\\other")
+    vi.mocked(api.readNote).mockResolvedValue({text:"external",lineEnding:"lf"})
+    await showRoot("C:\\notes")
+    const tabs=useWorkspace.getState().tabs
+    expect(tabs).toHaveLength(2)
+    expect(documents.get(tabs[0].id)?.text).toBe("external")
+    expect(tabs[1].path).toBeNull()
+    expect(documents.get(tabs[1].id)?.text).toBe("local")
+  })
+  it("stays in the original workspace on a failed checkpoint",async()=>{
+    install()
+    const first=named()
+    documents.setText(first,"local")
+    vi.mocked(api.checkpointDraft).mockRejectedValueOnce(Error("disk-full"))
+    await expect(showRoot("D:\\other")).rejects.toThrow("disk-full")
+    expect(useWorkspace.getState().root).toBe("C:\\notes")
+    expect(documents.get(first)?.text).toBe("local")
+    expect(api.activateSpace).not.toHaveBeenCalled()
+  })
+  it("opens external notes without changing the active workspace",async()=>{
+    install()
+    named()
+    vi.spyOn(api,"openExternalNote").mockResolvedValue({path:"D:\\external.md",root:"D:\\",rootChanged:true,text:"external",lineEnding:"lf"})
+    await openExternalPath("D:\\external.md")
+    expect(useWorkspace.getState().root).toBe("C:\\notes")
+    expect(useWorkspace.getState().tabs).toHaveLength(2)
+    expect(api.activateSpace).not.toHaveBeenCalled()
+  })
 })

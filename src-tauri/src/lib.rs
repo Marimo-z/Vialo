@@ -8,6 +8,8 @@ mod history;
 mod open_files;
 mod resources;
 mod recovery;
+mod recycle;
+mod spaces;
 mod pdf;
 mod settings;
 mod fonts;
@@ -63,12 +65,18 @@ pub fn run() {
             commands::write_note,
             history::note_history,
             history::history_text,
+            history::storage_report,
+            history::stored_text,
+            history::link_history,
+            spaces::offline_spaces,
             history::retry_history,
             history::change_version,
             favorites::workspace_favorites,
             commands::create_entry,
             commands::rename_path,
             commands::delete_path,
+            spaces::spaces,
+            spaces::activate_space,
             commands::reveal_path,
             commands::write_image,
             commands::preview_image,

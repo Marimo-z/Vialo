@@ -16,6 +16,10 @@ import { anchorFromPoint, type MenuAnchor } from "../../shared/lib/placeMenu"
 import { activeReadOnly, useWorkspace, type FileSort, type TreeNode } from "../workspace/store"
 import {
   collectMarkdownFiles,
+  emptySpace,
+  saveSpace,
+  spaceFor,
+  explain,
   copyPath,
   createEntry,
   deleteEntry,
@@ -36,11 +40,10 @@ import {
   updateFileSort,
 } from "../workspace/workspace"
 import { FloatingMenu } from "../../shared/ui/FloatingMenu"
-import { IconPlus } from "../../shared/ui/icons"
+import { IconPlus, IconRefresh } from "../../shared/ui/icons"
 import { IconAi } from "../editor/toolbarIcons"
-import { FavoriteMenuItem } from "../workspace/FavoriteMenuItem"
 import { useFavorites } from "../workspace/favorites"
-import { Knowledge } from "../knowledge/KnowledgePanel"
+import { Backlinks, ownerOf, PanelIcon, WorkspaceItems } from "./WorkspaceItems"
 import { SearchPanel } from "./SearchPanel"
 import { IconTipButton, TipButton } from "../../shared/ui/Tip"
 
@@ -368,9 +371,11 @@ function NewFileItems({ parent, close }: { parent: string | null; close: () => v
 export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) => void; width: number }) {
   const root = useWorkspace((state) => state.root)
   const tree = useWorkspace((state) => state.tree)
-  const saved = useFavorites(root).paths
-  const starred = useMemo(() => new Set(saved.map(path => path.replaceAll("\\", "/").toLowerCase())), [saved])
-  const recent = useWorkspace((state) => state.recentRoots).slice(0, RECENT_FOLDER_LIMIT)
+  const [reference, setReference] = useState<string | null>(null)
+  useEffect(() => setReference(null), [root])
+  const spaces = useWorkspace(state => state.spaces)
+
+  const recent = useWorkspace((state) => state.recentRoots).filter(path => !spaces.some(s => s.pinned && samePath(path, s.root))).slice(0, RECENT_FOLDER_LIMIT)
   const mode = useWorkspace((state) => state.sidebarMode)
   const showImages = useWorkspace(state => state.showImages)
   const filesView = useWorkspace((state) => state.filesView)
@@ -391,7 +396,9 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
   const [follow, setFollow] = useState(() => localStorage.getItem("vialo.follow") !== "off")
   const [locate, setLocate] = useState(0)
   const pendingLocate = useRef(false)
+  const panel = useRef<HTMLDivElement>(null)
   const [footerOpen, setFooterOpen] = useState(false)
+  const saved = useFavorites(footerOpen ? root : null).paths
   const [flatNotes, setFlatNotes] = useState<{ name: string; path: string }[]>([])
   const visibleNodes = useMemo(() => filesView === "tree" && tree?.children
     ? sortNodes(tree.children.filter(node => showImages || node.isDir || !isImage(node.path)), fileSort)
@@ -434,8 +441,34 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
 
   useEffect(() => {
     if (!footerOpen) return
+    const el = panel.current!
+    const trigger = el.closest("aside")?.querySelector<HTMLButtonElement>(".footer-folder")
+    const buttons = () => Array.from(el.querySelectorAll<HTMLButtonElement>("button:enabled"))
+    const first = el.querySelector<HTMLButtonElement>("[aria-current]") ?? el.querySelector<HTMLButtonElement>(".folder-recent") ?? buttons()[0]
+    first?.focus({ preventScroll: true })
+    first?.scrollIntoView?.({ block: "nearest" })
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFooterOpen(false)
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setFooterOpen(false)
+        trigger?.focus()
+        return
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey || !el.contains(event.target as Node)) return
+      const vertical = event.key === "ArrowUp" || event.key === "ArrowDown"
+      const all = buttons().filter(button => !vertical || !button.classList.contains("space-pin"))
+      const active = vertical ? document.activeElement?.closest(".space-row")?.querySelector(".folder-recent") : null
+      const index = all.indexOf((active ?? document.activeElement) as HTMLButtonElement)
+      const next = event.key === "Home" ? 0 : event.key === "End" ? all.length - 1 :
+        event.key === "ArrowDown" || event.key === "ArrowRight" ? index + 1 :
+        event.key === "ArrowUp" || event.key === "ArrowLeft" ? index - 1 : null
+      if (next !== null) {
+        event.preventDefault()
+        all[(next + all.length) % all.length]?.focus()
+      } else if (event.key === "Tab" && index === (event.shiftKey ? 0 : all.length - 1)) {
+        setFooterOpen(false)
+        trigger?.focus()
+      }
     }
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target
@@ -548,7 +581,6 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                         <button className="tree-main" data-path={note.path} data-tip={note.path} data-tip-overflow=".tree-name" onClick={() => void openPath(note.path)} type="button">
                           <FileIcon path={note.path} />
                           <span className="tree-name">{noteTitle(note.path, note.name)}</span>
-                          {starred.has(note.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
                           {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
                         </button>
                       </div>
@@ -566,7 +598,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                 </div>
                 {visibleNodes.length > 0 ? (
                   visibleNodes.map((node, index, list) => (
-                    <TreeRow starred={starred}
+                    <TreeRow
                       options={treeOptions}
                       activePath={path && pathStartsWith(path, node.path) ? path : null}
                       depth={1}
@@ -585,6 +617,13 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
             )
           ) : (
             <div className="recent">
+              {spaces.some(s => s.pinned) && <p className="muted">{t("spacesTitle")}</p>}
+              {spaces.filter(s => s.pinned && !ownerOf(spaces,s.root)).map(space => (
+                <button className="recent-item" key={space.id} onClick={() => void openRecent(space.root)} type="button">
+                  <strong>{baseName(space.root) || space.root}</strong>
+                  <span>{space.root}</span>
+                </button>
+              ))}
               <p className="muted">{t("recent")}</p>
               {recent.map((path) => (
                 <button className="recent-item" key={path} onClick={() => void openRecent(path)} type="button">
@@ -598,7 +637,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </div>
       )}
 
-      {root && <Knowledge key={root} root={root} path={path} />}
+      {root && reference && pathStartsWith(reference, root) && <Backlinks key={reference} root={root} path={reference} close={() => setReference(null)} />}
       <div className="sidebar-footer">
         <div className="footer-side is-left">
           <IconTipButton
@@ -616,14 +655,17 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         </div>
         <TipButton
           className="footer-folder"
+          aria-expanded={footerOpen}
+          aria-controls={footerOpen ? "workspace-panel" : undefined}
+          tipEnabled={!footerOpen}
           onClick={() => {
-            if (!root) {
+            if (!root && !spaces.some(s => s.pinned)) {
               void openFolder()
               return
             }
             setFooterOpen((open) => !open)
           }}
-          tip={root ? t("folderActions") : t("openFolder")}
+          tip={root || spaces.some(s => s.pinned) ? t("folderPanelOps") : t("openFolder")}
         >
           {root ? baseName(root) : t("openFolder")}
         </TipButton>
@@ -680,10 +722,16 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
               >
                 {t("openInNewWindow")}
               </button>
-              {!isImage(menu.path) && <FavoriteMenuItem path={menu.path} close={() => setMenu(null)} />}
+              {!isPlain(menu.path) && <button type="button" onClick={() => { setReference(menu.path); setMenu(null) }}>{t("viewLinks")}</button>}
               <div className="menu-sep" />
             </>
           ) : null}
+          {menu.isDir && root && spaceFor(root)?.pinned && !samePath(menu.path,root) && !spaceFor(menu.path)?.pinned &&
+            <button type="button" onClick={() => {
+              setMenu(null)
+              void saveSpace({ ...(spaceFor(menu.path) ?? emptySpace(menu.path)), pinned: true })
+                .catch(error => useWorkspace.getState().setToast(explain(error)))
+            }}>{t("pinShortcut")}</button>}
           <NewFileItems parent={menu.isDir ? menu.path : parentDir(menu.path)} close={() => setMenu(null)} />
           <button
             onClick={() => {
@@ -801,112 +849,77 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
         <>
           <button
             aria-label={t("cancel")}
-            className="folder-panel-backdrop"
+            className="folder-panel-backdrop" tabIndex={-1}
             onClick={() => setFooterOpen(false)}
             type="button"
           />
-          <div className="menu folder-panel folder-panel-dock origin-bottom">
+          <div ref={panel} id="workspace-panel" role="region" aria-label={t("folderPanelOps")}
+            className="menu folder-panel folder-panel-dock origin-bottom">
             <div className="folder-panel-head">
-              <span>{t("folderPanelOps")}</span>
-              <button
-                aria-label={t("cancel")}
-                className="folder-panel-close"
-                onClick={() => setFooterOpen(false)}
-                type="button"
-              >
-                <IconClose />
-              </button>
+              <strong>{t("folderPanelOps")}</strong>
+              <TipButton tip={t("close")} className="folder-panel-close" onClick={() => {
+                panel.current?.closest("aside")?.querySelector<HTMLButtonElement>(".footer-folder")?.focus()
+                setFooterOpen(false)
+              }}><IconClose /></TipButton>
             </div>
-            <button
-              onClick={() => {
+            <div className="folder-choices">
+              <WorkspaceItems root={root} recent={recent} saved={saved} close={() => setFooterOpen(false)} />
+            </div>
+            <button className="folder-open" type="button" onClick={() => { setFooterOpen(false); void openFolder() }}>
+              <PanelIcon name="open" />{t("openFolderEllipsis")}
+            </button>
+            <div className="folder-tools" role="group" aria-label={t("folderActions")}>
+              <TipButton tip={t("createFile")} disabled={!root} onClick={() => {
                 setFooterOpen(false)
                 if (root) void createEntry(root, false)
-                else void openFolder()
-              }}
-              type="button"
-            >
-              {t("createFile")}
-            </button>
-            <button
-              onClick={() => {
+              }}><PanelIcon name="new" /></TipButton>
+              <TipButton tip={t("search")} disabled={!root} onClick={() => { setFooterOpen(false); openGlobalSearch() }}>
+                <PanelIcon name="search" />
+              </TipButton>
+              <TipButton tip={t("reveal")} disabled={!root} onClick={() => {
                 setFooterOpen(false)
-                openGlobalSearch()
-              }}
-              type="button"
-            >
-              {t("search")}
-            </button>
-            <button
-              disabled={!root}
-              onClick={() => {
-                if (!root) return
+                if (root) void reveal(root)
+              }}><PanelIcon name="reveal" /></TipButton>
+              <TipButton tip={t("refresh")} disabled={!root} onClick={() => {
+                void refreshTree().catch(error => useWorkspace.getState().setToast(explain(error)))
+              }}><IconRefresh /></TipButton>
+              <TipButton tip={t("locateFile")} disabled={!path || !root || !pathStartsWith(path, root)} onClick={() => {
                 setFooterOpen(false)
-                void reveal(root)
-              }}
-              type="button"
-            >
-              {t("reveal")}
-            </button>
-            <button
-              onClick={() => {
-                setFooterOpen(false)
-                void openFolder()
-              }}
-              type="button"
-            >
-              {t("openFolderEllipsis")}
-            </button>
-            <button
-              disabled={!root}
-              onClick={() => {
-                if (!root) return
-                setFooterOpen(false)
-                void refreshTree()
-              }}
-              type="button"
-            >
-              {t("refresh")}
-            </button>
-
-            <div className="menu-sep" />
-
-            <button type="button" disabled={!path || !root || !pathStartsWith(path, root)} onClick={() => {
-              setFooterOpen(false)
-              setSidebarMode("files")
-              pendingLocate.current = true
-              setLocate(n => n + 1)
-            }}>{t("locateFile")}</button>
-            <button type="button" aria-pressed={follow} className={follow ? "is-checked" : undefined} onClick={() => {
+                setSidebarMode("files")
+                pendingLocate.current = true
+                setLocate(n => n + 1)
+              }}><PanelIcon name="locate" /></TipButton>
+            </div>
+            <button type="button" role="switch" aria-checked={follow} className="folder-follow" onClick={() => {
               setFollow(!follow)
               localStorage.setItem("vialo.follow", follow ? "off" : "on")
-            }}>{follow ? "✓ " : ""}{t("followFile")}</button>
-            <div className="menu-sep" />
+            }}><span>{t("followFile")}</span><i aria-hidden="true" /></button>
             <div className="folder-panel-sort">
               <span>{t("folderPanelSort")}</span>
               <div className="folder-panel-sort-icons">
                 <TipButton
-                  className={fileSort.foldersFirst ? "is-on" : undefined}
+                  aria-pressed={fileSort.foldersFirst}
                   onClick={() => updateFileSort((prev) => ({ ...prev, foldersFirst: !prev.foldersFirst }))}
                   tip={t("sortFoldersFirst")}
                 >
                   <IconSortFolders />
                 </TipButton>
                 <TipButton
-                  className={fileSort.reverse ? "is-on" : undefined}
+                  aria-pressed={fileSort.reverse}
                   onClick={() => updateFileSort((prev) => ({ ...prev, reverse: !prev.reverse }))}
                   tip={t("sortReverse")}
                 >
                   <IconSortReverse />
                 </TipButton>
                 <TipButton
-                  className={fileSort.key === "name" ? "is-on" : undefined}
+                  aria-pressed={fileSort.key === "name"}
                   onClick={() => updateFileSort((prev) => ({ ...prev, key: "name" }))}
                   tip={t("sortByName")}
                 >
                   <IconSortName />
                 </TipButton>
                 <TipButton
-                  className={fileSort.key === "title" ? "is-on" : undefined}
+                  aria-pressed={fileSort.key === "title"}
                   onClick={() => updateFileSort((prev) => ({ ...prev, key: "title" }))}
                   tip={t("sortByTitle")}
                 >
@@ -914,31 +927,6 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
                 </TipButton>
               </div>
             </div>
-
-            {recent.length ? (
-              <>
-                <div className="menu-sep" />
-                <div className="menu-label">{t("recentFolders")}</div>
-                {recent.map((path) => {
-                  const current = !!root && samePath(root, path)
-                  return (
-                    <button
-                      className={current ? "folder-recent is-current" : "folder-recent"}
-                      key={path}
-                      onClick={() => {
-                        setFooterOpen(false)
-                        void openRecent(path)
-                      }}
-                      type="button"
-                    >
-                      <FolderIcon />
-                      <span>{baseName(path)}</span>
-                      {current ? <i className="folder-recent-dot" /> : null}
-                    </button>
-                  )
-                })}
-              </>
-            ) : null}
           </div>
         </>
       ) : null}
@@ -950,7 +938,6 @@ const cleanPaths = new Set<string>()
 const rootGuides: boolean[] = []
 const TreeRow = memo(function TreeRow({
   options,
-  starred,
   node,
   depth,
   activePath,
@@ -960,7 +947,6 @@ const TreeRow = memo(function TreeRow({
   onMenu,
 }: {
   options: { fileSort: FileSort; showImages: boolean; expanded: Record<string, boolean> }
-  starred: Set<string>
   node: TreeNode
   depth: number
   activePath: string | null
@@ -1011,14 +997,13 @@ const TreeRow = memo(function TreeRow({
           >
             {node.isDir ? <FolderIcon /> : <FileIcon path={node.path} />}
             <span className="tree-name">{node.isDir ? node.name : noteTitle(node.path, node.name)}</span>
-            {!node.isDir && starred.has(node.path.replaceAll("\\", "/").toLowerCase()) && <span className="tree-star" aria-hidden="true">★</span>}
             {dirty ? <i className="tree-dirty" data-tip={t("unsaved")} /> : null}
           </button>
         </div>
       </div>
       {canExpand && expanded
         ? children.map((child, index) => (
-            <TreeRow starred={starred} options={options}
+            <TreeRow options={options}
               activePath={activePath && pathStartsWith(activePath, child.path) ? activePath : null}
               depth={depth + 1}
               dirtyPaths={dirtyPaths}

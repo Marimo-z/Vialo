@@ -28,7 +28,7 @@ export function trackNavigation() {
     if (!from) return
     recordJump(from.id)
     const path = previous.tabs.find(tab => tab.id === from.id)?.path
-    if (path) state.setTabViews({ ...state.tabViews, [path]: { cursor: from.cursor, scrollTop: from.scrollTop } })
+    if (state.tabs.some(tab => tab.id === from.id)) state.setTabViews({ ...state.tabViews, [path ?? from.id]: { cursor: from.cursor, scrollTop: from.scrollTop } })
   })
 }
 

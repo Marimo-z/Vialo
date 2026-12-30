@@ -405,7 +405,7 @@ class FrontWidget extends WidgetType {
         button.addEventListener("click", event => {
           event.stopPropagation()
           const { root } = useWorkspace.getState()
-          if (root) useWorkspace.setState(state => ({ ...visibleSidebarState(state), tagRequest: { root, tag } }))
+          if (root) useWorkspace.setState(state => ({ ...visibleSidebarState(state), sidebarMode: "search" as const, searchQuery: tag }))
         })
         meta.append(button)
       }

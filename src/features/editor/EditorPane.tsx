@@ -382,7 +382,7 @@ export function EditorPane({
     const path = useWorkspace.getState().tabs.find((tab) => tab.id === id)?.path ?? null
     const key = `${id}:${generation}`
     const shouldRestore = restoredKey.current !== key
-    const viewState = id === GUIDE_ID ? guidePosition(id) : shouldRestore && path ? useWorkspace.getState().tabViews[path] ?? null : null
+    const viewState = id === GUIDE_ID ? guidePosition(id) : shouldRestore ? useWorkspace.getState().tabViews[path ?? id] ?? null : null
     handle.current?.open({
       plain,
       id,

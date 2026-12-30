@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { documents } from "../../shared/docs"
 import { editorBridge } from "./bridge"
 import { applyFrontMatterFields, readFrontMatter, splitTags, type FrontMatterFields } from "./frontmatter"
-import { indexNotes } from "../knowledge/knowledge"
 import { t } from "../../shared/i18n"
 import { useWorkspace } from "../workspace/store"
 
@@ -20,19 +19,11 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
   const root = useWorkspace(state => state.root)
   const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
-  const [indexFailed, setIndexFailed] = useState(false)
-  const [options, setOptions] = useState<string[]>([])
   const [cursor, setCursor] = useState(-1)
-  useEffect(() => {
-    if (!focused || !root) return
-    setIndexFailed(false)
-    setOptions([])
-    let stale = false
-    void indexNotes(root).then(({ notes }) => {
-      if (!stale) setOptions([...new Set(notes.flatMap(note => note.tags))].sort((a, b) => a.localeCompare(b)))
-    }).catch(() => { if (!stale) setIndexFailed(true) })
-    return () => { stale = true }
-  }, [root, focused])
+  // Suggestions come only from open documents. Focusing a field never walks the workspace.
+  const tabs = useWorkspace(state => state.tabs)
+  const options = useMemo(() => focused ? [...new Set(tabs.flatMap(tab =>
+    splitTags(readFrontMatter(documents.get(tab.id)?.text ?? "")?.tags ?? "")))].sort() : [], [focused, tabs])
   const query = draft.trim().toLowerCase()
   const matches = focused && !dismissed && root ? options.filter(tag =>
     !tags.includes(tag) && tag.toLowerCase().includes(query)).slice(0, 6) : []
@@ -71,8 +62,6 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
         onChange={event => { setDismissed(false); setDraft(event.currentTarget.value); setCursor(-1) }}
         onBlur={event => {
           setFocused(false)
-          setIndexFailed(false)
-    setOptions([])
           if (event.currentTarget.value.trim()) add(event.currentTarget.value)
         }}
         onKeyDown={event => {
@@ -94,14 +83,12 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
             remove(tags.length - 1)
           } else if (event.key === "Escape") {
             event.stopPropagation()
-            if (matches.length || indexFailed && !dismissed) { setDismissed(true); setCursor(-1) }
+            if (matches.length) { setDismissed(true); setCursor(-1) }
             else setDraft("")
           }
         }}
       />
     </div>
-    {focused && root && indexFailed && !dismissed &&
-      <div className="fm-options" role="status">{t("indexFailed")}</div>}
     {matches.length > 0 && <div id="fm-options" className="fm-options" role="listbox" aria-label={t("fmTags")} onMouseDown={event => event.preventDefault()}>
       {matches.map((name, i) => <button type="button" role="option" tabIndex={-1}
         id={"fm-option-" + i} key={name} data-tip-overflow="" data-tip={name} aria-selected={cursor === i}

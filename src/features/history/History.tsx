@@ -21,6 +21,8 @@ export function History({ id, path, current }: { id: string; path?: string | nul
   const dialog = useRef<HTMLDialogElement>(null)
   const request = useRef(0)
   const [data, setData] = useState<Snapshot>()
+  const [namedLimit,setNamedLimit] = useState(40)
+  const [autoLimit,setAutoLimit] = useState(40)
   const [selected, select] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -61,6 +63,8 @@ export function History({ id, path, current }: { id: string; path?: string | nul
       setSettings(false)
       setPending(undefined)
       select(time ?? result.named?.[0]?.time ?? result.times[0])
+      setNamedLimit(Math.max(40, result.named?.findIndex(v => v.time === time) + 1 || 0))
+      setAutoLimit(Math.max(40, result.times.indexOf(time ?? -1) + 1))
       setData(result)
     } catch (err) {
       if (seq === request.current) setError(String(err))
@@ -264,16 +268,17 @@ export function History({ id, path, current }: { id: string; path?: string | nul
           <aside ref={list} aria-label={title}>
             <strong>{t("historyNamed")} · {named.length}</strong>
             {named.length > 0 && <div className="history-space">{size}</div>}
-            {named.map(item => <label key={item.time}>
+            {named.slice(0,namedLimit).map(item => <label key={item.time}>
               <input type="radio" name="snapshot" checked={selected === item.time} onClick={() => { if (selected === item.time) showList(false) }} onChange={() => void choose(item.time)} />
               <span className="history-label">
                 <b>{item.title}</b>
                 <small>{day.format(item.time)} · {clock.format(item.time)}</small>
               </span>
             </label>)}
+            {named.length > namedLimit && <button type="button" onClick={() => setNamedLimit(n => n+40)}>{t("loadMore")} · {named.length-namedLimit}</button>}
             <details key={named.length ? "grouped" : "auto"} open={!named.length || times.includes(selected ?? -1)}>
             <summary>{t("historySnapshots")} · {times.length}</summary>
-            {times.map((time, i) => <div key={time}>
+            {times.slice(0,autoLimit).map((time, i) => <div key={time}>
               {(!i || day.format(time) !== day.format(times[i - 1])) && <div className="history-day">{day.format(time)}</div>}
               <label data-tip={new Date(time).toLocaleString(lang)}>
                 <input type="radio" name="snapshot" checked={selected === time} onClick={() => { if (selected === time) showList(false) }} onChange={() => void choose(time)}
@@ -282,6 +287,7 @@ export function History({ id, path, current }: { id: string; path?: string | nul
                 {!i && <small>{t("historyLatest")}</small>}
               </label>
             </div>)}
+            {times.length > autoLimit && <button type="button" onClick={() => setAutoLimit(n => n+40)}>{t("loadMore")} · {times.length-autoLimit}</button>}
             </details>
           </aside>
           <section aria-busy={busy}>

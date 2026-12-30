@@ -19,18 +19,37 @@ pub fn watch_roots(
     })
     .map_err(|error| error.to_string())?;
     for root in roots {
-        watcher
-            .watch(root.as_ref(), RecursiveMode::Recursive)
-            .map_err(|error| error.to_string())?;
+        if root.as_ref().is_file() {
+            let _ = watcher.watch(root.as_ref(), RecursiveMode::NonRecursive);
+        } else {
+            watcher
+                .watch(root.as_ref(), RecursiveMode::Recursive)
+                .map_err(|e| e.to_string())?;
+        }
     }
+    let active = roots.first().map(|r| r.as_ref().to_owned());
     let app = app.clone();
-    std::thread::spawn(move || debounce_loop(rx, app));
+    std::thread::spawn(move || debounce_loop(rx, app, active));
     let mut slot = state.watcher.lock().map_err(|_| "lock".to_string())?;
     *slot = Some(watcher);
     Ok(())
 }
 
-fn debounce_loop(rx: mpsc::Receiver<notify::Result<Event>>, app: AppHandle) {
+fn ignored(path: &Path) -> bool {
+    path.to_string_lossy().ends_with(".vialo-tmp")
+        || path.components().any(|component| {
+            matches!(
+                component.as_os_str().to_string_lossy().as_ref(),
+                ".git" | "node_modules" | "target" | "dist" | ".vialo" | ".trash"
+            )
+        })
+}
+
+fn debounce_loop(
+    rx: mpsc::Receiver<notify::Result<Event>>,
+    app: AppHandle,
+    active: Option<std::path::PathBuf>,
+) {
     let mut pending = Vec::new();
     loop {
         let timeout = if pending.is_empty() {
@@ -40,17 +59,31 @@ fn debounce_loop(rx: mpsc::Receiver<notify::Result<Event>>, app: AppHandle) {
         };
         match rx.recv_timeout(timeout) {
             Ok(Ok(event)) => {
-                for path in event.paths {
-                    let text = path.to_string_lossy();
-                    // Ignore editor temps and heavy/vendor trees; they are not note content.
-                    if text.ends_with(".vialo-tmp")
-                        || path.components().any(|component| {
-                            matches!(
-                                component.as_os_str().to_string_lossy().as_ref(),
-                                ".git" | "node_modules" | "target" | "dist" | ".vialo" | ".trash"
-                            )
-                        })
+                // Only trust a paired OS rename within this watched workspace.
+                // Unpaired notifications, editor replacements and copies must not move history.
+                if let (Some(root), [from, to]) = (&active, event.paths.as_slice()) {
+                    if matches!(
+                        event.kind,
+                        notify::EventKind::Modify(notify::event::ModifyKind::Name(
+                            notify::event::RenameMode::Both
+                        ))
+                    ) && from.starts_with(root)
+                        && to.starts_with(root)
+                        && (to.is_dir()
+                            || (crate::files::editable(from) && crate::files::editable(to)))
+                        && !ignored(from)
+                        && !ignored(to)
+                        && crate::files::resolve_under_root(root, to).is_ok_and(|p| p == *to)
+                        && crate::history::relink(&app, from, to).is_ok()
                     {
+                        let _ = app.emit(
+                            "workspace-move",
+                            [path_string(root), path_string(from), path_string(to)],
+                        );
+                    }
+                }
+                for path in event.paths {
+                    if ignored(&path) {
                         continue;
                     }
                     pending.push(path_string(&path));
@@ -71,6 +104,14 @@ fn debounce_loop(rx: mpsc::Receiver<notify::Result<Event>>, app: AppHandle) {
                 }
                 break;
             }
+        }
+    }
+}
+
+pub fn watch_external(state: &AppState, path: &Path) {
+    if let Ok(mut slot) = state.watcher.lock() {
+        if let Some(watcher) = slot.as_mut() {
+            let _ = watcher.watch(path, RecursiveMode::NonRecursive);
         }
     }
 }

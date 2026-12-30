@@ -11,7 +11,6 @@ use crate::files::{self, BytesDto, DirEntryDto, LineEnding, NoteDto};
 use crate::resources::{write_bundle, Format, ImageEdit};
 use crate::settings::{self, SessionPatch, Settings};
 use crate::state::AppState;
-use crate::watcher;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,7 +68,7 @@ fn owning_root(state: &AppState, path: &Path) -> Result<Option<PathBuf>, String>
         .cloned())
 }
 
-pub(crate) fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn authorize(_app: &AppHandle, state: &AppState, root: &Path) -> Result<PathBuf, String> {
     let canonical = dunce::canonicalize(root).map_err(|error| error.to_string())?;
     if !canonical.is_dir() {
         return Err("not-folder".into());
@@ -80,24 +79,37 @@ pub(crate) fn authorize(app: &AppHandle, state: &AppState, root: &Path) -> Resul
             roots.push(canonical.clone());
         }
     }
-    let roots = state.roots.lock().map_err(|_| "lock".to_string())?.clone();
-    watcher::watch_roots(app, state, &roots)?;
-    settings::remember_root(app, &canonical)?;
     Ok(canonical)
 }
 
 fn place_note(
+    current: Option<&str>,
     app: &AppHandle,
     state: &AppState,
     path: &Path,
 ) -> Result<(PathBuf, PathBuf), String> {
-    let resolved = {
-        let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
-        files::resolve_allowed(&roots, path).ok()
-    };
-    if let Some(resolved) = resolved {
-        let root = owning_root(state, &resolved)?.ok_or_else(|| "outside".to_string())?;
-        return Ok((resolved, root));
+    if let Some(active) = current.map(PathBuf::from) {
+        let mut roots = state.roots.lock().map_err(|_| "lock")?;
+        if roots.contains(&active) {
+            if let Ok(file) = files::resolve_under_root(&active, path) {
+                return Ok((file, active));
+            }
+            // Grant the selected file only. Its parent is not a new workspace.
+            let parent = dunce::canonicalize(path.parent().ok_or("bad-path")?)
+                .map_err(|e| e.to_string())?;
+            let file = parent.join(path.file_name().ok_or("bad-path")?);
+            if file.is_symlink() || file.is_dir() {
+                return Err("bad-path".into());
+            }
+            if !roots.contains(&file) {
+                roots.push(file.clone());
+            }
+            drop(roots);
+            if file.is_file() {
+                crate::watcher::watch_external(state, &file);
+            }
+            return Ok((file, active));
+        }
     }
     let parent = path.parent().ok_or_else(|| "bad-path".to_string())?;
     let root = authorize(app, state, parent)?;
@@ -152,7 +164,7 @@ pub fn open_known_root(
         .map_err(|_| "lock".to_string())?
         .iter()
         .any(|root| root == &canonical);
-    if !already && !settings::is_known_root(&settings, &canonical) {
+    if !already && !settings::is_known_root(&settings, &canonical) && !crate::spaces::pinned(&app,&canonical)? {
         return Err("unknown-root".into());
     }
     let root = authorize(&app, &state, &canonical)?;
@@ -191,7 +203,7 @@ pub async fn pick_markdown_file(
     let Some(picked) = picked else {
         return Ok(None);
     };
-    let (path, root) = place_note(&app, &state, &picked)?;
+    let (path, root) = place_note(current_root.as_deref(), &app, &state, &picked)?;
     if !files::supported(&path) { return Err("unsupported-file".into()); }
     let note = files::read_with_encoding(&path, files::is_markdown(&path), preferred.as_deref(), None)?;
     Ok(Some(OpenedNote {
@@ -221,7 +233,7 @@ pub fn open_external_note(
     if !files::supported(&candidate) {
         return Err("not-markdown".into());
     }
-    let (path, root) = place_note(&app, &state, &candidate)?;
+    let (path, root) = place_note(current_root.as_deref(), &app, &state, &candidate)?;
     if !files::supported(&path) { return Err("unsupported-file".into()); }
     let note = files::read_with_encoding(&path, files::is_markdown(&path), preferred.as_deref(), None)?;
     Ok(OpenedNote {
@@ -329,7 +341,7 @@ pub fn rename_path(
         files::resolve_allowed(&roots, Path::new(&path))?
     };
     if !source.is_dir() && !files::editable(&source) { return Err("readonly".into()); }
-    if owning_root(&state, &source)?.as_deref() == Some(source.as_path()) {
+    if source.is_dir() && owning_root(&state, &source)?.as_deref() == Some(source.as_path()) {
         return Err("bad-name".into());
     }
     let parent = source.parent().ok_or_else(|| "bad-path".to_string())?;
@@ -354,21 +366,20 @@ pub fn rename_path(
 }
 
 #[tauri::command]
-pub fn delete_path(state: State<AppState>, path: String) -> Result<(), String> {
+pub fn delete_path(app: AppHandle, state: State<AppState>, path: String) -> Result<bool, String> {
     let target = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
     };
     if !target.is_dir() && !files::editable(&target) { return Err("readonly".into()); }
-    if owning_root(&state, &target)?.as_deref() == Some(target.as_path()) {
+    if target.is_dir() && owning_root(&state, &target)?.as_deref() == Some(target.as_path()) {
         return Err("bad-name".into());
     }
-    if target.is_dir() {
-        fs::remove_dir_all(&target).map_err(|error| error.to_string())?;
-    } else {
-        fs::remove_file(&target).map_err(|error| error.to_string())?;
+    if target != Path::new(&path) || fs::symlink_metadata(&path).map_err(|e| e.to_string())?.is_symlink() {
+        return Err("bad-path".into());
     }
-    Ok(())
+    let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
+    crate::history::recycle_with_history(&app, &target)
 }
 
 #[tauri::command]
@@ -528,7 +539,7 @@ pub async fn save_note_as(
     };
     // Choosing an output folder must not broaden the sandbox used to read source images.
     let roots = state.roots.lock().map_err(|_| "lock")?.clone();
-    let (path, root) = place_note(&app, &state, &picked)?;
+    let (path, root) = place_note(current_root.as_deref(), &app, &state, &picked)?;
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
     if !files::editable(&path) { return Err("readonly".into()); }
     if text.contains('\0') { return Err("binary-file".into()); }
@@ -547,6 +558,9 @@ pub async fn save_note_as(
         &images,
         Format::Note(LineEnding::parse(&line_ending), encoding.as_deref().unwrap_or("utf8")),
     )?;
+    if !path.starts_with(&root) {
+        crate::watcher::watch_external(&state, &path);
+    }
     Ok(Some(SavedNote {
         image_paths,
         path: files::path_string(&path),

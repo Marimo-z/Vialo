@@ -4,6 +4,7 @@ import { IconRefresh } from "../../shared/ui/icons"
 import { IconTipButton } from "../../shared/ui/Tip"
 import { pdfKey, pdfPreferences, type PdfPreferences } from "../export/pdfPreferences"
 import { FontPicker } from "./FontPicker"
+import { LocalStoragePanel } from "./LocalStoragePanel"
 import { LanguageSettings } from "./LanguageSettings"
 import { CloseButton } from "../../shared/ui/CloseButton"
 import { AiPane } from "../ai/AiSettings"
@@ -113,7 +114,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
     id: "file",
     label: "settingsFile",
-    terms: ["settingsFile", "saveMode", "manualSave", "autoSave", "autoSaveDelay", "lineEnding", "recent", "clearRecent"],
+    terms: ["settingsFile", "saveMode", "manualSave", "autoSave", "autoSaveDelay", "lineEnding", "recent", "clearRecent", "storageTitle"],
   },
   {
     id: "image",
@@ -209,6 +210,7 @@ function FilePane() {
           {t("clearRecent")}
         </button>
       </SettingsActionRow>
+      <LocalStoragePanel />
     </>
   )
 }

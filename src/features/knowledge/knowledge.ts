@@ -43,12 +43,12 @@ export function liveNote(path: string) {
   return tab && documents.get(tab.id)
 }
 
-export async function collectMarkdownFiles(rootPath: string, includeText = false, includeImages = false) {
+export async function collectMarkdownFiles(rootPath: string, includeText = false, includeImages = false, cancelled = () => false) {
   const notes: { name: string; path: string }[] = []
   const skip = new Set([".git", "node_modules", "target", "dist", ".vialo", ".trash"])
   const visited = new Set<string>()
   async function walk(dir: string) {
-    if (visited.has(dir)) return
+    if (cancelled() || visited.has(dir)) return
     visited.add(dir)
     for (const entry of await api.listDir(dir)) {
       if (entry.isDir) {
@@ -72,10 +72,11 @@ export function invalidateIndex(paths?: string[]) {
   }
   if (typeof window !== "undefined") window.dispatchEvent(new Event("vialo-index"))
 }
-export async function indexNotes(root: string) {
+export async function indexNotes(root: string, cancelled = () => false) {
   const notes: IndexedNote[] = [], skipped: string[] = []
-  const files = await collectMarkdownFiles(root)
+  const files = await collectMarkdownFiles(root, false, false, cancelled)
   for (const {path} of files) {
+    if (cancelled()) break
     try {
       const live = liveNote(path)
       let item = cache.get(path)

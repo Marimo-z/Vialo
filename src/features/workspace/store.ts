@@ -6,6 +6,7 @@ import { panelSizes } from "../../shared/lib/panelLayout"
 import type { SearchHit, ContentWidth, LineEndingChoice, LocaleChoice, ThemeChoice } from "../../shared/api"
 
 export type TabInfo = {
+  deferred?: boolean
   encoding?: TextEncoding
   id: string
   path: string | null
@@ -67,7 +68,7 @@ type WorkspaceState = {
   palettes: ThemePalettes
   locale: LocaleChoice
   localeEpoch: number
-  tagRequest: { root: string; tag: string } | null
+  spaces: import("../../shared/api").Space[]
   compactPanels: boolean
   sidebarCollapsed: boolean
   sidebarWidth: number
@@ -201,7 +202,7 @@ export const useWorkspace = create<WorkspaceState>((set) => ({
   palettes: defaultPalettes,
   locale: "system",
   localeEpoch: 0,
-  tagRequest: null,
+  spaces: [],
   compactPanels: false,
   sidebarCollapsed: false,
   sidebarWidth: panelSizes.sidebar.initial,

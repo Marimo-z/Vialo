@@ -33,6 +33,14 @@ export class DraftCheckpoints {
     private reportError: (error: unknown) => void,
   ) {}
 
+  // Inactive checkpoints live on disk. A later quit must not interpret an
+  // unloaded document as a request to discard its recovery file.
+  suspend(id: string) {
+    clearTimeout(this.timers.get(id))
+    this.timers.delete(id)
+    this.known.delete(id)
+  }
+
   restored(id: string) { this.known.add(id) }
 
   changed(id: string) {

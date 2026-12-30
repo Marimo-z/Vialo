@@ -103,6 +103,15 @@ describe("workspace file watcher events", () => {
     expect(useWorkspace.getState().toast).toBeNull()
   })
 
+  it("keeps a pinned workspace and its open notes when a volume goes offline",async()=>{
+    const id=openTabFromNote(path,original,false)
+    useWorkspace.setState({spaces:[{id:"a",root,pinned:true,tabs:[],active:null}]})
+    vi.mocked(api.listDir).mockRejectedValueOnce(new Error("missing-folder"))
+    await onFilesChanged([root])
+    expect(useWorkspace.getState().root).toBe(root)
+    expect(documents.get(id)?.text).toBe("first")
+  })
+
   it("still closes the workspace when the root is actually gone", async () => {
     vi.mocked(api.listDir).mockRejectedValueOnce(new Error("missing-folder"))
 

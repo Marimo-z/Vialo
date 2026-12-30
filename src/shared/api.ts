@@ -7,6 +7,15 @@ import { openUrl } from "@tauri-apps/plugin-opener"
 import type { ImageEdit } from "./lib/noteResources"
 
 export type LineEnding = "lf" | "crlf"
+export type SpaceTab = {
+  id: string; path: string | null; sourceMode: boolean; draft: boolean; baseline?: string
+  view?: { cursor: number; scrollTop: number }
+}
+export type Space = { expanded?: string[]; scroll?: number; id: string; root: string; pinned: boolean; tabs: SpaceTab[]; active: string | null }
+export type StoredVersion = {
+  time: number; path: string; archived: number | null; named: { title: string } | null; size: number; modified: string
+}
+export type StorageReport = { missing: string[]; versions: StoredVersion[]; drafts: number; removed: number; skipped: number; failed: number }
 export type Draft = { encoding?: TextEncoding; text: string; lineEnding: LineEnding; sourcePath: string | null }
 export type LineEndingChoice = "auto" | LineEnding
 export type ThemeChoice = "system" | "light" | "dark"
@@ -215,7 +224,13 @@ export const api = {
   manageLanguage: (id: string, action: "read" | "write" | "folder" | "remove", data?: string) =>
     invoke<string | null>("manage_language", { id, action, data }),
   checkpointDraft: (id: string, draft: Draft | null) => invoke<void>("checkpoint_draft", { id, draft }),
-  recoverDrafts: () => invoke<Array<Draft & { id: string }>>("recover_drafts"),
+  recoverDrafts: (ids?: string[], exclude?: string[]) => invoke<Array<Draft & { id: string }>>("recover_drafts", { ids, exclude }),
+  spaces: (update?: Space) => invoke<Space[]>("spaces", { update }),
+  activateSpace: (path: string) => invoke<void>("activate_space", { path }),
+  storageReport: (clean?: StoredVersion[]) => invoke<StorageReport>("storage_report", { clean }),
+  linkHistory: (from: string, to: string) => invoke<boolean>("link_history", { from, to }),
+  offlineSpaces: (remove?: string[]) => invoke<string[]>("offline_spaces", { remove }),
+  storedText: (time: number) => invoke<string>("stored_text", { time }),
   pickFolder: (title: string) => invoke<string | null>("pick_folder", { title }),
   openKnownRoot: (path: string) => invoke<string>("open_known_root", { path }),
   pickMarkdownFile: (title: string, currentRoot: string | null) =>
@@ -245,7 +260,7 @@ export const api = {
   createEntry: (parent: string, name: string, isDir: boolean, encoding?: TextEncoding) =>
     invoke<string>("create_entry", { parent, name, isDir, encoding }),
   renamePath: (path: string, newName: string) => invoke<[string, boolean]>("rename_path", { path, newName }),
-  deletePath: (path: string) => invoke<void>("delete_path", { path }),
+  deletePath: (path: string) => invoke<boolean | void>("delete_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   writeImage: (notePath: string, bytesB64: string, ext: string) =>
     invoke<string>("write_image", { notePath, bytesB64, ext }),
@@ -278,6 +293,8 @@ export const api = {
   readCustomTheme: () => invoke<string>("read_custom_theme"),
   imageSrc: (path: string) => convertFileSrc(path),
   openExternal: (url: string) => openUrl(url),
+  onSpaceMove: (handler: (root:string,from:string,to:string) => void) =>
+    listen<[string,string,string]>("workspace-move", event => handler(...event.payload)),
   onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),
   isAlwaysOnTop: () => getCurrentWindow().isAlwaysOnTop(),
   setAlwaysOnTop: (enabled: boolean) => getCurrentWindow().setAlwaysOnTop(enabled),

@@ -8,11 +8,10 @@ import { restorePalettes } from "../../themes"
 import { GUIDE_ID, guideContent } from "../../app/guide"
 import { searchRanges } from "../../shared/lib/search"
 import { handleWorkspaceKey } from "./workspaceKeys"
-import { restoreOpenTabs } from "./restoreOpenTabs"
 import { captureQuitPlan } from "./quitPlan"
 import { checkForUpdates } from "../../app/update"
 import { useAiSession } from "../ai/session"
-import { api, errorMessage, isLocaleChoice, type LineEnding, type NoteFile } from "../../shared/api"
+import { api, errorMessage, isLocaleChoice, type LineEnding, type NoteFile, type Space, type Draft } from "../../shared/api"
 import {
   applyCustomTheme,
   applyDocumentLang,
@@ -201,8 +200,178 @@ function activeTab() {
   return state.tabs.find((tab) => tab.id === state.activeId) ?? null
 }
 
-export async function showRoot(root: string) {
-  const entries = await api.listDir(root)
+let switching = false
+export function spaceFor(root: string) {
+  return useWorkspace.getState().spaces.find(item => samePath(item.root, root))
+}
+
+export async function saveSpace(space: Space) {
+  const spaces = await api.spaces(space)
+  useWorkspace.setState({ spaces })
+}
+
+export function emptySpace(root: string): Space {
+  return { id: crypto.randomUUID(), root, pinned: false, tabs: [], active: null }
+}
+
+async function fingerprint(text: string, ending: string) {
+  const bytes = new TextEncoder().encode(ending + "\n" + text)
+  const digest = await crypto.subtle.digest("SHA-256", bytes)
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("")
+}
+
+async function snapshotSpace(root: string, discarded: readonly string[] = []) {
+  const state = useWorkspace.getState()
+  const views = captureActiveView()
+  const current = editorBridge.current
+  const tabs = await Promise.all(state.tabs.filter(tab => tab.id !== GUIDE_ID && (tab.path || !discarded.includes(tab.id))).map(async tab => {
+    const doc = documents.get(tab.id)
+    const draft = !discarded.includes(tab.id) && documents.isDirty(tab.id)
+    const view = tab.id === state.activeId && current?.getDocument?.()?.id === tab.id
+      ? current.getViewState() : views[tab.path ?? tab.id]
+    return { id: tab.id, path: tab.path, sourceMode: tab.sourceMode, draft, view,
+      baseline: draft && tab.path && doc?.savedText != null ? await fingerprint(doc.savedText, doc.savedLineEnding) : undefined }
+  }))
+  const expanded = Object.keys(state.expanded).filter(path => state.expanded[path] && !samePath(path,root) && pathStartsWith(path, root))
+  const scroll = (state.sidebarMode === "files" && state.filesView === "tree"
+    ? document.querySelector<HTMLElement>("#sidebar-panel .tree-wrap")?.scrollTop : undefined) ?? spaceFor(root)?.scroll ?? 0
+  await saveSpace({ ...(spaceFor(root) ?? emptySpace(root)), active: state.activeId, tabs, expanded, scroll })
+}
+
+type Recovered = Draft & { id: string }
+async function resumeSpace(space: Space, drafts: Recovered[], cancelled = () => false) {
+  const views: ReturnType<typeof captureActiveView> = {}
+  for (const tab of space.tabs) if (tab.view) views[tab.path ?? tab.id] = tab.view
+  useWorkspace.getState().setTabViews(views)
+  const active = space.tabs.find(tab => tab.id === space.active) ?? space.tabs[0]
+  const ordered = active ? [active, ...space.tabs.filter(tab => tab !== active)] : []
+  const recovered = new Map(drafts.map(draft => [draft.id,draft]))
+  const deferred: ReturnType<typeof useWorkspace.getState>["tabs"] = []
+  for (const tab of ordered) {
+    if (cancelled()) return
+    const draft = recovered.get(tab.id)
+    const path = tab.path
+    // A deferred tab has no buffer. Never manufacture an empty editable file.
+    if (path && !isImage(path) && !draft && useWorkspace.getState().activeId) {
+      deferred.push({ id: tab.id, path, sourceMode: tab.sourceMode, lineEnding: defaultEnding(), deferred: true })
+      continue
+    }
+    const disk = path && !isImage(path) ? await api.readNote(path).catch(error => {
+      if (!isLikelyMissing(error)) toast(explain(error))
+      return null
+    }) : null
+    if (cancelled()) return
+    if (disk && (disk.large || legacy(disk.encoding))) {
+      useWorkspace.getState().setReady(true)
+      if (!await confirmText(disk) || cancelled()) {
+        if (draft) await restoreDrafts(cancelled, Promise.resolve([draft]))
+        continue
+      }
+    }
+    if (draft && disk && (draft.encoding && disk.encoding && draft.encoding !== disk.encoding || tab.baseline !== await fingerprint(disk.text, disk.lineEnding))) {
+      // Keep both sides of an external edit. The recovered copy has no write target.
+      openTabFromNote(path!, disk, false)
+      await restoreDrafts(cancelled, Promise.resolve([draft]))
+      toast(t("draftConflict"))
+      continue
+    }
+    if (cancelled() || (!draft && !disk && !isImage(path) && (path || tab.draft))) continue
+    if (documents.get(tab.id)) continue
+    const id = tab.id
+    const lineEnding = draft?.lineEnding ?? disk?.lineEnding ?? defaultEnding()
+    documents.create(id, disk?.text ?? draft?.text ?? "", disk?.lineEnding ?? lineEnding, !!draft && !disk)
+    if (draft) {
+      checkpoints.restored(id)
+      if (disk) documents.replace(id, draft.text, lineEnding, false)
+    }
+    const state = useWorkspace.getState()
+    state.setTabs([...state.tabs, { id, path: disk || isImage(path) ? path : null, recoveredFrom: disk ? null : draft?.sourcePath,
+      sourceMode: tab.sourceMode, encoding: draft?.encoding ?? disk?.encoding, lineEnding }])
+    state.setDirty(id, documents.isDirty(id))
+    if (!state.activeId) state.setActive(id)
+  }
+  if (cancelled()) return
+  const state = useWorkspace.getState()
+  const order = new Map(space.tabs.map((tab,index) => [tab.id,index]))
+  state.setTabs([...state.tabs,...deferred].sort((a,b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1)))
+  state.setActive(state.tabs.find(tab => tab.id === space.active)?.id ?? state.activeId)
+  syncWindowTitle()
+}
+
+export async function showRoot(root: string, startup = false) {
+  if (switching) throw Error(t("spaceBusy"))
+  switching = true
+  const previous = useWorkspace.getState().root
+  const changing = !!previous && !samePath(previous, root)
+  try {
+    const entries = await api.listDir(root)
+    const target = spaceFor(root)
+    const restoring = !startup && (changing || (!previous && !useWorkspace.getState().tabs.length))
+    const draftIds = restoring ? target?.tabs.filter(tab => tab.draft).map(tab => tab.id) ?? [] : []
+    const drafts = draftIds.length ? await api.recoverDrafts(draftIds) : []
+    if (draftIds.some(id => !drafts.some(entry => entry.id === id))) throw Error(t("recoveryFailed"))
+    if (changing) {
+      await flushCell()
+      const tabs = useWorkspace.getState().tabs
+      for (const { id } of tabs) clearSaveTimer(id)
+      await Promise.all(tabs.map(({ id }) => documentWrites.settle(id)))
+      const plan = captureQuitPlan()
+      await Promise.all(tabs.map(({ id }) => checkpoints.flush(id)))
+      await snapshotSpace(previous)
+      await api.activateSpace(root)
+      if (tabs !== useWorkspace.getState().tabs || !plan.unchanged() || plan.ids.some(id => !plan.matches(id))) {
+        await api.activateSpace(previous)
+        throw Error(t("recoveryFailed"))
+      }
+      for (const { id } of tabs) {
+        checkpoints.suspend(id)
+        dropTab(id)
+      }
+      closedFiles = []
+      invalidateIndex()
+      useWorkspace.setState({ tabs: [], activeId: null, dirty: {}, tabViews: {}, expanded: {}, docGen: {} })
+    } else {
+      await api.activateSpace(root)
+    }
+    if (changing || !previous) useWorkspace.setState({ expanded: {} })
+    displayRoot(root, entries)
+    if (restoring && target) await resumeSpace(target, drafts)
+    if (restoring) await restoreTree(root,target)
+    if (!startup) persistPreference()
+    syncWindowTitle()
+  } catch (error) {
+    switching = false
+    if (changing) resumeAfterCancelledQuit()
+    throw error
+  } finally {
+    switching = false
+  }
+}
+
+async function restoreTree(root: string, space?: Space) {
+  if (!space) return
+  const expanded = new Set(space.expanded ?? [])
+  async function expand(nodes: TreeNode[]) {
+    for (const node of nodes) {
+      const state = useWorkspace.getState()
+      if (state.root !== root) return
+      if (!node.isDir || !expanded.has(node.path) || state.expanded[node.path] === false) continue
+      const children = node.children ?? await api.listDir(node.path).then(rows => rows.map(toNode)).catch(() => null)
+      if (!children || useWorkspace.getState().root !== root || useWorkspace.getState().expanded[node.path] === false) continue
+      state.updateChildren(node.path, children)
+      state.setExpanded(node.path,true)
+      await expand(children)
+    }
+  }
+  await expand(useWorkspace.getState().tree?.children ?? [])
+  if (space.scroll != null && typeof requestAnimationFrame === "function") requestAnimationFrame(() => {
+    const container = document.querySelector<HTMLElement>("#sidebar-panel .tree-wrap")
+    const state = useWorkspace.getState()
+    if (container && state.root === root && state.filesView === "tree" && state.sidebarMode === "files") container.scrollTop = space.scroll!
+  })
+}
+
+function displayRoot(root: string, entries: Awaited<ReturnType<typeof api.listDir>>) {
   useWorkspace.getState().setRoot(root)
   useWorkspace.getState().setTree({ name: baseName(root), path: root, isDir: true, children: entries.map(toNode) })
   useWorkspace.getState().setExpanded(root, true)
@@ -217,8 +386,9 @@ export async function refreshTree() {
   if (!root) return
   try {
     await reloadDirectory(root)
+    return true
   } catch (error) {
-    if (isLikelyMissing(error)) {
+    if (isLikelyMissing(error) && root === useWorkspace.getState().root) {
       await handleMissingRoot(root)
       return
     }
@@ -246,7 +416,7 @@ async function handleMissingTab(id: string) {
     const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
     useWorkspace.getState().setTabs(tabs)
     if (useWorkspace.getState().activeId === id) {
-      useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+      await activateRemaining(tabs)
     }
     toast(t("missingFile"))
     syncWindowTitle()
@@ -266,7 +436,7 @@ async function handleMissingTab(id: string) {
     const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
     useWorkspace.getState().setTabs(tabs)
     if (useWorkspace.getState().activeId === id) {
-      useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+      await activateRemaining(tabs)
     }
     syncWindowTitle()
     return
@@ -275,6 +445,10 @@ async function handleMissingTab(id: string) {
 }
 
 async function handleMissingRoot(root: string) {
+  if (spaceFor(root)?.pinned) {
+    toast(t("missingFolder"))
+    return
+  }
   forgetRecentRoot(root)
   const doomed = useWorkspace
     .getState()
@@ -285,10 +459,10 @@ async function handleMissingRoot(root: string) {
       dropTab(tab.id)
     }
   }
-  const tabs = useWorkspace.getState().tabs.filter((tab) => !!documents.get(tab.id))
+  const tabs = useWorkspace.getState().tabs.filter((tab) => !!documents.get(tab.id) || tab.deferred && !doomed.includes(tab))
   useWorkspace.getState().setTabs(tabs)
   if (!tabs.some((tab) => tab.id === useWorkspace.getState().activeId)) {
-    useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+    await activateRemaining(tabs)
   }
   useWorkspace.getState().setRoot(null)
   useWorkspace.getState().setTree(null)
@@ -341,6 +515,7 @@ export async function toggleDirectory(node: TreeNode) {
 export function openTabFromNote(path: string, note: NoteFile, focus = true) {
   const existing = useWorkspace.getState().tabs.find((tab) => tab.path && samePath(tab.path, path))
   if (existing) {
+    if (existing.deferred) materialize(existing.id,path,note)
     if (focus) {
       useWorkspace.getState().setActive(existing.id)
       syncWindowTitle()
@@ -386,10 +561,11 @@ export function createPractice() {
   syncWindowTitle()
 }
 
-export function restoreVersion(text: string) {
+export function restoreVersion(text: string, source?: string) {
   newUntitled()
   const state = useWorkspace.getState()
   const id = state.activeId!
+  if (source) state.setTabs(state.tabs.map(tab => tab.id === id ? { ...tab, recoveredFrom: source } : tab))
   documents.setText(id, text)
   state.bumpDoc(id)
   state.setDirty(id, documents.isDirty(id))
@@ -427,7 +603,7 @@ export async function openRecent(path: string) {
     const root = await api.openKnownRoot(path)
     await showRoot(root)
   } catch (error) {
-    if (isLikelyMissing(error)) forgetRecentRoot(path)
+    if (isLikelyMissing(error) && !spaceFor(path)?.pinned) forgetRecentRoot(path)
     toast(explain(error))
   }
 }
@@ -447,7 +623,8 @@ export async function openFile() {
   try {
     const opened = await api.pickMarkdownFile(t("openFile"), useWorkspace.getState().root)
     if (!opened || !await confirmText(opened)) return
-    if (!isViewer(opened.path) && (!useWorkspace.getState().root || opened.rootChanged)) await showRoot(opened.root)
+    if (!await checkOtherDraft(opened.path)) return
+    if (!isViewer(opened.path) && !useWorkspace.getState().root) await showRoot(opened.root)
     openTabFromNote(opened.path, opened, true)
   } catch (error) {
     toast(explain(error))
@@ -465,22 +642,38 @@ export async function openDroppedItems() {
     }
     if (folder) await showRoot(folder)
     if (skipped) toast(t("dropSkipped"))
-    for (const path of notes) await openExternalPath(path, Boolean(folder))
+    for (const path of notes) await openExternalPath(path)
   } catch (error) {
     toast(errorMessage(error) === "multiple-folders" ? t("dropOneFolder") : explain(error))
   }
 }
 
-export async function openExternalPath(path: string, keepRoot = false) {
+export async function openExternalPath(path: string) {
   if (isImage(path)) return openPath(path)
   try {
     const opened = await api.openExternalNote(path, useWorkspace.getState().root)
     if (!await confirmText(opened)) return
-    if (!isViewer(opened.path) && (!useWorkspace.getState().root || (opened.rootChanged && !keepRoot))) await showRoot(opened.root)
+    if (!await checkOtherDraft(opened.path)) return
+    if (!isViewer(opened.path) && !useWorkspace.getState().root) await showRoot(opened.root)
     openTabFromNote(opened.path, opened, true)
   } catch (error) {
     toast(explain(error))
   }
+}
+
+async function checkOtherDraft(path:string) {
+  const { spaces, root } = useWorkspace.getState()
+  const owner = spaces.find(space => (!root || !samePath(space.root,root)) &&
+    space.tabs.some(tab => tab.draft && tab.path && samePath(tab.path,path)))
+  if (!owner) return true
+  const choice = await askDialog({title:t("unsaved"),body:path+"\n"+owner.root,
+    actions:[{id:"cancel",label:t("cancel"),tone:"ghost"},{id:"open",label:t("openFolder"),tone:"primary"}]})
+  if (choice.action === "open") {
+    await openRecent(owner.root)
+    const tab = useWorkspace.getState().tabs.find(tab => tab.path && samePath(tab.path,path))
+    if (tab) await activateTab(tab.id)
+  }
+  return false
 }
 
 async function openExternalPaths(paths: string[]) {
@@ -501,6 +694,7 @@ export async function openPath(path: string) {
       openTabFromNote(path, { text: "", lineEnding: "lf" }, true)
       return
     }
+    if (!await checkOtherDraft(path)) return
     const note = await api.readNote(path)
     if (!await confirmText(note)) return
     openTabFromNote(path, note, true)
@@ -528,6 +722,7 @@ export function openBacklink(path: string, target: string) {
 async function openAtPosition(path: string, locate: (text: string) => number | undefined) {
   try {
     const tab = useWorkspace.getState().tabs.find(item => item.path && samePath(item.path, path))
+    if (!tab && !await checkOtherDraft(path)) return
     const note = tab ? null : await api.readNote(path)
     if (note && !await confirmText(note)) return
     const id = tab?.id ?? openTabFromNote(path, note!, true)
@@ -635,7 +830,7 @@ function clearSaveTimer(id: string) {
 }
 
 function scheduleSave(id: string) {
-  if (pausedSaves.has(id) || !useWorkspace.getState().autoSave) {
+  if (switching || pausedSaves.has(id) || !useWorkspace.getState().autoSave) {
     clearSaveTimer(id)
     setSaveStatus(t("unsaved"), 0, id)
     return
@@ -793,7 +988,7 @@ async function saveAs(id: string, target?: TextEncoding): Promise<boolean> {
     syncWindowTitle()
     await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
     try {
-      if (!state.root || saved.rootChanged) await showRoot(saved.root)
+      if (!state.root) await showRoot(saved.root)
       else await refreshTree()
     } catch (error) { toast(explain(error)) }
     return true
@@ -883,48 +1078,81 @@ export async function closeTab(id: string) {
   const tabs = useWorkspace.getState().tabs.filter((item) => item.id !== id)
   useWorkspace.getState().setTabs(tabs)
   if (useWorkspace.getState().activeId === id) {
-    useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+    await activateRemaining(tabs)
   }
   syncWindowTitle()
   if (id !== GUIDE_ID) await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
   return true
 }
 
-export async function closeOtherTabs(id: string) {
-  for (const tab of [...useWorkspace.getState().tabs]) {
-    if (tab.id === id) continue
-    if (!(await closeTab(tab.id))) break
+// Keep the active buffer until last so bulk close never opens a deferred
+// document that is about to be closed as well.
+async function closeGroup(ids: string[]) {
+  const { activeId } = useWorkspace.getState()
+  if (activeId && ids.includes(activeId)) {
+    ids = [...ids.filter(id => id !== activeId), activeId]
+  }
+  for (const id of ids) {
+    if (!(await closeTab(id))) break
   }
 }
 
+export async function closeOtherTabs(id: string) {
+  await closeGroup(useWorkspace.getState().tabs.filter(tab => tab.id !== id).map(tab => tab.id))
+}
+
 export async function closeTabsToRight(id: string) {
-  const index = useWorkspace.getState().tabs.findIndex((tab) => tab.id === id)
-  if (index < 0) return
-  for (const tab of [...useWorkspace.getState().tabs].slice(index + 1)) {
-    if (!(await closeTab(tab.id))) break
-  }
+  const { tabs } = useWorkspace.getState()
+  const index = tabs.findIndex(tab => tab.id === id)
+  if (index >= 0) await closeGroup(tabs.slice(index + 1).map(tab => tab.id))
 }
 
 export async function closeSavedTabs() {
   const pending = flushCell()
   if (pending) await pending
-  for (const tab of [...useWorkspace.getState().tabs]) {
-    if (documents.isDirty(tab.id)) continue
-    if (!(await closeTab(tab.id))) break
-  }
+  await closeGroup(useWorkspace.getState().tabs.filter(tab => !documents.isDirty(tab.id)).map(tab => tab.id))
 }
 
 export async function closeAllTabs() {
-  for (const tab of [...useWorkspace.getState().tabs]) {
-    if (!(await closeTab(tab.id))) break
-  }
+  await closeGroup(useWorkspace.getState().tabs.map(tab => tab.id))
 }
 
+function materialize(id:string, path:string, note:NoteFile) {
+  const state = useWorkspace.getState()
+  if (!state.tabs.some(t => t.id === id && t.deferred && t.path === path)) return
+  documents.create(id,note.text,note.lineEnding)
+  state.setTabs(state.tabs.map(t => t.id === id ? { ...t, deferred:false, encoding:note.encoding, lineEnding:note.lineEnding } : t))
+}
+
+async function activateRemaining(tabs: ReturnType<typeof useWorkspace.getState>["tabs"]) {
+  const state = useWorkspace.getState()
+  state.setActive(null)
+  const next = [...tabs].reverse().find(tab => !tab.deferred) ?? tabs.at(-1)
+  if (next) await activateTab(next.id)
+}
+
+let activation = 0
 export async function activateTab(id: string) {
+  const request = ++activation
   const pending = flushCell()
   if (pending) await pending
-  if (useWorkspace.getState().activeId === id) return
-  useWorkspace.getState().setActive(id)
+  const state = useWorkspace.getState()
+  const tab = state.tabs.find(t => t.id === id)
+  if (!tab || state.activeId === id || request !== activation) return
+  if (tab.deferred && tab.path) {
+    const current = () => request === activation && state.root === useWorkspace.getState().root &&
+      useWorkspace.getState().activeId === state.activeId && useWorkspace.getState().tabs.includes(tab)
+    try {
+      if (!await checkOtherDraft(tab.path) || !current()) return
+      const note = await api.readNote(tab.path)
+      if (!current() || !await confirmText(note) || !current()) return
+      materialize(id,tab.path,note)
+    } catch (error) {
+      if (current()) toast(explain(error))
+      return
+    }
+  }
+  state.setActive(id)
   syncWindowTitle()
 }
 
@@ -1071,6 +1299,29 @@ async function updateReferences(root: string, old: string, next: string) {
   }
 }
 
+export function retargetSpace(space: Space, from: string, to: string) {
+  const move = (path: string) => pathStartsWith(path, from) ? to + path.slice(from.length) : path
+  return { ...space, root: move(space.root), expanded:space.expanded?.map(move), tabs: space.tabs.map(tab => ({...tab,path: tab.path && move(tab.path)})) }
+}
+
+export async function relocateWorkspace(from:string,to:string) {
+  const space = spaceFor(from)
+  if (!space || spaceFor(to)) throw Error(t("exists"))
+  const entries = await api.listDir(to)
+  if (await api.linkHistory(from,to)) await api.retryHistory()
+  await saveSpace(retargetSpace(space,from,to))
+  if (useWorkspace.getState().root === from) {
+    await api.activateSpace(to)
+    displayRoot(to,entries)
+  }
+  retarget(from,to)
+  if (useWorkspace.getState().root === to) {
+    await restoreTree(to,spaceFor(to))
+    await onFilesChanged([to])
+    persistPreference()
+  }
+}
+
 function retarget(from: string, to: string) {
   closedFiles = closedFiles.map(file => pathStartsWith(file, from) ? to + file.slice(from.length) : file)
   const separator = to.includes("\\") ? "\\" : "/"
@@ -1081,6 +1332,17 @@ function retarget(from: string, to: string) {
     const suffix = tab.path.replace(/\\/g, "/").slice(from.replace(/\\/g, "/").replace(/\/+$/, "").length)
     return { ...tab, path: `${to.replace(/[\\/]+$/, "")}${suffix.replace(/\//g, separator)}` }
   }))
+  const { spaces, tabs, tabViews, expanded } = useWorkspace.getState()
+  useWorkspace.setState({expanded:Object.fromEntries(Object.entries(expanded).map(([path,open]) =>
+    [pathStartsWith(path,from) ? to + path.slice(from.length) : path, open]))})
+  for (const tab of tabs) if (tab.path && pathStartsWith(tab.path,to) && documents.isDirty(tab.id)) checkpoints.changed(tab.id)
+  useWorkspace.getState().setTabViews(Object.fromEntries(Object.entries(tabViews).map(([path,view]) =>
+    [pathStartsWith(path,from) ? to + path.slice(from.length) : path, view])))
+  for (const space of spaces) {
+    if (pathStartsWith(space.root,from) || space.tabs.some(tab => tab.path && pathStartsWith(tab.path,from))) {
+      void saveSpace(retargetSpace(space,from,to)).catch(error => toast(explain(error)))
+    }
+  }
 }
 
 export async function deleteEntry(path: string) {
@@ -1096,7 +1358,13 @@ export async function deleteEntry(path: string) {
   try {
     const root = useWorkspace.getState().root
     await flushCell()
-    await api.deletePath(path)
+    const affected = useWorkspace.getState().tabs.filter(tab => tab.path && pathStartsWith(tab.path,path))
+    for (const tab of affected) clearSaveTimer(tab.id)
+    await Promise.all(affected.map(async tab => {
+      await documentWrites.settle(tab.id)
+      await checkpoints.flush(tab.id)
+    }))
+    const pending = await api.deletePath(path)
     invalidateIndex([path])
     if (root) await retargetFavorites(root, path)
     closedFiles = closedFiles.filter(file => !pathStartsWith(file, path))
@@ -1113,10 +1381,12 @@ export async function deleteEntry(path: string) {
     const tabs = useWorkspace.getState().tabs.filter(tab => !removed.has(tab.id))
     useWorkspace.getState().setTabs(tabs)
     if (!tabs.some((tab) => tab.id === useWorkspace.getState().activeId)) {
-      useWorkspace.getState().setActive(tabs[tabs.length - 1]?.id ?? null)
+      await activateRemaining(tabs)
     }
+    if (pending) await retryMigration()
     await refreshTree()
   } catch (error) {
+    for (const tab of useWorkspace.getState().tabs) if (tab.path && pathStartsWith(tab.path,path) && documents.isDirty(tab.id)) resumeAutoSave(tab.id)
     toast(explain(error))
   }
 }
@@ -1274,9 +1544,11 @@ export async function openLink(rawUrl: string, sourceId = useWorkspace.getState(
       const existing = state.tabs.find((item) => item.path && samePath(item.path, absolute))
       if (existing) {
         id = existing.id
-        void activateTab(id)
+        await activateTab(id)
+        if (useWorkspace.getState().activeId !== id) return
       } else {
         const note = await api.readNote(absolute)
+        if (linkRequest !== request || useWorkspace.getState().activeId !== sourceId || !await checkOtherDraft(absolute)) return
         if (!await confirmText(note)) return
         if (linkRequest !== request || useWorkspace.getState().activeId !== sourceId) return
         id = openTabFromNote(absolute, note, true)
@@ -1318,6 +1590,7 @@ function onDoc(id: string, text: string, line: number, docChanged: boolean) {
 const pendingReads = new WeakMap<object, symbol>()
 
 export async function onFilesChanged(paths: string[]) {
+  if (switching) return
   invalidateIndex(paths)
   const external = selfWrites.filterExternal(paths)
   if (!external.length) return
@@ -1325,7 +1598,8 @@ export async function onFilesChanged(paths: string[]) {
   const root = useWorkspace.getState().root
   if (root && external.some((path) => pathStartsWith(path, root) || samePath(parentDir(path), root))) {
     try {
-      await refreshTree()
+      const refreshed = await refreshTree()
+      if (root !== useWorkspace.getState().root || !refreshed) return
     } catch {
       /* The tree can be refreshed on the next explicit action. */
     }
@@ -1498,6 +1772,8 @@ export async function prepareToQuit(): Promise<boolean> {
       if (!plan.unchanged()) continue
       try {
         for (const id of plan.ids) checkpoints.changed(id)
+        const root = useWorkspace.getState().root
+        if (root && "__TAURI_INTERNALS__" in window) await snapshotSpace(root, discard ? plan.ids : [])
         await checkpoints.flushPending(discard ? new Set(plan.ids) : undefined)
       } catch (error) {
         toast(t("recoveryFailed") + ": " + explain(error))
@@ -1527,6 +1803,8 @@ async function restoreDrafts(cancelled: () => boolean, drafts: ReturnType<typeof
     const entries = await drafts
     if (cancelled()) return
     for (const { id, text, lineEnding, sourcePath, encoding } of entries) {
+      const { spaces, root } = useWorkspace.getState()
+      if (root && spaces.some(space => !samePath(space.root, root) && space.tabs.some(tab => tab.id === id))) continue
       if (documents.get(id)) continue
       checkpoints.restored(id)
       const disk = sourcePath && useWorkspace.getState().tabs.find(tab => tab.path && samePath(tab.path, sourcePath))
@@ -1582,6 +1860,12 @@ export function startWorkspace() {
   cleanups.push(() => window.removeEventListener("languagechange", onLanguage))
   cleanups.push(stopSessionPersist)
 
+  if ("__TAURI_INTERNALS__" in window) void api.onSpaceMove((root,from,to) => {
+    if (cancelled || switching || root !== useWorkspace.getState().root) return
+    retarget(from,to)
+    void retargetFavorites(root,from,to)
+    invalidateIndex()
+  }).then(unlisten => { if (cancelled) unlisten(); else cleanups.push(unlisten) })
   void api.onFilesChanged((paths) => { void onFilesChanged(paths) }).then((unlisten) => {
     if (cancelled) unlisten()
     else cleanups.push(unlisten)
@@ -1595,7 +1879,7 @@ export function startWorkspace() {
   })
   void api.onCloseRequested((event) => {
     event.preventDefault()
-    if (closing || !useWorkspace.getState().ready || useWorkspace.getState().dialog) return
+    if (switching || closing || !useWorkspace.getState().ready || useWorkspace.getState().dialog) return
     closing = true
     void (async () => {
       try {
@@ -1613,15 +1897,20 @@ export function startWorkspace() {
   })
 
   void (async () => {
-    // Read drafts concurrently, but merge only after disk tabs are restored.
+    // Inactive workspaces keep their own checkpoints on disk.
     // Delay one microtask so a discarded React mount never claims draft locks.
     await Promise.resolve()
     if (cancelled) return
-    const drafts = api.recoverDrafts()
-    void drafts.catch(() => {}) // restoreDrafts reports errors when the UI is ready.
+    let drafts: ReturnType<typeof api.recoverDrafts> | undefined
     try {
       const [settings, packs] = await Promise.all([api.loadSettings(), api.languageFiles().catch(() => ({}))])
       if (cancelled) return
+      const spaces = "__TAURI_INTERNALS__" in window ? await api.spaces() : []
+      if (cancelled) return
+      useWorkspace.setState({ spaces })
+      const inactive = spaces.filter(space => settings.lastRoot && !samePath(space.root,settings.lastRoot))
+      drafts = api.recoverDrafts(undefined, inactive.flatMap(space => space.tabs.map(tab => tab.id)))
+      void drafts.catch(() => {})
       loadPacks(packs ?? {})
       const fallbackEncoding = settings.fallbackEncoding && settings.fallbackEncoding !== "system" &&
         encodingIds.includes(settings.fallbackEncoding) && legacy(settings.fallbackEncoding) ? settings.fallbackEncoding : "system"
@@ -1685,21 +1974,28 @@ export function startWorkspace() {
         try {
           const root = await api.openKnownRoot(settings.lastRoot)
           if (cancelled) return
-          await showRoot(root)
-          await restoreOpenTabs(settings.openTabs, () => cancelled, async (path, note) => {
-            // The launch screen hides Prompt until the workspace is ready.
-            if (note.large || legacy(note.encoding)) useWorkspace.getState().setReady(true)
-            if (await confirmText(note) && !cancelled) openTabFromNote(path, note, false)
-          })
-          if (cancelled) return
-          const match = useWorkspace.getState().tabs.find((tab) => tab.path && settings.activeTab && samePath(tab.path, settings.activeTab))
-          useWorkspace.getState().setActive(match?.id ?? useWorkspace.getState().tabs[0]?.id ?? null)
-        } catch {
-          /* A missing recent folder still leaves the welcome screen usable. */
+          await showRoot(root,true)
+          const space = spaceFor(root)
+          const recovered = await drafts.catch(() => [])
+          const session = space ?? emptySpace(root)
+          if (space?.tabs.length) {
+            await resumeSpace(space, recovered, () => cancelled)
+          } else {
+            const tabs = settings.openTabs.filter(path => !isViewer(path)).map(path => ({
+              path, id:nextId(), view:settings.tabViews?.[path], sourceMode:false, draft:false,
+            }))
+            const active = tabs.find(tab => settings.activeTab && samePath(tab.path,settings.activeTab))?.id ?? null
+            await resumeSpace({ ...session,tabs,active },recovered,() => cancelled)
+          }
+          if (!cancelled) await restoreTree(root,space)
+        } catch (error) {
+          if (!cancelled) toast(explain(error))
         }
       }
+    } catch (error) {
+      if (!cancelled) toast(explain(error))
     } finally {
-      if (!cancelled) await restoreDrafts(() => cancelled, drafts)
+      if (!cancelled) await restoreDrafts(() => cancelled, drafts ?? api.recoverDrafts())
       if (!cancelled) useWorkspace.getState().setReady(true)
       if (!cancelled && "__TAURI_INTERNALS__" in window) void api.retryHistory().catch(retryMigration)
       if (!cancelled) {

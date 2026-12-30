@@ -101,3 +101,14 @@ it("opens once, shows old to current, and ignores a late snapshot", async () => 
   expect(document.querySelector("pre")?.textContent).toBe("saved")
   expect(document.querySelector(".history-key")).toBeNull()
 })
+
+it("reveals history metadata in batches without reading extra bodies",async()=>{
+  vi.mocked(api.history).mockResolvedValue({...empty,times:Array.from({length:95},(_,i)=>2000-i),text:"old"})
+  flushSync(()=>root.render(<History id={id} path={path} current="saved"/>))
+  document.querySelector("dialog")!.showModal = function () { this.open = true }
+  click(".history-trigger")
+  await vi.waitFor(()=>expect(document.querySelectorAll('input[name="snapshot"]')).toHaveLength(40))
+  click(".version-history aside details button")
+  expect(document.querySelectorAll('input[name="snapshot"]')).toHaveLength(80)
+  expect(api.history).toHaveBeenCalledOnce()
+})

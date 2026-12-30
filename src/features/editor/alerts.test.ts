@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { forceParsing } from "@codemirror/language"
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it } from "vitest"
@@ -30,6 +31,7 @@ function mount(doc: string, selection?: { anchor: number; head?: number }) {
 describe("alerts", () => {
   it("renders distinct scalable outline icons for all alert types", () => {
     const editor = mount(ALERT_KINDS.map(kind => `> [!${kind}]\n> body\n`).join("\n"))
+    forceParsing(editor, editor.state.doc.length, 1000)
     const icons = [...editor.dom.querySelectorAll(".vp-alert-title svg")]
     expect(icons).toHaveLength(ALERT_KINDS.length)
     expect(new Set(icons.map(icon => icon.querySelector("path")?.getAttribute("d"))).size).toBe(5)

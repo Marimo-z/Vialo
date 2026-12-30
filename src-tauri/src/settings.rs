@@ -642,6 +642,13 @@ fn load_files(prefs_path: &Path, session_file: &Path, legacy: &Path) -> Result<S
         }
         return Ok(Settings::default());
     }
+    // Back up the split files before any preference migration can rewrite them.
+    for file in [prefs_path, session_file] {
+        let backup = file.with_extension("json.pre-1.6");
+        if file.exists() && !backup.exists() {
+            files::atomic_write(&backup, &fs::read(file).map_err(|e| e.to_string())?)?;
+        }
+    }
     let prefs = load_preferences(prefs_path)?;
     let session = if session_file.exists() {
         read_json::<SessionData>(session_file)
@@ -878,6 +885,22 @@ fn path_starts_with(path: &str, root: &str) -> bool {
 #[cfg(test)]
 mod view_defaults {
     use super::*;
+
+    #[test]
+    fn backup_preserves_original_session_on_repeated_upgrade() {
+        let tmp = tempfile::tempdir().unwrap();
+        let prefs = tmp.path().join("preferences.json");
+        let session = tmp.path().join("session.json");
+        let old = tmp.path().join("settings.json");
+        let (preferences, data) = split(&Settings::default());
+        write_json(&prefs, &preferences).unwrap();
+        write_json(&session, &data).unwrap();
+        let original = fs::read(&session).unwrap();
+        load_files(&prefs, &session, &old).unwrap();
+        fs::write(&session, b"{}").unwrap();
+        load_files(&prefs, &session, &old).unwrap();
+        assert_eq!(fs::read(session.with_extension("json.pre-1.6")).unwrap(), original);
+    }
 
     #[test]
     fn typography_migrates_once_for_both_formats() {

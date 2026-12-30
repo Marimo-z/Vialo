@@ -15,6 +15,7 @@ export function isLikelyMissing(error: unknown) {
 }
 
 export function explain(error: unknown) {
+  if (errorMessage(error) === "recycle-failed") return t("recycleError")
   if (isLikelyMissing(error)) {
     const message = errorMessage(error).toLowerCase()
     if (message === "missing-folder") return t("missingFolder")

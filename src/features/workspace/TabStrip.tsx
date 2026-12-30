@@ -1,4 +1,3 @@
-import { isViewer } from "../../shared/textFiles"
 import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -19,7 +18,6 @@ import {
   copyPath,
   newUntitled,
 } from "./workspace"
-import { FavoriteMenuItem } from "./FavoriteMenuItem"
 import { FloatingMenu } from "../../shared/ui/FloatingMenu"
 import { IconClose, IconChevronLeft, IconChevronRight, IconPlus } from "../../shared/ui/icons"
 import { IconTipButton, TipButton } from "../../shared/ui/Tip"
@@ -246,7 +244,6 @@ export function TabStrip() {
           >
             {t("close")}
           </button>
-          {menuPath && !isViewer(menuPath) && <FavoriteMenuItem path={menuPath} close={() => setMenu(null)} />}
           {menuPath && (
             <button onClick={() => {
               setMenu(null)

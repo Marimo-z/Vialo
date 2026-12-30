@@ -145,3 +145,10 @@ uint32_t vialo_pdf_page(const char *path, int32_t index, void *ctx,
         }
     }
 }
+
+bool vialo_recycle(const char *path) {
+    @autoreleasepool {
+        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+        return [[NSFileManager defaultManager] trashItemAtURL:url resultingItemURL:nil error:nil];
+    }
+}
