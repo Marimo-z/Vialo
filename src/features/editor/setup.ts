@@ -1,3 +1,4 @@
+import { stableScrollbar } from "./stableScrollbar"
 import { dictionaryExtension, spellingAt, selectedDictionary, spellingExceptions } from "./spelling"
 import { noteCompletion } from "./noteCompletion"
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from "@codemirror/commands"
@@ -184,7 +185,7 @@ export function proseLanguage(text: string): Extension[] {
 
 export function editorExtensions(onUpdate: Extension, initialText = "", plain = false): Extension[] {
   if (plain) return [
-    onUpdate, history(), findHighlight(), EditorView.lineWrapping, highlightActiveLine(),
+    stableScrollbar, onUpdate, history(), findHighlight(), EditorView.lineWrapping, highlightActiveLine(),
     EditorView.editorAttributes.of({ class: "is-plain" }),
     readOnlyCompartment.of(readOnlyExtension(false)), typewriterCompartment.of([]),
     keymap.of([...defaultKeymap, ...historyKeymap, { key: "Mod-Shift-z", run: redo, preventDefault: true }, indentWithTab]),
@@ -206,6 +207,7 @@ export function editorExtensions(onUpdate: Extension, initialText = "", plain = 
     tableEditField,
     htmlEditField,
     findHighlight(),
+    stableScrollbar,
     liveCompartment.of(livePreview()),
     EditorView.scrollMargins.of(view => ({ bottom: Math.min(80, view.scrollDOM.clientHeight * .15) })),
     imageCompartment.of(imageExtensions("")),

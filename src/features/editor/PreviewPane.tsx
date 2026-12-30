@@ -1,3 +1,4 @@
+import { storePreference } from "../../shared/portable"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { documents } from "../../shared/docs"
 import { enhanceMermaid } from "./diagrams"
@@ -83,7 +84,7 @@ export function PreviewPane({ id, noteDir, outlineJump }: { id: string; noteDir:
 
   function setSync(on: boolean) {
     setSyncScroll(on)
-    try { localStorage.setItem("vialo.previewScrollSync", String(on)) } catch { /* Preference is optional. */ }
+    try { storePreference("vialo.previewScrollSync", String(on)) } catch { /* Preference is optional. */ }
   }
 
   return (

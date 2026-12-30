@@ -140,6 +140,33 @@ function bindPreview(root: HTMLElement, view: EditorView, from?: number, to?: nu
   })
 }
 
+// Virtualized lines are mounted again when scrolling back. Reserve the last
+// known intrinsic size until the async URL resolves, without retaining bitmaps.
+const imageSizes = new WeakMap<EditorView, Map<string, [number, number]>>()
+function reserveImage(view: EditorView, image: HTMLImageElement, key: string) {
+  if (!key || key.length > 2048) return
+  const size = imageSizes.get(view)?.get(key)
+  const autoWidth = !image.hasAttribute("width") && !image.style.width
+  if (size) {
+    image.style.aspectRatio = "auto " + size[0] + " / " + size[1]
+    if (autoWidth) image.style.width = size[0] + "px"
+  }
+  function release() {
+    if (!size) return
+    image.style.removeProperty("aspect-ratio")
+    if (autoWidth) image.style.removeProperty("width")
+  }
+  image.addEventListener("error", release, { once: true })
+  image.addEventListener("load", () => {
+    release()
+    if (!image.naturalWidth || !image.naturalHeight) return
+    let sizes = imageSizes.get(view)
+    if (!sizes) imageSizes.set(view, sizes = new Map())
+    if (sizes.size >= 256) sizes.delete(sizes.keys().next().value!)
+    sizes.set(key, [image.naturalWidth, image.naturalHeight])
+  }, { once: true })
+}
+
 class ImageWidget extends WidgetType {
   constructor(
     readonly src: string,
@@ -177,6 +204,7 @@ class ImageWidget extends WidgetType {
     image.alt = this.alt
     image.draggable = false
     if (this.width) image.width = this.width
+    reserveImage(view, image, this.src || this.rawSrc || "")
     const remasure = () => view.requestMeasure()
     image.addEventListener("error", () => {
       figure.classList.add("is-broken")
@@ -273,6 +301,7 @@ class HtmlWidget extends WidgetType {
         remasure()
       })
       const sync = raw ? this.resolveSync(raw) : ""
+      reserveImage(view, image, sync || raw)
       if (raw && this.resolveAsync) {
         void this.resolveAsync(raw).then((url) => {
           if (image.isConnected) image.src = url || sync || raw
@@ -577,6 +606,11 @@ class TableWidget extends WidgetType {
     readonly readOnly = false,
   ) {
     super()
+  }
+  get estimatedHeight() {
+    // Header + body, excluding the Markdown delimiter.
+    const rows = this.source.match(/\n/g)?.length ?? 1
+    return rows * 40 + 8
   }
   eq(other: TableWidget) {
     return (
@@ -931,7 +965,12 @@ function paintFenceChrome(
       const spaces = /^[ \t]+/.exec(row.text)?.[0]
       if (spaces) styles.push({ from: row.from, to: row.from + spaces.length,
         className: indent === "  " ? "vp-indent" : "vp-indent-wide" })
-      addLine(lines, doc.line(line).from, "vp-code-line")
+      // CodeMirror samples short, unmarked ASCII lines to measure prose.
+      // Sampling a padded fence row resets the height map for the entire note.
+      if (row.length <= 20 && /^[ -~]+$/.test(row.text)) {
+        styles.push({ from: row.from, to: row.to, className: "vp-code-text" })
+      }
+      addLine(lines, row.from, "vp-code-line")
       if (line === contentStart) addLine(lines, doc.line(line).from, "vp-code-start")
       if (line === contentEnd) addLine(lines, doc.line(line).from, "vp-code-end")
     }
