@@ -38,7 +38,7 @@
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
 | Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) · [免安装 ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) |
-| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) · 1.6.0 稍后补充 |
+| macOS | Apple Silicon / Intel | [DMG 1.6.0](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) |
 
 Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vialo 拖入「应用程序」。
 
