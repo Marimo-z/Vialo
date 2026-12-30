@@ -279,6 +279,7 @@ pub fn write_note(
     text: String,
     line_ending: String,
 ) -> Result<(), String> {
+    crate::portable::check(Path::new(&path))?;
     let file = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
@@ -302,6 +303,7 @@ pub fn create_entry(
     is_dir: bool,
     encoding: Option<String>,
 ) -> Result<String, String> {
+    crate::portable::check(Path::new(&parent))?;
     files::validate_name(&name)?;
     let parent = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
@@ -334,26 +336,44 @@ pub fn rename_path(
     state: State<AppState>,
     path: String,
     new_name: String,
+    destination_dir: Option<String>,
 ) -> Result<(String, bool), String> {
+    crate::portable::check(Path::new(&path))?;
     files::validate_name(&new_name)?;
     let source = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
     };
-    if !source.is_dir() && !files::editable(&source) { return Err("readonly".into()); }
+    let image = files::is_image_path(&source) && source.is_file();
+    if !source.is_dir() && !files::editable(&source) && !image { return Err("readonly".into()); }
+    if source != Path::new(&path) || fs::symlink_metadata(&path).map_err(|_| "missing")?.is_symlink() {
+        return Err("bad-path".into());
+    }
     if source.is_dir() && owning_root(&state, &source)?.as_deref() == Some(source.as_path()) {
         return Err("bad-name".into());
     }
     let parent = source.parent().ok_or_else(|| "bad-path".to_string())?;
-    let file_name = if source.is_dir() {
+    let target_dir = if let Some(dir) = destination_dir {
+        let resolved = {
+            let roots = state.roots.lock().map_err(|_| "lock")?;
+            files::resolve_allowed(&roots, Path::new(&dir))?
+        };
+        if resolved != Path::new(&dir) || !resolved.is_dir() || resolved.starts_with(&source)
+            || owning_root(&state, &source)? != owning_root(&state, &resolved)? {
+            return Err("outside".into());
+        }
+        resolved
+    } else { parent.to_owned() };
+    if image && !files::is_image_path(Path::new(&new_name)) { return Err("bad-name".into()); }
+    let file_name = if source.is_dir() || image {
         new_name
     } else {
         if !files::is_markdown(&source) && !files::editable(Path::new(&new_name)) {
             format!("{new_name}.txt")
         } else { files::ensure_markdown_name(&new_name) }
     };
-    let destination = parent.join(file_name);
-    if destination.exists() {
+    let destination = target_dir.join(file_name);
+    if fs::symlink_metadata(&destination).is_ok() {
         return Err("exists".into());
     }
     let destination = {
@@ -361,12 +381,16 @@ pub fn rename_path(
         files::resolve_allowed(&roots, &destination)?
     };
     let _guard = crate::history::WRITE.lock().map_err(|_| "lock")?;
+    if destination.parent() != Some(target_dir.as_path()) || fs::symlink_metadata(&destination).is_ok() {
+        return Err("exists".into());
+    }
     let pending = crate::history::rename_with_history(&app, &source, &destination)?;
     Ok((files::path_string(&destination), pending))
 }
 
 #[tauri::command]
 pub fn delete_path(app: AppHandle, state: State<AppState>, path: String) -> Result<bool, String> {
+    crate::portable::check(Path::new(&path))?;
     let target = {
         let roots = state.roots.lock().map_err(|_| "lock".to_string())?;
         files::resolve_allowed(&roots, Path::new(&path))?
@@ -537,6 +561,7 @@ pub async fn save_note_as(
             .unwrap_or("untitled.md");
         picked.with_file_name(files::ensure_markdown_name(name))
     };
+    crate::portable::check(&picked)?;
     // Choosing an output folder must not broaden the sandbox used to read source images.
     let roots = state.roots.lock().map_err(|_| "lock")?.clone();
     let (path, root) = place_note(current_root.as_deref(), &app, &state, &picked)?;

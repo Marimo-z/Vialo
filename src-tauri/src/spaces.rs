@@ -34,7 +34,7 @@ fn file(app: &AppHandle) -> Result<PathBuf, String> {
 }
 fn read(app: &AppHandle) -> Result<Vec<Space>, String> {
     match fs::read(file(app)?) {
-        Ok(data) => serde_json::from_slice(&data).map_err(|e| e.to_string()),
+        Ok(data) => crate::portable::decode(&data).map_err(|e| e.to_string()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e.to_string()),
     }
@@ -112,7 +112,7 @@ pub fn spaces(
         retain_sessions(&mut list, &settings.recent_roots, &current);
         files::atomic_write(
             &file(&app)?,
-            &serde_json::to_vec(&list).map_err(|e| e.to_string())?,
+            &crate::portable::encode(&list).map_err(|e| e.to_string())?,
         )?;
     }
     Ok(list)
@@ -163,7 +163,7 @@ fn check_offline(app: &AppHandle, remove: Option<Vec<PathBuf>>) -> Result<Vec<Pa
     let mut missing = Vec::new();
     let mut changed = false;
     for s in &mut list {
-        if s.pinned && matches!(s.root.try_exists(), Ok(false)) {
+        if s.pinned && (crate::portable::foreign(&s.root) || matches!(s.root.try_exists(), Ok(false))) {
             if remove.as_ref().is_some_and(|paths| paths.contains(&s.root)) {
                 s.pinned = false;
                 changed = true;
@@ -175,7 +175,7 @@ fn check_offline(app: &AppHandle, remove: Option<Vec<PathBuf>>) -> Result<Vec<Pa
     if changed {
         files::atomic_write(
             &file(&app)?,
-            &serde_json::to_vec(&list).map_err(|e| e.to_string())?,
+            &crate::portable::encode(&list).map_err(|e| e.to_string())?,
         )?;
     }
     Ok(missing)

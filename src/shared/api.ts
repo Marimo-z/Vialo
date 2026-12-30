@@ -259,7 +259,7 @@ export const api = {
     invoke<{ times: number[]; named: NamedVersion[]; text: string | null; limits: { days: number; count: number; mb: number } }>("note_history", { path, time, settings }),
   createEntry: (parent: string, name: string, isDir: boolean, encoding?: TextEncoding) =>
     invoke<string>("create_entry", { parent, name, isDir, encoding }),
-  renamePath: (path: string, newName: string) => invoke<[string, boolean]>("rename_path", { path, newName }),
+  renamePath: (path: string, newName: string, destinationDir?: string) => invoke<[string, boolean]>("rename_path", { path, newName, destinationDir }),
   deletePath: (path: string) => invoke<boolean | void>("delete_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   writeImage: (notePath: string, bytesB64: string, ext: string) =>

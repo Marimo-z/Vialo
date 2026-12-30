@@ -3,11 +3,32 @@ import { navigate } from "./navigation"
 import { changeZoom } from "../../app/zoom"
 import { stepFontSize } from "../settings/appearance"
 import { editorBridge } from "../editor/bridge"
-import { activeReadOnly, useWorkspace } from "./store"
+import { t } from "../../shared/i18n"
+import { activeReadOnly, askDialog, useWorkspace } from "./store"
 import {
   openGlobalSearch, setFontSize, setSidebarMode, toggleAiPanel, toggleFocusMode,
   toggleReadOnlyMode, toggleSidebar, toggleSource, toggleSplitPreview, toggleToolbar, toggleTypewriterMode,
 } from "../settings/prefs"
+
+export async function jumpLine() {
+  const view = editorBridge.current?.view
+  if (!view || view.composing) return
+  const { doc, selection } = view.state
+  const id = useWorkspace.getState().activeId
+  let value = String(doc.lineAt(selection.main.head).number)
+  for (;;) {
+    const answer = await askDialog({
+      title: t("jumpLine") + " (1–" + view.state.doc.lines + ")", value,
+      actions: [{ id: "cancel", label: t("cancel"), tone: "ghost" }, { id: "ok", label: t("confirm"), tone: "primary" }],
+    })
+    if (answer.action !== "ok" || view !== editorBridge.current?.view || id !== useWorkspace.getState().activeId) return
+    value = answer.value.trim()
+    if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > view.state.doc.lines) continue
+    view.dispatch({ selection: { anchor: view.state.doc.line(Number(value)).from }, scrollIntoView: true })
+    view.focus()
+    return
+  }
+}
 
 type Commands = {
   openGuide(): void
@@ -67,6 +88,16 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     return
   }
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+  if (key === "g" && !event.shiftKey && !event.altKey && !typing && editorBridge.current?.view) {
+    event.preventDefault()
+    if (!event.repeat) void jumpLine()
+    return
+  }
+  if (key === "l" && event.shiftKey && !event.altKey && !typing) {
+    event.preventDefault()
+    state.setPaletteOpen(true, "spaces")
+    return
+  }
   if (key === "j" && !event.shiftKey && !event.altKey && !typing && editorBridge.current?.view?.hasFocus) {
     event.preventDefault()
     if (!event.repeat && !activeReadOnly(state)) window.dispatchEvent(new Event("vialo-inline-ai"))

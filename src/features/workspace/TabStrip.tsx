@@ -1,3 +1,4 @@
+import { linkForClipboard } from "../editor/imageDrag"
 import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -15,6 +16,7 @@ import {
   closeSavedTabs,
   closeTab,
   closeTabsToRight,
+  closeTabsToLeft,
   copyPath,
   newUntitled,
 } from "./workspace"
@@ -118,6 +120,8 @@ export function TabStrip() {
   const root = useWorkspace(state => state.root)
   const menuPath = tabs[menuIndex]?.path
   const relative = workspacePath(root, menuPath)
+  const dotSlash = useWorkspace(state => state.imageDotSlash)
+  const link = menuPath && linkForClipboard(tabs.find(tab => tab.id === activeId)?.path, menuPath, dotSlash)
   const hasOthers = tabs.length > 1
   const hasRight = menuIndex >= 0 && menuIndex < tabs.length - 1
   const hasSaved = tabs.some((tab) => !dirty[tab.id])
@@ -254,6 +258,10 @@ export function TabStrip() {
             setMenu(null)
             void copyPath(relative)
           }}>{t("copyRelativePath")}</button>}
+          {link && <button type="button" onClick={() => {
+            setMenu(null)
+            void copyPath(link, t("aiCopied"))
+          }}>{t("copyMarkdownLink")}</button>}
           <button
             disabled={!hasOthers}
             onClick={() => {
@@ -265,6 +273,10 @@ export function TabStrip() {
           >
             {t("closeOthers")}
           </button>
+          <button type="button" disabled={menuIndex <= 0} onClick={() => {
+            setMenu(null)
+            void closeTabsToLeft(menu.id)
+          }}>{t("closeToLeft")}</button>
           <button
             disabled={!hasRight}
             onClick={() => {

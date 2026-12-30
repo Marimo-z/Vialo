@@ -36,7 +36,7 @@ pub fn watch_roots(
 }
 
 fn ignored(path: &Path) -> bool {
-    path.to_string_lossy().ends_with(".vialo-tmp")
+    crate::portable::internal(path) || path.to_string_lossy().ends_with(".vialo-tmp")
         || path.components().any(|component| {
             matches!(
                 component.as_os_str().to_string_lossy().as_ref(),

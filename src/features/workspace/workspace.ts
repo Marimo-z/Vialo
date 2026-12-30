@@ -1,8 +1,9 @@
+import { portable } from "../../shared/portable"
 import { explain, isLikelyMissing } from "./fileErrors"
 export { explain }
 import { trackNavigation } from "./navigation"
 import { retargetFavorites } from "./favorites"
-import { references, indexNotes, invalidateIndex, updatedLinks } from "../knowledge/knowledge"
+import { references, indexNotes, invalidateIndex, movedPath, needsRewrite, updatedLinks } from "../knowledge/knowledge"
 export { collectMarkdownFiles } from "../knowledge/knowledge"
 import { restorePalettes } from "../../themes"
 import { GUIDE_ID, guideContent } from "../../app/guide"
@@ -32,6 +33,7 @@ import {
   bytesToBase64,
   extensionForMime,
   formatImageSrc,
+  joinUnder,
   noteTitle,
   parentDir,
   pathStartsWith,
@@ -205,9 +207,14 @@ export function spaceFor(root: string) {
   return useWorkspace.getState().spaces.find(item => samePath(item.root, root))
 }
 
-export async function saveSpace(space: Space) {
-  const spaces = await api.spaces(space)
-  useWorkspace.setState({ spaces })
+let spaceWrites = Promise.resolve()
+export function saveSpace(space: Space) {
+  const write = spaceWrites.then(async () => {
+    const spaces = await api.spaces(space)
+    useWorkspace.setState({ spaces })
+  })
+  spaceWrites = write.catch(() => {})
+  return write
 }
 
 export function emptySpace(root: string): Space {
@@ -299,7 +306,7 @@ async function resumeSpace(space: Space, drafts: Recovered[], cancelled = () => 
 }
 
 export async function showRoot(root: string, startup = false) {
-  if (switching) throw Error(t("spaceBusy"))
+  if (switching || relocating) throw Error(t("spaceBusy"))
   switching = true
   const previous = useWorkspace.getState().root
   const changing = !!previous && !samePath(previous, root)
@@ -746,6 +753,7 @@ async function saveTab(id: string) {
 }
 
 async function writeTab(id: string, target?: TextEncoding) {
+  if (movingTabs.has(id)) throw Error(t("spaceBusy"))
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
   if (!tab?.path || isViewer(tab.path) || !doc || (!target && !documents.isDirty(id))) return
@@ -780,17 +788,34 @@ async function writeTab(id: string, target?: TextEncoding) {
           await checkpoints.flush(id)
           throw reason
         }
+        if (portable && (errorMessage(reason) === "portable-offline" ||
+            /os error (?:5|19|21|39|112|1167)\b/.test(errorMessage(reason)))) {
+          clearSaveTimer(id)
+          pausedSaves.add(id)
+          const { action } = await askDialog({
+            title: t("unsaved"), body: t("driveError") + "\n" + path,
+            actions: [
+              { id: "cancel", label: t("cancel"), tone: "ghost" },
+              { id: "as", label: t("saveAs"), tone: "secondary" },
+              { id: "retry", label: t("historyRetry"), tone: "primary" },
+            ],
+          })
+          if (action === "as" && await saveAs(id, undefined, true)) return
+          if (action !== "retry" || documents.get(id)?.text !== text ||
+              useWorkspace.getState().tabs.find(tab => tab.id === id)?.path !== path) throw reason
+          continue
+        }
         if (errorMessage(reason) !== "snapshot-failed") throw reason
         clearSaveTimer(id)
         pausedSaves.add(id)
         const { action } = await askDialog({
-          title: "历史快照失败 / Snapshot failed",
+          title: t("snapshotError"),
           body: path,
           actions: [
             { id: "cancel", label: t("cancel"), tone: "ghost" },
             { id: "as", label: t("saveAs"), tone: "secondary" },
-            { id: "skip", label: "仅跳过一次 / Skip once", tone: "secondary" },
-            { id: "retry", label: "重试 / Retry", tone: "primary" },
+            { id: "skip", label: t("skipSnapshot"), tone: "secondary" },
+            { id: "retry", label: t("historyRetry"), tone: "primary" },
           ],
         })
         if (action === "as" && await saveAs(id)) return
@@ -830,7 +855,7 @@ function clearSaveTimer(id: string) {
 }
 
 function scheduleSave(id: string) {
-  if (switching || pausedSaves.has(id) || !useWorkspace.getState().autoSave) {
+  if (switching || movingTabs.has(id) || pausedSaves.has(id) || !useWorkspace.getState().autoSave) {
     clearSaveTimer(id)
     setSaveStatus(t("unsaved"), 0, id)
     return
@@ -942,14 +967,15 @@ function resourceError(error: unknown) {
     : explain(error)
 }
 
-async function saveAs(id: string, target?: TextEncoding): Promise<boolean> {
+async function saveAs(id: string, target?: TextEncoding, rescue = false): Promise<boolean> {
   const tab = useWorkspace.getState().tabs.find((item) => item.id === id)
   const doc = documents.get(id)
   if (!tab || !doc) return false
   try {
     const { text, lineEnding } = doc
     const sourcePath = tab.path ?? tab.recoveredFrom ?? null
-    const images = sourcePath && !isPlain(sourcePath) ? noteImageEdits(text) : []
+    // If the source volume is unavailable, still let the user rescue the text.
+    const images = !rescue && sourcePath && !isPlain(sourcePath) ? noteImageEdits(text) : []
     const encoding = target ?? tab.encoding ?? "utf8"
     const saved = await api.saveNoteAs({
       ...(encoding === "utf8" ? {} : { encoding }),
@@ -1101,6 +1127,12 @@ export async function closeOtherTabs(id: string) {
   await closeGroup(useWorkspace.getState().tabs.filter(tab => tab.id !== id).map(tab => tab.id))
 }
 
+export async function closeTabsToLeft(id: string) {
+  const { tabs } = useWorkspace.getState()
+  const index = tabs.findIndex(tab => tab.id === id)
+  if (index > 0) await closeGroup(tabs.slice(0, index).map(tab => tab.id))
+}
+
 export async function closeTabsToRight(id: string) {
   const { tabs } = useWorkspace.getState()
   const index = tabs.findIndex(tab => tab.id === id)
@@ -1227,20 +1259,9 @@ export async function renameEntry(path: string, directory = false) {
     value = choice.value.trim()
     if (choice.action !== "ok" || !value || value === original) return
     try {
-      const [next, pending] = await api.renamePath(path, value)
-      retarget(path, next)
-      if (isPlain(path) !== isPlain(next)) {
-        const tab = useWorkspace.getState().tabs.find(item => item.path && samePath(item.path, next))
-        if (tab) useWorkspace.getState().bumpDoc(tab.id)
-      }
-      if (pending) await retryMigration()
-      invalidateIndex()
-      const root = useWorkspace.getState().root
-      if (root) {
-        await retargetFavorites(root, path, next)
-        if (!directory && !isPlain(path) && !isPlain(next)) await updateReferences(root,path,next).catch(error => toast(explain(error)))
-      }
-      await refreshTree()
+      const name = directory || isImage(path) || /\.(md|markdown|txt)$/i.test(value)
+        ? value : value + (isPlain(path) ? ".txt" : ".md")
+      await changeLocation(path, name)
       return
     } catch (error) {
       if (String(error) === "exists") body = t("exists")
@@ -1249,29 +1270,95 @@ export async function renameEntry(path: string, directory = false) {
   }
 }
 
-async function updateReferences(root: string, old: string, next: string) {
-  const {notes,skipped} = await indexNotes(root)
-  const paths = notes.filter(note => note.targets.some(target => samePath(target,old))).map(note => note.path)
-  if (skipped.length) toast("未能检查 / Unchecked: " + skipped.join(", "))
-  if (!paths.length || useWorkspace.getState().root !== root) return
-  const answer = await askDialog({
-    title: "更新引用 / Update links (" + paths.length + ")",
-    body: paths.join("\n"),
-    actions: [{id:"cancel",label:t("cancel"),tone:"ghost"},{id:"ok",label:t("confirm"),tone:"primary"}],
-  })
-  if (answer.action !== "ok") return
+export async function moveEntry(path: string, directory: string) {
+  if (samePath(parentDir(path), directory) || pathStartsWith(directory, path)) return
+  try { await changeLocation(path, baseName(path), directory) }
+  catch (error) { toast(explain(error)) }
+}
+
+let relocating = false
+const movingTabs = new Set<string>()
+async function changeLocation(path: string, name: string, directory?: string) {
+  const { root } = useWorkspace.getState()
+  if (switching || relocating) throw Error(t("spaceBusy"))
+  if (directory && (!root || !pathStartsWith(path, root) || !pathStartsWith(directory, root))) return
+  if (/[\\/]/.test(name) || name === "." || name === "..") throw Error("bad-name")
+  const proposed = joinUnder(directory ?? parentDir(path), name)
+  if (!proposed) throw Error("bad-name")
+  relocating = true
+  let affected: string[] = []
+  try {
+    await flushCell()
+    let sources: string[] = []
+    if (root && pathStartsWith(path, root)) {
+      const { notes, skipped } = await indexNotes(root, () => useWorkspace.getState().root !== root)
+      if (useWorkspace.getState().root !== root) return
+      sources = notes.filter(note => note.targets.some(target =>
+        needsRewrite(note.path, target, path, proposed))).map(note => note.path)
+      if (sources.length || skipped.length) {
+        const answer = await askDialog({
+          title: t("updateLinks") + " (" + sources.length + ")",
+          body: [...sources, ...(skipped.length ? [t("uncheckedLinks"), ...skipped] : [])].join("\n"),
+          actions: [
+            { id: "cancel", label: t("cancel"), tone: "ghost" },
+            { id: "skip", label: t("keepLinks"), tone: "secondary" },
+            ...(sources.length ? [{ id: "ok", label: t("updateLinks"), tone: "primary" as const }] : []),
+          ],
+        })
+        if (answer.action === "skip") sources = []
+        else if (answer.action !== "ok") return
+      }
+    }
+    if (useWorkspace.getState().root !== root) return
+    affected = useWorkspace.getState().tabs.filter(tab => tab.path && pathStartsWith(tab.path, path)).map(tab => tab.id)
+    for (const id of affected) {
+      movingTabs.add(id)
+      clearSaveTimer(id)
+    }
+    await Promise.all(affected.map(async id => {
+      await documentWrites.settle(id)
+      await checkpoints.flush(id)
+    }))
+    const [next, pending] = await api.renamePath(path, name, directory)
+    retarget(path, next)
+    invalidateIndex()
+    if (isPlain(path) !== isPlain(next)) {
+      const tab = useWorkspace.getState().tabs.find(item => item.path && samePath(item.path, next))
+      if (tab) useWorkspace.getState().bumpDoc(tab.id)
+    }
+    for (const id of affected) movingTabs.delete(id)
+    if (root) {
+      await retargetFavorites(root, path, next).catch(error => toast(explain(error)))
+      if (sources.length) await updateReferences(root, path, next, sources)
+    }
+    if (pending) await retryMigration()
+    await spaceWrites
+    await refreshTree()
+  } finally {
+    relocating = false
+    for (const id of affected) {
+      movingTabs.delete(id)
+      resumeAutoSave(id)
+    }
+  }
+}
+
+async function updateReferences(root: string, old: string, next: string, sources: string[]) {
   const failed: string[] = []
-  for (const path of paths) {
+  for (const source of sources) {
+    const path = movedPath(source, old, next)
     try {
       const disk = await api.readNote(path)
       const state = useWorkspace.getState()
       if (state.root !== root) return
       const tab = state.tabs.find(tab => tab.path && samePath(tab.path,path))
-      if (legacy(disk.encoding) && !tab && !await confirmText(disk)) continue
+      if (state.spaces.some(space => !samePath(space.root, root) &&
+        space.tabs.some(item => item.draft && item.path && samePath(item.path, path)))) throw Error("conflict")
+      if (legacy(disk.encoding) && (!tab || tab.deferred) && !await confirmText(disk)) continue
       const doc = tab && documents.get(tab.id)
       if (doc && (doc.savedText !== disk.text || doc.savedLineEnding !== disk.lineEnding)) throw Error("conflict")
       const before = doc?.text ?? disk.text
-      const text = updatedLinks(before,path,old,next)
+      const text = updatedLinks(before,source,old,next)
       if (text === before) continue
       if (tab && doc) {
         const editor = editorBridge.current
@@ -1290,12 +1377,12 @@ async function updateReferences(root: string, old: string, next: string) {
         selfWrites.remember(path)
       }
       invalidateIndex([path])
-    } catch { failed.push(path) }
+    } catch { failed.push(source) }
   }
   if (failed.length) {
-    const choice = await askDialog({title:"未更新 / Skipped",body:failed.join("\n"),actions:[
-      {id:"cancel",label:t("cancel"),tone:"ghost"},{id:"retry",label:"重试 / Retry",tone:"primary"}]})
-    if (choice.action === "retry") { invalidateIndex(); await updateReferences(root,old,next) }
+    const choice = await askDialog({title:t("skippedLinks"),body:failed.map(path => movedPath(path, old, next)).join("\n"),actions:[
+      {id:"cancel",label:t("cancel"),tone:"ghost"},{id:"retry",label:t("historyRetry"),tone:"primary"}]})
+    if (choice.action === "retry") { invalidateIndex(); await updateReferences(root,old,next,failed) }
   }
 }
 
@@ -1339,7 +1426,7 @@ function retarget(from: string, to: string) {
   useWorkspace.getState().setTabViews(Object.fromEntries(Object.entries(tabViews).map(([path,view]) =>
     [pathStartsWith(path,from) ? to + path.slice(from.length) : path, view])))
   for (const space of spaces) {
-    if (pathStartsWith(space.root,from) || space.tabs.some(tab => tab.path && pathStartsWith(tab.path,from))) {
+    if (pathStartsWith(space.root,from) || space.expanded?.some(path => pathStartsWith(path,from)) || space.tabs.some(tab => tab.path && pathStartsWith(tab.path,from))) {
       void saveSpace(retargetSpace(space,from,to)).catch(error => toast(explain(error)))
     }
   }
@@ -1366,7 +1453,24 @@ export async function deleteEntry(path: string) {
     }))
     const pending = await api.deletePath(path)
     invalidateIndex([path])
-    if (root) await retargetFavorites(root, path)
+    if (root) await retargetFavorites(root, path).catch(error => toast(explain(error)))
+    const { expanded, spaces, tabViews } = useWorkspace.getState()
+    useWorkspace.setState({
+      expanded: Object.fromEntries(Object.entries(expanded).filter(([key]) => !pathStartsWith(key, path))),
+      tabViews: Object.fromEntries(Object.entries(tabViews).filter(([key]) => !pathStartsWith(key, path))),
+    })
+    for (const space of spaces) {
+      const tabs = space.tabs.flatMap(tab => {
+        if (!tab.path || !pathStartsWith(tab.path, path)) return [tab]
+        return tab.draft ? [{ ...tab, path: null }] : []
+      })
+      const folders = space.expanded?.filter(dir => !pathStartsWith(dir, path))
+      if (tabs.length !== space.tabs.length || tabs.some((tab, i) => tab !== space.tabs[i]) ||
+          folders?.length !== space.expanded?.length) {
+        const active = tabs.some(tab => tab.id === space.active) ? space.active : tabs[0]?.id ?? null
+        await saveSpace({ ...space, tabs, expanded: folders, active }).catch(error => toast(explain(error)))
+      }
+    }
     closedFiles = closedFiles.filter(file => !pathStartsWith(file, path))
     const doomed = useWorkspace.getState().tabs.filter((tab) => tab.path && (samePath(tab.path, path) || pathStartsWith(tab.path, path)))
     const removed = new Set<string>()
@@ -1427,10 +1531,10 @@ export async function duplicateEntry(path: string) {
   }
 }
 
-export async function copyPath(path: string) {
+export async function copyPath(path: string, message = t("copiedPath")) {
   try {
     await navigator.clipboard.writeText(path)
-    toast(t("copiedPath"))
+    toast(message)
   } catch (error) {
     toast(explain(error))
   }
@@ -1469,7 +1573,7 @@ export async function exportActive() {
     if (destination) {
       const linked = tab.path && references(doc.text, tab.path).some(link => /\.(md|markdown)$/i.test(link.target))
       const message = destination.revealFailed ? t("exportRevealFailed") + " · " + destination.path : t("exportDone")
-      toast(message + (linked ? " · 相对链接需保留目录结构 / Keep linked files in their relative locations" : ""))
+      toast(message + (linked ? " · " + t("keepStructure") : ""))
     }
   } catch (error) {
     toast(resourceError(error))
@@ -1768,14 +1872,29 @@ export async function prepareToQuit(): Promise<boolean> {
         discard = choice.action === "discard"
         if (!discard && choice.action !== "keep") return false
       }
-      await flushPersistSession()
-      if (!plan.unchanged()) continue
       try {
+        await flushPersistSession()
+        if (!plan.unchanged()) continue
         for (const id of plan.ids) checkpoints.changed(id)
         const root = useWorkspace.getState().root
         if (root && "__TAURI_INTERNALS__" in window) await snapshotSpace(root, discard ? plan.ids : [])
         await checkpoints.flushPending(discard ? new Set(plan.ids) : undefined)
       } catch (error) {
+        // A disconnected drive must not trap a user who already rescued every
+        // document. Recheck after the prompt in case another edit arrived.
+        if (portable && !plan.ids.length && plan.unchanged()) {
+          const result = await askDialog({
+            title: t("saveFailed"), body: t("exitPortable") + "\n" + explain(error),
+            actions: [
+              { id: "cancel", label: t("cancel"), tone: "ghost" },
+              { id: "close", label: t("close"), tone: "secondary" },
+              { id: "retry", label: t("historyRetry"), tone: "primary" },
+            ],
+          })
+          if (result.action === "retry") continue
+          ready = result.action === "close" && plan.unchanged()
+          return ready
+        }
         toast(t("recoveryFailed") + ": " + explain(error))
         return false
       }

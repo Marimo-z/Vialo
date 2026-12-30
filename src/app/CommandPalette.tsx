@@ -1,3 +1,6 @@
+import { workspaceShortcut, jumpShortcut, quickShortcut, commandsShortcut } from "../shared/lib/panelShortcuts"
+import { jumpLine } from "../features/workspace/workspaceKeys"
+import { pathStartsWith } from "../shared/lib/paths"
 import { aiPanelShortcut, reopenShortcut, replaceShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { isPlain, isViewer } from "../shared/textFiles"
 import { markdownCommand } from "../features/editor/bridge"
@@ -17,6 +20,7 @@ import {
   newUntitled,
   openGuide,
   openFile,
+  openRecent,
   reopenClosed,
   openFolder,
   openGlobalSearch,
@@ -63,9 +67,17 @@ export function CommandPalette() {
   const open = useWorkspace((state) => state.paletteOpen)
   const mode = useWorkspace((state) => state.paletteMode)
   const root = useWorkspace((state) => state.root)
+  const showImages = useWorkspace(state => state.showImages)
+  const spaces = useWorkspace(state => state.spaces)
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
   const commands = useMemo((): PaletteItem[] => {
     return [
+      { id: "jumpLine", label: t("jumpLine"), shortcut: jumpShortcut, run: jumpLine },
+      ...spaces.filter(space => space.pinned && space.root !== root &&
+        !spaces.some(parent => parent.pinned && parent !== space && pathStartsWith(space.root, parent.root))).map(space => ({
+        id: "workspace:" + space.id, label: t("spacesTitle") + " · " + baseName(space.root),
+        detail: space.root, run: () => void openRecent(space.root),
+      })),
       { id: "guide", label: t("markdownGuide"), shortcut: "F1", run: openGuide },
       { id: "new", label: t("newFile"), shortcut: "Ctrl+N", run: () => newUntitled() },
       { id: "open", label: t("openFile"), shortcut: "Ctrl+O", run: () => void openFile() },
@@ -89,7 +101,7 @@ export function CommandPalette() {
         run: () => useWorkspace.getState().setFind(true, true),
       },
       { id: "global", label: t("globalSearch"), shortcut: "Ctrl+Shift+F", run: openGlobalSearch },
-      { id: "quickOpen", label: t("quickOpen"), shortcut: "Ctrl+P", run: () => useWorkspace.getState().setPaletteOpen(true, "files") },
+      { id: "quickOpen", label: t("quickOpen"), shortcut: quickShortcut, run: () => useWorkspace.getState().setPaletteOpen(true, "files") },
       {
         id: "prefs",
         label: t("preferences"),
@@ -165,7 +177,7 @@ export function CommandPalette() {
         run: () => selectPalette(id, true),
       })),
     ]
-  }, [localeEpoch])
+  }, [localeEpoch, spaces, root])
   const [query, setQuery] = useState("")
   const [index, setIndex] = useState(0)
   const [files, setFiles] = useState<{ name: string; path: string }[]>([])
@@ -183,7 +195,11 @@ export function CommandPalette() {
   }, [dialog, open, mode])
 
   useEffect(() => {
-    if (!open || mode !== "files") return
+    if (!open || mode !== "files") {
+      setFiles([])
+      setLoading(false)
+      return
+    }
     if (!root) {
       setFiles([])
       setLoading(false)
@@ -191,7 +207,8 @@ export function CommandPalette() {
     }
     let cancelled = false
     setLoading(true)
-    void collectMarkdownFiles(root, true)
+    setFiles([])
+    void collectMarkdownFiles(root, true, showImages, () => cancelled)
       .then((notes) => {
         if (cancelled) return
         setFiles(notes)
@@ -205,7 +222,7 @@ export function CommandPalette() {
     return () => {
       cancelled = true
     }
-  }, [open, mode, root])
+  }, [open, mode, root, showImages])
 
   const documentPath = useWorkspace(state => {
     const tab = state.tabs.find(item => item.id === state.activeId)
@@ -214,8 +231,10 @@ export function CommandPalette() {
   const guide = useWorkspace(state => state.activeId === GUIDE_ID) || isViewer(documentPath)
   const readOnly = useWorkspace(activeReadOnly)
   const items = useMemo(() => {
-    if (mode === "commands") {
+    if (mode !== "files") {
       return commands
+        .filter(item => mode === "spaces" ? item.id.startsWith("workspace:") : !item.id.startsWith("workspace:"))
+        .filter(item => item.id !== "jumpLine" || !!editorBridge.current?.view)
         .filter(item => !guide || !["save", "saveAs", "readOnly"].includes(item.id))
         .filter(item => !isPlain(documentPath) || !markdownCommand(item.id))
         .filter((item) => !readOnly || !requiresEditing(item.id))
@@ -224,7 +243,10 @@ export function CommandPalette() {
         .sort((a, b) => b.points - a.points || a.item.label.localeCompare(b.item.label))
         .map((entry) => entry.item)
     }
-    return files
+    // collectMarkdownFiles already sorts by name. Avoid creating thousands of
+    // command callbacks when only the first page can be displayed.
+    const candidates = query.trim() ? files : files.slice(0, 80)
+    return candidates
       .map((file) => {
         const label = noteTitle(file.path, t("untitled"))
         const item: PaletteItem = {
@@ -263,7 +285,7 @@ export function CommandPalette() {
     void item.run()
   }
 
-  function switchMode(next: "files" | "commands") {
+  function switchMode(next: "files" | "commands" | "spaces") {
     useWorkspace.getState().setPaletteOpen(true, next)
     input.current?.focus()
   }
@@ -275,7 +297,7 @@ export function CommandPalette() {
         : loading
           ? t("loading")
           : t("paletteEmptyFiles")
-      : t("paletteEmptyCommands")
+      : mode === "spaces" ? t("emptySpaces") : t("paletteEmptyCommands")
 
   return (
     <div
@@ -287,10 +309,14 @@ export function CommandPalette() {
       }}
     >
       <div
-        aria-label={mode === "files" ? t("quickOpen") : t("commandPalette")}
+        aria-label={mode === "spaces" ? t("spacesTitle") : mode === "files" ? t("quickOpen") : t("commandPalette")}
         aria-modal="true"
         className="palette"
         onKeyDown={(event) => {
+          if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "l") {
+            event.preventDefault()
+            switchMode("spaces")
+          }
           if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
             event.preventDefault()
             switchMode(event.shiftKey ? "commands" : "files")
@@ -308,7 +334,7 @@ export function CommandPalette() {
             type="button"
           >
             {t("paletteFiles")}
-            <kbd>Ctrl+P</kbd>
+            <kbd>{quickShortcut}</kbd>
           </button>
           <button
             className={mode === "commands" ? "is-on" : undefined}
@@ -317,7 +343,11 @@ export function CommandPalette() {
             type="button"
           >
             {t("paletteCommands")}
-            <kbd>Ctrl+Shift+P</kbd>
+            <kbd>{commandsShortcut}</kbd>
+          </button>
+          <button type="button" className={mode === "spaces" ? "is-on" : undefined}
+            aria-pressed={mode === "spaces"} onClick={() => switchMode("spaces")}>
+            {t("spacesTitle")}<kbd>{workspaceShortcut}</kbd>
           </button>
         </div>
         <input
@@ -325,7 +355,7 @@ export function CommandPalette() {
           aria-autocomplete="list"
           aria-controls={listId}
           aria-expanded="true"
-          aria-label={mode === "files" ? t("palettePlaceholderFiles") : t("palettePlaceholderCommands")}
+          aria-label={mode === "spaces" ? t("spacesTitle") : mode === "files" ? t("palettePlaceholderFiles") : t("palettePlaceholderCommands")}
           data-dialog-initial
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -348,12 +378,12 @@ export function CommandPalette() {
               if (item) run(item)
             }
           }}
-          placeholder={mode === "files" ? t("palettePlaceholderFiles") : t("palettePlaceholderCommands")}
+          placeholder={mode === "spaces" ? t("spacesTitle") : mode === "files" ? t("palettePlaceholderFiles") : t("palettePlaceholderCommands")}
           ref={input}
           role="combobox"
           value={query}
         />
-        <div aria-label={mode === "files" ? t("paletteFiles") : t("paletteCommands")} className="palette-list" id={listId} ref={list} role="listbox" onMouseDown={event => event.preventDefault()}>
+        <div aria-label={mode === "spaces" ? t("spacesTitle") : mode === "files" ? t("paletteFiles") : t("paletteCommands")} className="palette-list" id={listId} ref={list} role="listbox" onMouseDown={event => event.preventDefault()}>
           {items.length === 0 ? (
             <div className="palette-empty">{empty}</div>
           ) : (

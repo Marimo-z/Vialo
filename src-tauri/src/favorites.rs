@@ -17,7 +17,7 @@ fn update(
 ) -> Result<serde_json::Value, String> {
     let _lock = LOCK.lock().map_err(|_| "lock")?;
     let mut all: BTreeMap<PathBuf, Vec<PathBuf>> = match fs::read(file) {
-        Ok(data) => serde_json::from_slice(&data).map_err(|e| e.to_string())?,
+        Ok(data) => crate::portable::decode_field(&data,"favorites").map_err(|e| e.to_string())?,
         Err(e) if e.kind() == ErrorKind::NotFound => BTreeMap::new(),
         Err(e) => return Err(e.to_string()),
     };
@@ -28,7 +28,7 @@ fn update(
             return Err("outside".into());
         }
         all.insert(root.to_owned(), items);
-        files::atomic_write(file, &serde_json::to_vec(&all).map_err(|e| e.to_string())?)?;
+        files::atomic_write(file, &crate::portable::encode_field(&all,"favorites").map_err(|e| e.to_string())?)?;
     }
     let saved = all.get(root);
     let missing: Vec<_> = saved

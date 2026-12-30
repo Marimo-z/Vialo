@@ -169,6 +169,7 @@ pub fn resolve_allowed(roots: &[PathBuf], candidate: &Path) -> Result<PathBuf, S
 }
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    crate::portable::check(path)?;
     let parent = path.parent().ok_or_else(|| "bad-path".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     // Each writer owns its temporary name. A stale file from a crash (or
@@ -181,6 +182,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     tmp.write_all(bytes).map_err(|e| e.to_string())?;
     tmp.as_file().sync_all().map_err(|e| e.to_string())?;
     let pending = tmp.into_temp_path();
+    crate::portable::check(path)?;
     replace_file(&pending, path).map_err(|e| e.to_string())?;
     // Persist the renamed directory entry where the filesystem supports it.
     #[cfg(unix)]
@@ -235,7 +237,7 @@ fn dir_has_visible_children(dir: &Path) -> bool {
     };
     for entry in reader.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == "node_modules" {
+        if name.starts_with('.') || name == "node_modules" || crate::portable::internal(&entry.path()) {
             continue;
         }
         let Ok(file_type) = entry.file_type() else {
@@ -256,7 +258,7 @@ pub fn list_children(dir: &Path) -> Result<Vec<DirEntryDto>, String> {
     for entry in fs::read_dir(dir).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == "node_modules" {
+        if name.starts_with('.') || name == "node_modules" || crate::portable::internal(&entry.path()) {
             continue;
         }
         let file_type = entry.file_type().map_err(|error| error.to_string())?;
@@ -656,7 +658,7 @@ pub fn search_with_options(
             let file_type = entry.file_type().map_err(|error| error.to_string())?;
             let name = entry.file_name().to_string_lossy().into_owned();
             if file_type.is_dir() {
-                if !should_skip_dir(&name) {
+                if !should_skip_dir(&name) && !crate::portable::internal(&path) {
                     stack.push(path);
                 }
                 continue;

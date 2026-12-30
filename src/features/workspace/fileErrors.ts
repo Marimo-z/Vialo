@@ -15,6 +15,7 @@ export function isLikelyMissing(error: unknown) {
 }
 
 export function explain(error: unknown) {
+  if (errorMessage(error) === "portable-offline") return t("driveError")
   if (errorMessage(error) === "recycle-failed") return t("recycleError")
   if (isLikelyMissing(error)) {
     const message = errorMessage(error).toLowerCase()

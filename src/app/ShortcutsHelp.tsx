@@ -1,3 +1,4 @@
+import { workspaceShortcut, jumpShortcut, quickShortcut, commandsShortcut } from "../shared/lib/panelShortcuts"
 import { aiPanelShortcut, reopenShortcut, replaceShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { undoShortcut, redoHelp } from "../features/editor/historyShortcuts"
 import { t, type Key } from "../shared/i18n"
@@ -40,8 +41,10 @@ const GROUPS: ShortcutGroup[] = [
       { label: "find", shortcut: "Ctrl+F" },
       { label: "replace", shortcut: replaceShortcut },
       { label: "globalSearch", shortcut: "Ctrl+Shift+F" },
-      { label: "quickOpen", shortcut: "Ctrl+P" },
-      { label: "commandPalette", shortcut: "Ctrl+Shift+P" },
+      { label: "quickOpen", shortcut: quickShortcut },
+      { label: "spacesTitle", shortcut: workspaceShortcut },
+      { label: "jumpLine", shortcut: jumpShortcut },
+      { label: "commandPalette", shortcut: commandsShortcut },
     ],
   },
   {

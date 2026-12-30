@@ -1,3 +1,4 @@
+import { storePreference } from "../../shared/portable"
 import { encodingIds, encodingLabel, legacy } from "../../shared/textFiles"
 import { setEncodingPriority } from "../../shared/api"
 import { IconRefresh } from "../../shared/ui/icons"
@@ -283,7 +284,7 @@ function ExportPane() {
   function change(patch: Partial<PdfPreferences>) {
     const next = { ...pdf, ...patch }
     setPdf(next)
-    try { localStorage.setItem(pdfKey, JSON.stringify(next)) } catch { useWorkspace.getState().setToast(t("pdfSettingsError")) }
+    try { storePreference(pdfKey, JSON.stringify(next)) } catch { useWorkspace.getState().setToast(t("pdfSettingsError")) }
   }
   const openExportFolder = useWorkspace((state) => state.openExportFolder)
   const exportBareHtml = useWorkspace((state) => state.exportBareHtml)

@@ -21,9 +21,9 @@ export function markdownLink(source: string, target: string) {
 export function references(text: string, source: string) {
   const links: { from: number; to: number; target: string }[] = []
   parser.parse(text).iterate({enter(node) {
-    if (node.name !== "URL" || !["Link","LinkReference"].includes(node.node.parent?.name ?? "")) return
+    if (node.name !== "URL" || !["Link","LinkReference","Image"].includes(node.node.parent?.name ?? "")) return
     const raw = text.slice(node.from,node.to)
-    const url = raw.replace(/^<|>$/g,"").split("#")[0]
+    const url = raw.replace(/^<|>$/g,"").split(/[?#]/)[0]
     if (!url || /^(?:[a-z]+:|[/\\])/i.test(url)) return
     const target = resolveNoteUrl(parentDir(source),url)
     const from = node.from + Number(raw.startsWith("<"))
@@ -32,9 +32,25 @@ export function references(text: string, source: string) {
   return links
 }
 
+export function movedPath(path: string, old: string, next: string) {
+  return pathStartsWith(path, old) ? next + path.slice(old.length) : path
+}
+
+export function needsRewrite(source: string, target: string, old: string, next: string) {
+  const movedSource = movedPath(source, old, next)
+  const movedTarget = movedPath(target, old, next)
+  return (source !== movedSource || target !== movedTarget) &&
+    relativeUrl(source, target) !== relativeUrl(movedSource, movedTarget)
+}
+
 export function updatedLinks(text: string, source: string, old: string, next: string) {
-  const edits = references(text,source).filter(link => samePath(link.target,old))
-  for (const {from,to} of edits.reverse()) text = text.slice(0,from) + relativeUrl(source,next) + text.slice(to)
+  const destination = movedPath(source, old, next)
+  for (const link of references(text, source).reverse()) {
+    if (!needsRewrite(source, link.target, old, next)) continue
+    const url = relativeUrl(destination, movedPath(link.target, old, next))
+    const prefix = text.startsWith("./", link.from) && !url.startsWith("../") ? "./" : ""
+    text = text.slice(0, link.from) + prefix + url + text.slice(link.to)
+  }
   return text
 }
 
@@ -51,6 +67,7 @@ export async function collectMarkdownFiles(rootPath: string, includeText = false
     if (cancelled() || visited.has(dir)) return
     visited.add(dir)
     for (const entry of await api.listDir(dir)) {
+      if (cancelled()) return
       if (entry.isDir) {
         if (!skip.has(entry.name) && !entry.name.startsWith(".")) await walk(entry.path)
       } else if (/\.(md|markdown)$/i.test(entry.name) || (includeImages && isImage(entry.name)) || (includeText && /\.txt$/i.test(entry.name))) notes.push({ name: entry.name, path: entry.path })

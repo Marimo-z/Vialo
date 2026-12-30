@@ -111,7 +111,7 @@ type WorkspaceState = {
   aiPanelOpen: boolean
   aiPanelWidth: number
   paletteOpen: boolean
-  paletteMode: "files" | "commands"
+  paletteMode: "files" | "commands" | "spaces"
   shortcutsOpen: boolean
   aboutOpen: boolean
   searchCache: { query: string; hits: SearchHit[] } | null

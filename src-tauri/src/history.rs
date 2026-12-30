@@ -36,13 +36,14 @@ fn root(app: &AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("history");
+    crate::portable::check(&p)?;
     fs::create_dir_all(&p).map_err(|e| e.to_string())?;
     Ok(p)
 }
 fn limits(dir: &Path) -> Limits {
     fs::read(dir.join("limits.json"))
         .ok()
-        .and_then(|v| serde_json::from_slice(&v).ok())
+        .and_then(|v| crate::portable::decode(&v).ok())
         .unwrap_or_default()
 }
 const WINDOW_MS: u64 = 5 * 60 * 1000;
@@ -72,7 +73,7 @@ fn entries(dir: &Path) -> Result<Vec<Version>, String> {
             continue;
         }
         if let Ok(data) = fs::read(&p) {
-            if let Ok(v) = serde_json::from_slice::<Version>(&data) {
+            if let Ok(v) = crate::portable::decode::<Version>(&data) {
                 if p == dir.join(format!("{}.meta", v.time)) {
                     list.push(v)
                 }
@@ -153,7 +154,7 @@ fn store_version(
     files::atomic_write(&body, data)?;
     if let Err(e) = files::atomic_write(
         &dir.join(format!("{time}.meta")),
-        &serde_json::to_vec(&v).map_err(|e| e.to_string())?,
+        &crate::portable::encode(&v).map_err(|e| e.to_string())?,
     ) {
         let _ = fs::remove_file(body);
         return Err(e);
@@ -251,7 +252,7 @@ struct Migration {
 
 fn read_version(dir: &Path, time: u64) -> Result<Version, String> {
     let bytes = fs::read(dir.join(format!("{time}.meta"))).map_err(|_| "expired")?;
-    let v: Version = serde_json::from_slice(&bytes).map_err(|_| "invalid history")?;
+    let v: Version = crate::portable::decode(&bytes).map_err(|_| "invalid history")?;
     if v.time != time {
         return Err("invalid history".into());
     }
@@ -266,7 +267,7 @@ fn resume(dir: &Path) -> Result<(), String> {
         return Ok(());
     }
     let bytes = fs::read(&journal).map_err(|e| e.to_string())?;
-    let m: Migration = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let m: Migration = crate::portable::decode(&bytes).map_err(|e| e.to_string())?;
     if !m.renamed && m.deleted.is_some() {
         if m.from.try_exists().map_err(|e| e.to_string())? {
             return fs::remove_file(journal).map_err(|e| e.to_string());
@@ -294,17 +295,57 @@ fn resume(dir: &Path) -> Result<(), String> {
                     m.to.join(rest)
                 };
             }
-            files::atomic_write(&meta, &serde_json::to_vec(&v).map_err(|e| e.to_string())?)?;
+            files::atomic_write(&meta, &crate::portable::encode(&v).map_err(|e| e.to_string())?)?;
         }
     }
     fs::remove_file(journal).map_err(|e| e.to_string())
+}
+
+// A second application can create the destination after the UI's preflight.
+// Use exclusive native renames so a collision never replaces that file.
+#[cfg(windows)]
+fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+    }
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: both paths are NUL-terminated and live for the synchronous call.
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::{ffi::{CString, c_char}, os::unix::ffi::OsStrExt};
+    extern "C" {
+        fn renamex_np(from: *const c_char, to: *const c_char, flags: u32) -> i32;
+    }
+    const RENAME_EXCL: u32 = 0x00000004;
+    let from = CString::new(from.as_os_str().as_bytes())?;
+    let to = CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: both C strings remain valid for the synchronous call.
+    if unsafe { renamex_np(from.as_ptr(), to.as_ptr(), RENAME_EXCL) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn rename_exclusive(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.try_exists()? { return Err(std::io::ErrorKind::AlreadyExists.into()); }
+    fs::rename(from, to)
 }
 
 pub fn rename_with_history(app: &AppHandle, from: &Path, to: &Path) -> Result<bool, String> {
     let dir = root(app)?;
     resume(&dir)?;
     migrate(&dir, from, to, None, || {
-        fs::rename(from, to).map_err(|e| e.to_string())
+        rename_exclusive(from, to).map_err(|e| e.to_string())
     })
 }
 
@@ -338,7 +379,7 @@ fn migrate(
     let persist = |plan: &Migration| {
         files::atomic_write(
             &journal,
-            &serde_json::to_vec(plan).map_err(|e| e.to_string())?,
+            &crate::portable::encode(plan).map_err(|e| e.to_string())?,
         )
     };
     if !m.ids.is_empty() {
@@ -451,7 +492,7 @@ fn change_named(
             v.named = Some(label(title, description)?);
             files::atomic_write(
                 &dir.join(format!("{time}.meta")),
-                &serde_json::to_vec(&v).map_err(|e| e.to_string())?,
+                &crate::portable::encode(&v).map_err(|e| e.to_string())?,
             )?;
             time
         }
@@ -525,7 +566,7 @@ fn history_for(
         if dry_run {
             return Ok(serde_json::json!(removals(&dir, l)?.len()));
         }
-        files::atomic_write(&dir.join("limits.json"), &serde_json::to_vec(&l).unwrap())?;
+        files::atomic_write(&dir.join("limits.json"), &crate::portable::encode(&l).unwrap())?;
     }
     let lim = limits(&dir);
     let remaining = prune(&dir, lim)?;
@@ -564,7 +605,7 @@ pub fn relink(app: &AppHandle, from: &Path, to: &Path) -> Result<bool, String> {
 }
 
 fn relink_in(dir: &Path, from: &Path, to: &Path) -> Result<bool, String> {
-    if !matches!(from.try_exists(), Ok(false)) || !to.exists() {
+    if !(crate::portable::foreign(from) || matches!(from.try_exists(), Ok(false))) || !to.exists() {
         return Err("history-ambiguous".into());
     }
     if entries(&dir)?
@@ -702,6 +743,28 @@ pub fn stored_text(app: AppHandle, time: u64) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn move_refuses_existing_destination_and_preserves_history() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let from = dir.join("文章.md");
+        let to = dir.join("docs/文章.md");
+        fs::create_dir(dir.join("docs")).unwrap();
+        fs::write(&from, "source").unwrap();
+        fs::write(&to, "existing").unwrap();
+        snapshot(dir, &from, b"draft").unwrap();
+        let run = || migrate(dir, &from, &to, None, || {
+            rename_exclusive(&from, &to).map_err(|e| e.to_string())
+        });
+        assert!(run().is_err());
+        assert_eq!(fs::read_to_string(&to).unwrap(), "existing");
+        assert_eq!(entries(dir).unwrap()[0].path, from);
+        fs::remove_file(&to).unwrap();
+        assert!(!run().unwrap());
+        assert_eq!(fs::read_to_string(&to).unwrap(), "source");
+        assert_eq!(entries(dir).unwrap()[0].path, to);
+    }
+
     use super::*;
 
     fn snapshot(dir: &Path, path: &Path, data: &[u8]) -> Result<(), String> {

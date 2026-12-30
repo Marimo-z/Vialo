@@ -5,7 +5,8 @@ import { navigate, trackNavigation } from "./navigation"
 import { api } from "../../shared/api"
 import { documents } from "../../shared/docs"
 import { useWorkspace } from "./store"
-import { activateTab, showRoot, openExternalPath, deleteEntry, changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
+import { jumpLine } from "./workspaceKeys"
+import { moveEntry, activateTab, showRoot, openExternalPath, deleteEntry, changeEncoding, onFilesChanged, openDroppedItems, renameEntry, closeTab, reopenClosed, closeAllTabs, newUntitled, openTabFromNote, prepareToQuit, saveActive, startWorkspace } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
@@ -546,4 +547,80 @@ describe("independent workspaces", () => {
     expect(useWorkspace.getState().tabs).toHaveLength(2)
     expect(api.activateSpace).not.toHaveBeenCalled()
   })
+})
+
+it("cancels before moving and accepts move-only without touching article text", async () => {
+  const root = "/notes", path = root + "/a.md"
+  const disk = { text: "![pic](asset.png)", lineEnding: "lf" as const }
+  const id = openTabFromNote(path, disk)
+  useWorkspace.setState({root, autoSave: false})
+  vi.spyOn(api, "listDir").mockResolvedValue([{path, name:"a.md", isDir:false}])
+  const rename = vi.spyOn(api, "renamePath").mockResolvedValue([root+"/docs/a.md", false])
+  const cancel = moveEntry(path, root+"/docs")
+  await vi.waitFor(() => expect(useWorkspace.getState().dialog?.body).toContain(path))
+  await choose("cancel")
+  await cancel
+  expect(rename).not.toHaveBeenCalled()
+  const move = moveEntry(path, root+"/docs")
+  await vi.waitFor(() => expect(useWorkspace.getState().dialog?.body).toContain(path))
+  await choose("skip")
+  await move
+  expect(rename).toHaveBeenCalledWith(path,"a.md",root+"/docs")
+  expect(documents.get(id)?.text).toBe(disk.text)
+  expect(useWorkspace.getState().tabs.find(tab => tab.id === id)?.path).toBe(root+"/docs/a.md")
+  expect(api.writeNote).not.toHaveBeenCalled()
+})
+
+it("rejects moves into descendants, the current parent or outside the workspace", async () => {
+  useWorkspace.setState({root:"/notes"})
+  const rename = vi.spyOn(api, "renamePath")
+  for (const folder of ["/notes/a/b", "/notes", "/other"]) await moveEntry("/notes/a",folder)
+  expect(rename).not.toHaveBeenCalled()
+})
+
+it("removes stale tabs from other workspaces but preserves their detached drafts", async () => {
+  const space = {id:"other", root:"/books", active:"clean", pinned:true, expanded:["/notes/docs","/books"],
+    tabs:["clean","dirty"].map(id => ({ id, path:"/notes/docs/"+id+".md", sourceMode:false, draft:id==="dirty" }))}
+  useWorkspace.setState({spaces:[space]})
+  vi.spyOn(api,"deletePath").mockResolvedValue(false)
+  const save = vi.spyOn(api,"spaces").mockImplementation(async entry => entry ? [entry] : [])
+  const run = deleteEntry("/notes/docs")
+  await choose("delete")
+  await run
+  expect(save.mock.calls[0][0]).toMatchObject({ active:"dirty", expanded:["/books"],
+    tabs:[{ id:"dirty", path:null, draft:true }] })
+})
+
+it("only jumps to a valid line and leaves the document unchanged", async () => {
+  const previous = editorBridge.current
+  const dispatch = vi.fn()
+  const focus = vi.fn()
+  const doc = {lines:3, lineAt:() => ({number:1}), line:(n:number) => ({from:n*4})}
+  editorBridge.current = {view:{state:{doc,selection:{main:{head:0}}}, dispatch, focus}} as unknown as typeof previous
+  try {
+    const run = jumpLine()
+    await choose("ok", "4")
+    expect(dispatch).not.toHaveBeenCalled()
+    await choose("ok", "2")
+    await run
+    expect(dispatch).toHaveBeenCalledWith({selection:{anchor:8}, scrollIntoView:true})
+    expect(focus).toHaveBeenCalledOnce()
+  } finally { editorBridge.current = previous }
+})
+
+it("updates an open article after it moves without silently saving its draft", async () => {
+  const root = "/notes", path = root + "/a.md"
+  const disk = {text:"![pic](assets/a.png)", lineEnding:"lf" as const}
+  const id = openTabFromNote(path, disk)
+  documents.setText(id, disk.text+" edited")
+  useWorkspace.setState({root, autoSave:false})
+  vi.spyOn(api,"listDir").mockResolvedValue([{path,name:"a.md",isDir:false}])
+  vi.spyOn(api,"readNote").mockResolvedValue(disk)
+  vi.spyOn(api,"renamePath").mockResolvedValue([root+"/docs/a.md",false])
+  const move = moveEntry(path,root+"/docs")
+  await choose("ok")
+  await move
+  expect(documents.get(id)?.text).toBe("![pic](../assets/a.png) edited")
+  expect(documents.isDirty(id)).toBe(true)
+  expect(api.writeNote).not.toHaveBeenCalled()
 })

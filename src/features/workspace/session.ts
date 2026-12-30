@@ -1,3 +1,4 @@
+import { flushPortablePreferences } from "../../shared/portable"
 import { isViewer } from "../../shared/textFiles"
 import { api, type SessionPatch } from "../../shared/api"
 import { useWorkspace } from "./store"
@@ -109,6 +110,7 @@ export async function flushPersistSession() {
     timer = 0
     writing = revision
     await runWrite()
+    await flushPortablePreferences()
   } while (writing !== revision)
 }
 

@@ -1,8 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { t } from "../../shared/i18n"
-import { baseName } from "../../shared/lib/paths"
+import { baseName, parentDir, pathStartsWith, samePath } from "../../shared/lib/paths"
 import { isImage, isPlain } from "../../shared/textFiles"
-import { relativeUrl } from "../knowledge/knowledge"
+import { markdownLink, relativeUrl } from "../knowledge/knowledge"
 import { activeReadOnly, useWorkspace } from "../workspace/store"
 import { editorBridge } from "./bridge"
 
@@ -17,23 +17,50 @@ export function imageReference(note: string, file: string, dotSlash: boolean) {
   return "![" + alt + "](" + (dotSlash && !url.startsWith("../") ? "./" : "") + url + ")"
 }
 
+export function linkForClipboard(note: string | null | undefined, file: string, dotSlash: boolean) {
+  if (!note || isPlain(note) || /^[a-z]:/i.exec(note)?.[0].toLowerCase() !== /^[a-z]:/i.exec(file)?.[0].toLowerCase()) return null
+  return isImage(file) ? imageReference(note, file, dotSlash) : markdownLink(note, file)
+}
+
 // Native file drops are handled by Tauri. Internal drags use pointer capture
 // so WebView2 and WKWebView do not need HTML5 file dragging enabled.
-export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>) {
+export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: (path: string, dir: string) => void) {
   if (event.button !== 0 || !event.isPrimary) return
   const button = (event.target as Element).closest<HTMLButtonElement>(".tree-main")
-  const file = button?.dataset.path
-  if (!button || !file || !isImage(file) || button.dataset.directory === "true") return
+  const file = button?.dataset.path ?? ""
+  if (!button || !file) return
+  const tree = event.currentTarget
+  const root = useWorkspace.getState().root
+  const image = isImage(file) && button.dataset.directory !== "true"
+  if (!image && !move) return
+  let highlight: Element | undefined
+  function folder(e: PointerEvent) {
+    if (!move || !root || useWorkspace.getState().root !== root) return
+    const hit = document.elementFromPoint(e.clientX, e.clientY)
+    if (!hit || !tree.contains(hit)) return
+    const row = hit.closest(".tree-row, .tree-root")
+    const path = row?.matches(".tree-root") ? root :
+      row?.querySelector<HTMLElement>('.tree-main[data-directory="true"]')?.dataset.path
+    if (row && path && !samePath(parentDir(file), path) && !pathStartsWith(path, file)) return { row, path }
+  }
   const { clientX, clientY, pointerId } = event
   const id = useWorkspace.getState().activeId
   const controller = new AbortController()
   const options = { signal: controller.signal, capture: true }
   let ghost: HTMLDivElement | undefined
-  function cleanup() {
-    controller.abort()
+  let cancelled = false
+  let frame = 0
+  function clearFeedback() {
+    cancelAnimationFrame(frame)
+    highlight?.classList.remove("is-drop-target")
     ghost?.remove()
   }
+  function cleanup() {
+    controller.abort()
+    clearFeedback()
+  }
   function target(e: PointerEvent) {
+    if (!image) return
     const state = useWorkspace.getState()
     const tab = state.tabs.find(item => item.id === id)
     const view = editorBridge.current?.view
@@ -42,8 +69,29 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>) {
     const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
     if (pos != null) return { tab, view, pos }
   }
+  function showDestination(e: PointerEvent) {
+    if (!ghost || cancelled || !tree.isConnected) return
+    const dest = folder(e)
+    if (highlight !== dest?.row) {
+      highlight?.classList.remove("is-drop-target")
+      highlight = dest?.row
+      highlight?.classList.add("is-drop-target")
+    }
+    ghost.classList.toggle("is-moving", !!dest)
+    ghost.classList.toggle("can-drop", !!dest || !!target(e))
+    const rect = tree.getBoundingClientRect()
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return
+    const delta = e.clientY < rect.top + 24 ? -8 : e.clientY > rect.bottom - 24 ? 8 : 0
+    if (delta && tree.scrollHeight > tree.clientHeight) {
+      frame = requestAnimationFrame(() => {
+        const start = tree.scrollTop
+        tree.scrollTop += delta
+        if (tree.scrollTop !== start) showDestination(e)
+      })
+    }
+  }
   window.addEventListener("pointermove", e => {
-    if (e.pointerId !== pointerId) return
+    if (cancelled || e.pointerId !== pointerId) return
     if (!ghost) {
       if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < 6) return
       ghost = document.createElement("div")
@@ -53,7 +101,8 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>) {
       button.setPointerCapture(pointerId)
     }
     ghost.style.transform = 'translate(' + (e.clientX + 12) + 'px,' + (e.clientY + 12) + 'px)'
-    ghost.classList.toggle("can-drop", !!target(e))
+    cancelAnimationFrame(frame)
+    showDestination(e)
   }, options)
   window.addEventListener("pointerup", e => {
     if (e.pointerId !== pointerId) return
@@ -62,6 +111,9 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>) {
     const stop = (click: MouseEvent) => { click.preventDefault(); click.stopPropagation() }
     button.addEventListener("click", stop, { capture: true, once: true })
     setTimeout(() => button.removeEventListener("click", stop, true), 0)
+    if (cancelled || !button.isConnected) return
+    const dest = folder(e)
+    if (dest) { move?.(file, dest.path); return }
     const drop = target(e)
     if (!drop) return
     const { view, tab, pos } = drop
@@ -79,5 +131,11 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>) {
   }, options)
   window.addEventListener("pointercancel", cleanup, options)
   window.addEventListener("blur", cleanup, { signal: controller.signal })
-  window.addEventListener("keydown", e => { if (e.key === "Escape") cleanup() }, options)
+  window.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !ghost) return
+    // Keep capture until pointerup to consume the synthetic click after Escape.
+    cancelled = true
+    clearFeedback()
+    e.preventDefault()
+  }, options)
 }

@@ -35,6 +35,7 @@ pub(crate) fn directory(app: &AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map_err(|e| e.to_string())?
         .join("drafts");
+    crate::portable::check(&dir)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -82,7 +83,7 @@ fn checkpoint(
     if let Some(value) = draft {
         atomic_write(
             &path,
-            &serde_json::to_vec(&value).map_err(|e| e.to_string())?,
+            &crate::portable::encode(&value).map_err(|e| e.to_string())?,
         )
     } else {
         match fs::remove_file(path) {
@@ -123,7 +124,7 @@ fn recover(
         // recovery of the remaining readable drafts.
         if let Some(draft) = fs::read(path.as_path())
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| crate::portable::decode(&bytes).ok())
         {
             drafts.push(Entry {
                 id: id.into(),
