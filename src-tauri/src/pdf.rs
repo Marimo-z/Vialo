@@ -1,6 +1,6 @@
 use crate::{commands::await_dialog_path, files};
 use std::{path::Path, sync::mpsc};
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(serde::Deserialize)]
@@ -23,7 +23,8 @@ pub struct Layout {
 impl Layout {
     fn valid(self) -> bool {
         (140.0..=300.0).contains(&self.width)
-            && (200.0..=430.0).contains(&self.height)
+            && (20.0..=3000.0).contains(&self.height)
+            && self.height > self.top + self.bottom
             && [self.top, self.bottom, self.left, self.right]
                 .iter()
                 .all(|x| (0.0..=50.0).contains(x))
@@ -166,15 +167,42 @@ fn lookup(id: u32) -> Result<Arc<Preview>, String> {
 }
 
 #[cfg(windows)]
-fn raster(doc: &windows::Data::Pdf::PdfDocument, index: u32) -> windows::core::Result<Vec<u8>> {
+fn raster(
+    doc: &windows::Data::Pdf::PdfDocument,
+    index: u32,
+    width: u32,
+) -> windows::core::Result<Vec<u8>> {
     use windows::{Data::Pdf::PdfPageRenderOptions, Storage::Streams::*};
     let page = doc.GetPage(index)?;
-    let stream = InMemoryRandomAccessStream::new()?;
-    let options = PdfPageRenderOptions::new()?;
-    options.SetDestinationWidth(1440)?;
-    page.RenderWithOptionsToStreamAsync(&stream, &options)?
-        .join()?;
+    use windows::Graphics::Imaging::{BitmapDecoder, BitmapEncoder};
+    // Windows converts PDF destination units to device pixels. Probe this page
+    // at a small width before allocating a potentially very tall image.
+    let render_width = |units: u32| -> windows::core::Result<_> {
+        let stream = InMemoryRandomAccessStream::new()?;
+        let options = PdfPageRenderOptions::new()?;
+        options.SetDestinationWidth(units)?;
+        page.RenderWithOptionsToStreamAsync(&stream, &options)?
+            .join()?;
+        stream.Seek(0)?;
+        let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
+        Ok((stream, decoder))
+    };
+    let size = page.Size()?;
+    let height = (f64::from(width) * f64::from(size.Height) / f64::from(size.Width)).round().max(1.0) as u32;
+    let (_, probe) = render_width(100)?;
+    let scale = probe.PixelWidth()?.max(1);
+    let (mut stream, decoder) = render_width((100 * width).div_ceil(scale))?;
     page.Close()?;
+    let actual = decoder.PixelWidth()?;
+    if actual != width || decoder.PixelHeight()? != height {
+        let output = InMemoryRandomAccessStream::new()?;
+        let encoder = BitmapEncoder::CreateForTranscodingAsync(&output, &decoder)?.join()?;
+        let transform = encoder.BitmapTransform()?;
+        transform.SetScaledWidth(width)?;
+        transform.SetScaledHeight(height)?;
+        encoder.FlushAsync()?.join()?;
+        stream = output;
+    }
     stream.Seek(0)?;
     let size = stream.Size()? as u32;
     let buffer = Buffer::Create(size)?;
@@ -225,7 +253,7 @@ pub async fn pdf_page(id: u32, index: u32) -> Result<tauri::ipc::Response, Strin
     let preview = lookup(id)?;
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
-        let png = raster(&preview.doc, index).map_err(|e| e.to_string())?;
+        let png = raster(&preview.doc, index, 1440).map_err(|e| e.to_string())?;
         #[cfg(target_os = "macos")]
         let png = {
             let mut bytes = Vec::new();
@@ -298,7 +326,7 @@ pub async fn export_pdf(
     title: String,
     suggested_name: String,
     id: u32,
-    reveal: bool,
+    reveal: String,
 ) -> Result<Option<crate::commands::ExportResult>, String> {
     let preview = lookup(id)?;
     let dialog = window
@@ -327,5 +355,138 @@ pub async fn export_pdf(
         return Err("Invalid PDF".into());
     }
     files::atomic_write(&path, &bytes)?;
-    Ok(Some(crate::commands::finish_export(&path, reveal)))
+    Ok(Some(crate::commands::finish_export(
+        window.app_handle(),
+        &path,
+        &reveal,
+    )))
+}
+
+#[tauri::command]
+pub async fn export_png(
+    window: WebviewWindow,
+    id: u32,
+    title: String,
+    width: u32,
+    reveal: String,
+) -> Result<Option<crate::commands::ExportResult>, String> {
+    if !matches!(width, 960 | 1440 | 1920 | 2560) {
+        return Err("Invalid width".into());
+    }
+    let preview = lookup(id)?;
+    #[cfg(windows)]
+    let count = preview.doc.PageCount().map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    let count = mac_page(&preview.dir.path().join("note.pdf"), -1, &mut Vec::new())?;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let count = 0u32;
+    let name = files::sanitize_file_name(&title)?;
+    let dialog = window.dialog().file().set_title("PNG");
+    let Some(path) = await_dialog_path(move |tx| {
+        if count > 1 {
+            dialog.pick_folder(move |file| {
+                let _ = tx.send(file);
+            });
+        } else {
+            dialog
+                .add_filter("PNG", &["png"])
+                .set_file_name(format!("{name}.png"))
+                .save_file(move |file| {
+                    let _ = tx.send(file);
+                });
+        }
+    })
+    .await?
+    else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::portable::check(&path)?;
+        let stage = if count > 1 {
+            Some(tempfile::tempdir_in(&path).map_err(|e| e.to_string())?)
+        } else {
+            if !path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("png"))
+            {
+                return Err("Expected .png".into());
+            }
+            None
+        };
+        for index in 0..count {
+            #[cfg(windows)]
+            let bytes = raster(&preview.doc, index, width).map_err(|e| e.to_string())?;
+            #[cfg(not(windows))]
+            let mut bytes = Vec::<u8>::new();
+            #[cfg(target_os = "macos")]
+            mac_page(
+                &preview.dir.path().join("note.pdf"),
+                index as i32,
+                &mut bytes,
+            )?;
+            if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                return Err("Invalid PNG".into());
+            }
+            if let Some(dir) = &stage {
+                files::atomic_write(&dir.path().join(format!("{:04}.png", index + 1)), &bytes)?;
+            } else {
+                files::atomic_write(&path, &bytes)?;
+            }
+        }
+        let first = if let Some(stage) = stage {
+            let mut target = path.join(format!("{title}-PNG"));
+            let mut n = 1;
+            while target.try_exists().map_err(|e| e.to_string())? {
+                n += 1;
+                target = path.join(format!("{title}-PNG-{n}"));
+            }
+            std::fs::rename(stage.path(), &target).map_err(|e| e.to_string())?;
+            target.join("0001.png")
+        } else {
+            path
+        };
+        Ok(Some(crate::commands::finish_export(
+            window.app_handle(),
+            &first,
+            &reveal,
+        )))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn rasterizes_png_at_requested_width() {
+    use windows::{core::HSTRING, Data::Pdf::PdfDocument, Storage::StorageFile};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("page.pdf");
+    let mut pdf = String::from("%PDF-1.4\n");
+    let mut offsets = String::from("xref\n0 4\n0000000000 65535 f \n");
+    for object in [
+        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+        "2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj",
+        "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 144 288] /Resources << >> >> endobj",
+    ] {
+        offsets.push_str(&format!("{:010} 00000 n \n", pdf.len()));
+        pdf.push_str(object);
+        pdf.push('\n');
+    }
+    let position = pdf.len();
+    pdf.push_str(&format!(
+        "{offsets}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{position}\n%%EOF\n"
+    ));
+    std::fs::write(&path, pdf).unwrap();
+    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
+        .unwrap()
+        .join()
+        .unwrap();
+    let doc = PdfDocument::LoadFromFileAsync(&file)
+        .unwrap()
+        .join()
+        .unwrap();
+    let bytes = raster(&doc, 0, 960).unwrap();
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    assert_eq!(u32::from_be_bytes(bytes[16..20].try_into().unwrap()), 960);
+    assert_eq!(u32::from_be_bytes(bytes[20..24].try_into().unwrap()), 1920);
 }

@@ -12,7 +12,7 @@ export type Labels = { title: string; date: string; numbers: boolean }
 
 type PdfOptions = RenderMarkdownOptions & {
   typography?: Typography
-  preview?: (update: UpdatePage) => Promise<void>
+  preview?: (update: UpdatePage, article: HTMLElement) => Promise<void>
   markdown: string
   title: string
   resolveImage: (src: string) => Promise<string>
@@ -219,7 +219,7 @@ export async function printMarkdown(options: PdfOptions) {
     document.documentElement.classList.add("vialo-printing")
     releasePrevious = cleanup
     if (options.preview) {
-      await options.preview(update)
+      await options.preview(update, article)
       cleanup()
       return
     }

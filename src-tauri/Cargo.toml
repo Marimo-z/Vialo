@@ -17,7 +17,7 @@ tauri-build = { version = "2", features = [] }
 winreg = "0.56"
 tauri = { version = "2", features = ["tray-icon"] }
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_System_Com"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Graphics_Imaging", "Storage_Streams", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_System_Com"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSSpellChecker"] }
@@ -26,6 +26,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 [dependencies]
 encoding_rs = "0.8"
 semver = "1"
+percent-encoding = "2"
+sha2 = "0.11"
 regex = "1"
 base64 = "0.22"
 dunce = "1"

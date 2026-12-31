@@ -1,4 +1,6 @@
 mod desktop_options;
+mod pandoc;
+mod conversion;
 mod ai_chat;
 mod ai_config;
 mod commands;
@@ -127,6 +129,9 @@ pub fn run() {
             commands::read_bytes,
             commands::save_note_as,
             commands::export_html,
+            pandoc::pandoc_tool,
+            conversion::convert_document,
+            pdf::export_png,
             pdf::preview_pdf,
             pdf::pdf_page,
             pdf::release_pdf,

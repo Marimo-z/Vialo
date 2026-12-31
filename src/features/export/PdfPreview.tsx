@@ -1,3 +1,4 @@
+import { optionsFor, papers as paper } from "./formats"
 import { invoke } from "@tauri-apps/api/core"
 import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
@@ -9,14 +10,13 @@ import type { Layout, UpdatePage } from "./pdf"
 import type { PdfPreferences } from "./pdfPreferences"
 import "./pdfPreview.css"
 
-const paper = { A4: [210, 297], A5: [148, 210], A3: [297, 420], Letter: [215.9, 279.4], Legal: [215.9, 355.6] } as const
 const margins = { top: 16, bottom: 16, left: 18, right: 18 }
 const sides = { top: "pdfTop", bottom: "pdfBottom", left: "pdfLeft", right: "pdfRight" } as const
 const flags = { title: "pdfTitle", date: "pdfDate", numbers: "pdfNumbers" } as const
 const mono = { default: "fontDefault", cascadiacode: "fontCascadia", consolas: "fontConsolas", jetbrains: "fontJetBrains" } as const
 type Config = PdfPreferences & typeof margins & { paper: keyof typeof paper }
 type Job = { id: number; count: number; config: Config }
-type Props = { title: string; initial: Config; update: UpdatePage; reveal: boolean; close: (result?: ExportResult) => void }
+type Props = { title: string; initial: Config; update: UpdatePage; reveal: string; close: (result?: ExportResult) => void }
 
 function Margin({ value, min, onChange }: { value: number; min: number; onChange: (n: number) => void }) {
   const [draft, setDraft] = useState<string>()
@@ -186,11 +186,12 @@ function Preview({ title, initial, update, reveal, close }: Props) {
   </dialog>
 }
 
-export function previewPdf(title: string, prefs: PdfPreferences, update: UpdatePage, reveal: boolean) {
+export function previewPdf(title: string, prefs: PdfPreferences, update: UpdatePage, reveal: string) {
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
   return new Promise<ExportResult | undefined>(resolve => {
-    root.render(<Preview reveal={reveal} title={title} initial={{ ...prefs, ...margins, paper: "A4" }} update={update} close={resolve} />)
+    const { paper, top, bottom, left, right } = optionsFor("pdf")
+    root.render(<Preview reveal={reveal} title={title} initial={{ ...prefs, top: prefs.title || prefs.date ? Math.max(12, top) : top, bottom: prefs.numbers ? Math.max(12, bottom) : bottom, left, right, paper }} update={update} close={resolve} />)
   }).finally(() => { root.unmount(); host.remove() })
 }

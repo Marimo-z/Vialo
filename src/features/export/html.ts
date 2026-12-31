@@ -72,18 +72,22 @@ export async function buildExportDocument(options: {
   title: string
   resolveImage: (src: string) => Promise<ResolvedImage>
   bare?: boolean
+  dark?: boolean
+  sourceMath?: boolean
 } & RenderMarkdownOptions): Promise<{ html: string; copies: ExportCopy[]; images: ImageEdit[] }> {
+  const sourceMath = options.bare && options.sourceMath
   const body = await finalizeRenderedMarkdown(options.markdown, {
-    inlineMath: options.inlineMath,
-    blockMath: options.blockMath,
+    inlineMath: sourceMath ? false : options.inlineMath,
+    blockMath: sourceMath ? false : options.blockMath,
     mermaidDiagrams: options.mermaidDiagrams,
   })
+  const palette = options.dark ? "body,article{background:#1d2025;color:#e6e7eb} a{color:#94caff} pre,code,th{background:#2c3139;color:inherit} blockquote{color:#b7c2cb}" : ""
   const hasMath = body.includes("katex")
   const copies: ExportCopy[] = []
   const images: ImageEdit[] = []
   const language = htmlLang()
   const mathCss = hasMath ? `\n${katexCss.replace(/<\/style/gi, "<\\/style")}` : ""
-  const style = options.bare ? "" : `<style>${exportCss}${mathCss}</style>\n`
+  const style = options.bare ? "" : `<style>${exportCss}${palette}${mathCss}</style>\n`
   let html = `<!DOCTYPE html>
 <html lang="${language}">
 <head>

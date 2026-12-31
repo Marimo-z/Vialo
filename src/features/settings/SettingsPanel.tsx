@@ -1,3 +1,5 @@
+import { formatLabel, formats } from "../export/formats"
+import { ExportSettings } from "../export/ExportSettings"
 import { storePreference } from "../../shared/portable"
 import { encodingIds, encodingLabel, legacy } from "../../shared/textFiles"
 import { setEncodingPriority } from "../../shared/api"
@@ -31,7 +33,6 @@ import {
   setAutoCheckUpdates,
   setCustomTheme,
   setDefaultLineEnding,
-  setExportBareHtml,
   setFontSize,
   setMonoFont,
   setLineHeight,
@@ -137,6 +138,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
 function sectionMatches(section: (typeof SECTIONS)[number], query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
+  if (section.id === "export" && ["Pandoc", ...formats.map(formatLabel)].some(label => label.toLowerCase().includes(q))) return true
   return section.terms.some((key) => t(key).toLowerCase().includes(q))
 }
 
@@ -280,24 +282,28 @@ function EditorPaneSettings() {
 }
 
 function ExportPane() {
+  const reveal = useWorkspace(state => state.openExportFolder)
+  return <ExportSettings general={<ToggleRow checked={reveal} label={t("openExportFolder")}
+    onChange={value => void setOpenExportFolder(value)} />} pdf={<PdfSettings />} />
+}
+
+function PdfSettings() {
   const [pdf, setPdf] = useState(pdfPreferences)
   function change(patch: Partial<PdfPreferences>) {
     const next = { ...pdf, ...patch }
     setPdf(next)
     try { storePreference(pdfKey, JSON.stringify(next)) } catch { useWorkspace.getState().setToast(t("pdfSettingsError")) }
   }
-  const openExportFolder = useWorkspace((state) => state.openExportFolder)
-  const exportBareHtml = useWorkspace((state) => state.exportBareHtml)
   return (
     <>
-      <h3>{t("settingsExport")}</h3>
-      <ToggleRow checked={openExportFolder} label={t("openExportFolder")} onChange={(value) => void setOpenExportFolder(value)} />
-      <ToggleRow checked={exportBareHtml} label={t("exportBareHtml")} onChange={(value) => void setExportBareHtml(value)} />
       <div className="settings-group">
-        <h3>PDF</h3>
+        <h4>{t("pdfLabels")}</h4>
         <ToggleRow label={t("pdfTitle")} checked={pdf.title} onChange={title => change({ title })} />
         <ToggleRow label={t("pdfDate")} checked={pdf.date} onChange={date => change({ date })} />
         <ToggleRow label={t("pdfNumbers")} checked={pdf.numbers} onChange={numbers => change({ numbers })} />
+      </div>
+      <div className="settings-group">
+        <h4>{t("pdfType")}</h4>
         <ToggleRow label={t("pdfFollow")} checked={pdf.follow} onChange={follow => change({ follow })} />
         {!pdf.follow && <div className="settings-typography">
           <FontPicker value={pdf.editorFont} onChange={editorFont => change({ editorFont })} />

@@ -1,3 +1,4 @@
+import { afterExport, optionsFor } from "../export/formats"
 import { portable } from "../../shared/portable"
 import { explain, isLikelyMissing } from "./fileErrors"
 export { explain }
@@ -1549,7 +1550,6 @@ export async function showProperties(path: string) {
   })
 }
 
-export async function exportActive() {
   const tab = activeTab()
   if (isPlain(tab?.path ?? tab?.recoveredFrom)) return
   const doc = tab ? documents.get(tab.id) : undefined
@@ -1561,7 +1561,6 @@ export async function exportActive() {
     const built = await buildExportDocument({
       markdown,
       title,
-      bare: useWorkspace.getState().exportBareHtml,
       ...workspaceRenderOptions(),
       resolveImage: async (src) => {
         const target = localImageTarget(src, false)
@@ -1569,7 +1568,7 @@ export async function exportActive() {
         return { src, suffix: target.suffix, copy: { source: target.source, fileName: baseName(target.source) } }
       },
     })
-    const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images, useWorkspace.getState().openExportFolder)
+    const destination = await api.exportHtml(t("exportHtml"), built.html, `${title}.html`, tab.path ?? tab.recoveredFrom ?? null, built.images, afterExport(id, useWorkspace.getState().openExportFolder))
     if (destination) {
       const linked = tab.path && references(doc.text, tab.path).some(link => /\.(md|markdown)$/i.test(link.target))
       const message = destination.revealFailed ? t("exportRevealFailed") + " · " + destination.path : t("exportDone")

@@ -1,0 +1,219 @@
+.menubar-dropdown.export-submenu {
+  position: fixed;
+  z-index: 35;
+  min-width: min(224px, var(--available-width));
+  max-width: var(--available-width);
+}
+.export-submenu > button:nth-child(5) {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  border-radius: 0;
+}
+
+.settings-pane:has(.export-settings) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  padding: 16px 10px 16px 14px;
+}
+.export-settings {
+  container-type: inline-size;
+  height: 100%;
+  --settings-field-width: 232px;
+}
+.export-grid {
+  display: grid;
+  grid-template-columns: 162px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+.export-grid nav,
+.export-grid section {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.export-grid nav {
+  grid-row: 1 / -1;
+  padding-inline: 0 12px;
+  border-right: 1px solid var(--line);
+}
+.export-grid nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  min-height: 34px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+  border: 0;
+  font: 14px/1.4 var(--font-ui);
+  color: var(--control-label);
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.export-grid nav button:is(:first-child,:nth-child(5)) {
+  margin-bottom: 15px;
+  position: relative;
+}
+.export-grid nav button:is(:first-child,:nth-child(5))::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px -8px;
+  height: 1px;
+  background: var(--line);
+}
+.export-grid nav button:hover,
+.export-heading button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+.export-grid nav button[aria-pressed=true] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.export-grid section {
+  padding: 0 14px 4px 22px;
+  scrollbar-gutter: stable;
+}
+.export-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 39px;
+  padding-bottom: 8px;
+  margin: 0 24px 5px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-pane .export-heading h3 { margin: 0; overflow-wrap: anywhere; }
+.export-heading button, .export-tool button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.export-heading button {
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--muted);
+  font: 13px/1.4 var(--font-ui);
+}
+.export-grid :is(.export-heading,.settings-actions) svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+.export-grid .settings-row {
+  min-height: 42px;
+  padding-block: 5px;
+  gap: 12px;
+}
+.export-grid .settings-row:not(.settings-toggle) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--settings-field-width));
+}
+.export-grid .settings-label-text { white-space: normal; }
+.export-grid .settings-label { overflow-wrap: anywhere; }
+.export-grid .settings-group {
+  margin-top: 8px;
+  padding-top: 9px;
+}
+.export-grid h4 {
+  margin: 0;
+  color: var(--muted);
+  font: 600 13px/1.6 var(--font-ui);
+}
+.export-grid :is(input[type=text],input[type=number],select.settings-select) {
+  height: 34px;
+  border-radius: 7px;
+  background-color: var(--paper);
+  min-width: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.export-margins {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px 14px;
+}
+.export-margin {
+  display: grid;
+  grid-template-columns: minmax(48px, 38%) minmax(0, 1fr);
+  gap: 4px;
+  align-items: center;
+}
+.export-margin .settings-label { color: var(--control-label); font-size: 13px; }
+.export-margin input[type=number] { padding-inline: 8px 4px; }
+.export-grid .export-file { flex-wrap: nowrap; }
+.export-file button:first-child {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.export-file button + button { flex: none; }
+.export-color {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 4px 3px 12px;
+  border-radius: 7px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font: 13px var(--font-mono);
+  cursor: pointer;
+}
+.export-color input[type=color] { width: 36px; height: 26px; margin: 0; padding: 0; cursor: pointer; }
+.export-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.export-color input::-webkit-color-swatch { border: none; border-radius: 6px; }
+.export-tool {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 10px 0 0;
+  padding: 14px 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.export-tool legend {
+  float: left;
+  padding: 0;
+  font-weight: 600;
+  line-height: 24px;
+}
+.export-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  color: var(--muted);
+  font: 13px/24px var(--font-ui);
+}
+.export-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.export-status[data-ready=true]::before { background: var(--accent); }
+.export-path, .export-tool [role=alert] { margin: 8px 0; color: var(--muted); font-size: 13px; }
+.export-tool .settings-actions { margin-top: 14px; }
+.export-tool .settings-actions .export-download { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.export-grid .export-picker { display: none; }
+
+@container (max-width: 578px) {
+  .export-grid { grid-template-columns: minmax(0, 1fr); }
+  .export-grid nav { display: none; }
+  .export-heading { margin-left: 0; }
+  .export-heading h3 { display: none; }
+  .export-grid select.export-picker { display: flex; flex: 1; justify-content: space-between; height: 34px; }
+  .export-grid .settings-control { align-items: flex-end; }
+  .export-grid section { padding-left: 0; }
+}
+@container (max-width: 415px) {
+  .export-grid .settings-row:not(.settings-toggle) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .export-grid .settings-control { align-items: stretch; }
+  .export-grid { --settings-field-width: 100%; }
+  .export-grid .settings-row { padding-block: 8px; }
+}

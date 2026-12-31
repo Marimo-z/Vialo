@@ -603,10 +603,16 @@ pub struct ExportResult {
 
 // Only use the destination returned by the native save dialog after the write
 // succeeds. Exporting must not grant workspace access to its parent folder.
-pub(crate) fn finish_export(path: &Path, reveal: bool) -> ExportResult {
+pub(crate) fn finish_export(app: &AppHandle, path: &Path, reveal: &str) -> ExportResult {
+    use tauri_plugin_opener::OpenerExt;
+    let failed = match reveal {
+        "folder" => files::reveal_in_file_manager(path).is_err(),
+        "file" => app.opener().open_path(files::path_string(path), None::<&str>).is_err(),
+        _ => false,
+    };
     ExportResult {
         path: files::path_string(path),
-        reveal_failed: reveal && files::reveal_in_file_manager(path).is_err(),
+        reveal_failed: failed,
     }
 }
 
@@ -619,7 +625,7 @@ pub async fn export_html(
     suggested_name: String,
     note_path: Option<String>,
     images: Vec<ImageEdit>,
-    reveal: bool,
+    reveal: String,
 ) -> Result<Option<ExportResult>, String> {
     let name = if suggested_name.to_ascii_lowercase().ends_with(".html") {
         suggested_name
@@ -643,6 +649,7 @@ pub async fn export_html(
     let Some(destination) = destination else {
         return Ok(None);
     };
+    if !destination.extension().is_some_and(|e| e.eq_ignore_ascii_case("html")) { return Err("Expected .html".into()); }
     let roots = state.roots.lock().map_err(|_| "lock")?.clone();
     write_bundle(
         &roots,
@@ -652,7 +659,7 @@ pub async fn export_html(
         &images,
         Format::Html,
     )?;
-    Ok(Some(finish_export(&destination, reveal)))
+    Ok(Some(finish_export(&app, &destination, &reveal)))
 }
 
 #[tauri::command]

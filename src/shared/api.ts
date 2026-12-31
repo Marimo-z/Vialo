@@ -277,7 +277,7 @@ export const api = {
     notePath: string | null
     images: ImageEdit[]
   }) => invoke<SavedNote | null>("save_note_as", { request }),
-  exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[], reveal: boolean) =>
+  exportHtml: (title: string, html: string, suggestedName: string, notePath: string | null, images: ImageEdit[], reveal: string) =>
     invoke<ExportResult | null>("export_html", { title, html, suggestedName, notePath, images, reveal }),
   searchNotes: (root: string, query: string, options?: { sensitive: boolean; regex: boolean; drafts: Record<string, string> }) =>
     invoke<SearchHit[]>("search_notes", { root, query, options: { ...options, preferred: preferred() } }),
