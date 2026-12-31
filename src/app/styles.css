@@ -1398,6 +1398,10 @@
 /* Reserve 8px between the line-number divider and the 28px marker area. */
 .cm-editor.is-source .cm-content { padding-left: max(36px, calc((100% - var(--source-width)) / 2)); }
 .is-source .cm-activeLine { background: var(--active-line); }
+/* Let even the first and last writing lines reach the viewport center. */
+.editor-host .cm-editor.is-typewriter:not(.is-readonly) .cm-content {
+  padding-block: max(0px, calc(var(--typewriter-half, 50vh) - .5lh));
+}
 /*
   Never change font-size / vertical padding on .cm-line itself — CM maps clicks
   by its height oracle, and a taller heading line steals hits onto the next blank
@@ -1442,6 +1446,12 @@
 .cm-content > .vp-heading-gap {
   line-height: max(var(--heading-before, 0px), var(--heading-after, 0px));
 }
+/* Active editing lines need a full caret, including new lines after headings and quotes. */
+.cm-editor.is-live .cm-content > .cm-line:is(.cm-activeLine, :first-child, :last-child):has(> br:only-child):not(.vp-fence-marker),
+.cm-editor.is-live .cm-content > .cm-line.cm-activeLine:is(.vp-after-heading,.vp-before-heading,.vp-html-gap) {
+  line-height: var(--editor-line-height);
+  font-size: inherit;
+}
 .vp-heading-gap { height: 1lh; pointer-events: none; }
 .cm-line.vp-h1 {
   text-align: center;
@@ -1455,10 +1465,10 @@
   font-weight: 650;
 }
 .cm-line.vp-h6 { color: var(--muted); }
-/* Position the original compact heading badge relative to the full line box. */
+/* Live blocks use a shared floating grip. Source mode keeps its inline picker. */
 .cm-editor.is-live .cm-content { padding-left: max(30px, var(--prose-inset)); }
-.cm-editor .cm-content > .cm-line[data-line-level] { position: relative; }
-.cm-editor .cm-content > .cm-line[data-line-level]::before {
+.cm-editor.is-source .cm-content > .cm-line[data-line-level] { position: relative; }
+.cm-editor.is-source .cm-content > .cm-line[data-line-level]::before {
   content: attr(data-line-mark) / "";
   position: absolute;
   left: -28px;
@@ -1476,10 +1486,11 @@
   opacity: 0;
   transition: opacity var(--dur-hover) var(--ease-soft);
 }
-.cm-editor .cm-line[data-line-level]:is(:hover,.cm-activeLine,.vp-active,.paragraph-active)::before {
+.cm-editor.is-source .cm-line[data-line-level]:hover::before,
+.cm-editor.is-source.cm-focused .cm-line[data-line-level]:is(.cm-activeLine,.paragraph-active)::before {
   opacity: 1;
 }
-.cm-editor .cm-content > .cm-line[data-line-level="0"]::before {
+.cm-editor.is-source .cm-content > .cm-line[data-line-level="0"]::before {
   top: 0;
   transform: none;
   border: 0;
@@ -2089,6 +2100,12 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   color: var(--link);
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--link) 35%, transparent);
+}
+/* A block widget maps its source selection to a neighboring DOM line.
+   Only the editable cell should paint a caret while the table owns focus. */
+.cm-editor.is-live .cm-content:has(.vp-table-wrap.is-media-on),
+.cm-editor.is-live .cm-content:has(.vp-table-wrap.is-media-on) > .cm-line {
+  caret-color: transparent;
 }
 .vp-table-wrap th.is-editing,
 .vp-table-wrap td.is-editing,
@@ -3441,15 +3458,15 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   background: var(--menu, var(--paper));
   box-shadow: var(--shadow-menu), 0 8px 24px rgb(0 0 0 / 9%);
 }
-.line-heading-menu button span {
+.line-heading-menu button[role=menuitemradio] span {
   width: 22px;
   text-align: center;
   color: var(--muted);
   font: 550 12px/1 var(--font-mono);
 }
-.line-heading-menu button:first-child { margin-bottom: 9px; position: relative; }
-.line-heading-menu button:first-child span { font: 500 15px/1 var(--font-ui); }
-.line-heading-menu button:first-child::before {
+.line-heading-menu button[role=menuitemradio]:first-child { margin-bottom: 9px; position: relative; }
+.line-heading-menu button[role=menuitemradio]:first-child span { font: 500 15px/1 var(--font-ui); }
+.line-heading-menu button[role=menuitemradio]:first-child::before {
   content: "";
   position: absolute;
   inset: auto 6px -5px;
@@ -3800,14 +3817,14 @@ button:is(.preview-top, .footer-folder, .dialog-close, .palette-card, .settings-
   :root select.vialo-select, .vialo-select::picker(select) {appearance:base-select}
   :root select.vialo-select {background-image:none;padding-right:10px;align-items:center}
   .vialo-select::picker-icon {color:var(--control-label)}
-  .settings-pane:has(.settings-typography) .vialo-select::picker-icon {
+  .settings-pane:has(.settings-typography, .export-settings) .vialo-select::picker-icon {
     content: "";
     width: 14px;
     height: 14px;
     background: var(--control-label);
     clip-path: polygon(16% 38%, 24% 30%, 50% 56%, 76% 30%, 84% 38%, 50% 72%);
   }
-  .settings-pane:has(.settings-typography) .vialo-select:open::picker-icon { transform: rotate(180deg); }
+  .settings-pane:has(.settings-typography, .export-settings) .vialo-select:open::picker-icon { transform: rotate(180deg); }
   .vialo-select::picker(select) {
     max-height:min(42vh,320px); max-width:90vw; padding:5px; margin-block:4px;
     border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);

@@ -1,3 +1,4 @@
+import { enableCjkStrong } from "./cjkStrong"
 import { unformattedProse } from "./incrementalProse"
 import { syntaxTree, language } from "@codemirror/language"
 import { GFM, parser } from "@lezer/markdown"
@@ -7,6 +8,7 @@ import type { EditorView } from "@codemirror/view"
 import MarkdownIt from "markdown-it"
 
 const cellMarkdown = new MarkdownIt({ html: false, linkify: true, breaks: false })
+enableCjkStrong(cellMarkdown)
 
 // Only allow explicit breaks. Markdown code spans and escaped tags stay literal.
 cellMarkdown.inline.ruler.before("html_inline", "cell_break", (state, silent) => {
@@ -475,10 +477,11 @@ export function tableAction(
     | "alignLeft"
     | "alignCenter"
     | "alignRight",
+  target?: MdTable,
 ): boolean {
   // Copy is fine while reading; every mutating table op must respect read-only.
   if (view.state.readOnly && action !== "copy") return false
-  const table = findTableAt(view.state, view.state.selection.main.head)
+  const table = target ?? findTableAt(view.state, view.state.selection.main.head)
   if (!table || !canTableAction(table, action)) return false
   switch (action) {
     case "rowAbove":
@@ -516,4 +519,38 @@ export function tableAction(
     default:
       return false
   }
+}
+
+export function extendTable(view: EditorView, table: MdTable, columns: boolean, count: number) {
+  if (view.state.readOnly || !Number.isInteger(count) || count < 1 || count > 100) return
+  const width = normalizeWidth(table.header, table.rows)
+  const header = fitRow(table.header, width)
+  const aligns = Array.from({ length: width }, (_, i) => table.aligns[i] ?? "none")
+  const rows = table.rows.map(row => fitRow(row, width))
+  for (let i = 0; i < count; i++) {
+    if (columns) {
+      header.push("")
+      aligns.push("none")
+      rows.forEach(row => row.push(""))
+    } else rows.push(Array(width).fill(""))
+  }
+  applyTable(view, table, header, aligns, rows, columns
+    ? { row: table.row, col: width } : { row: table.rows.length + 1, col: table.col })
+}
+
+export function reorderTable(view: EditorView, table: MdTable, columns: boolean, target: number) {
+  const source = columns ? table.col : table.row - 1
+  if (view.state.readOnly || source < 0 || target === source || target < 0 ||
+    target >= (columns ? table.header.length : table.rows.length)) return
+  function move<T>(items: T[]) {
+    const next = items.slice()
+    next.splice(target, 0, ...next.splice(source, 1))
+    return next
+  }
+  if (columns) {
+    const width = normalizeWidth(table.header, table.rows)
+    const aligns = Array.from({ length: width }, (_, i) => table.aligns[i] ?? "none")
+    applyTable(view, table, move(fitRow(table.header, width)), move(aligns),
+      table.rows.map(row => move(fitRow(row, width))), { row: table.row, col: target })
+  } else applyTable(view, table, table.header, table.aligns, move(table.rows), { row: target + 1, col: table.col })
 }

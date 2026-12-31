@@ -102,8 +102,25 @@ function newline(view: EditorView) {
   return true
 }
 
+// The hidden fence lines are structural. Never join them to the code body.
+function atFenceEdge(view: EditorView, backward: boolean) {
+  const { state } = view
+  const range = state.selection.main
+  if (!view.dom.classList.contains("is-live") || !range.empty || state.selection.ranges.length !== 1 ||
+      view.composing || state.readOnly) return false
+  const line = state.doc.lineAt(range.head)
+  if (range.head !== (backward ? line.from : line.to)) return false
+  const block = blockAt(state, line.from)
+  if (!block || block.lastChild?.name !== "CodeMark") return false
+  const open = state.doc.lineAt(block.from).number
+  const close = state.doc.lineAt(block.lastChild.from).number
+  return close > open + 1 && line.number === (backward ? open + 1 : close - 1)
+}
+
 export const codeEditing = [
   Prec.highest(keymap.of([
+    { key: "Backspace", run: view => atFenceEdge(view, true) },
+    { key: "Delete", run: view => atFenceEdge(view, false) },
     { key: "Tab", run: view => shift(view, 1), shift: view => shift(view, -1) },
     { key: "Enter", run: newline },
   ])),

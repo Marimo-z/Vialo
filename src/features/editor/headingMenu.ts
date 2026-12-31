@@ -1,10 +1,22 @@
-import { StateEffect } from "@codemirror/state"
+import { FLYOUT_GAP } from "../../shared/lib/placeMenu"
+import { lineFlyout, type LineCommands } from "./lineFlyout"
+import { Facet, StateEffect } from "@codemirror/state"
 import { syntaxTree } from "@codemirror/language"
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { t, type Key } from "../../shared/i18n"
 import { setHeading } from "./format"
 import { unformattedProse } from "./incrementalProse"
 import { frontMatter } from "./livePreview"
+
+// Live preview contributes block commands. Source mode keeps the level picker alone.
+export const lineActions = Facet.define<(view: EditorView, from: number) => LineCommands | undefined>()
+
+export function markerBox(target: HTMLElement) {
+  const rect = target.getBoundingClientRect()
+  const height = parseFloat(getComputedStyle(target).lineHeight)
+  return target.dataset.lineLevel === "0" && height && height < rect.height
+    ? new DOMRect(rect.x, rect.y, rect.width, height) : rect
+}
 
 function topLevel(tree: ReturnType<typeof syntaxTree>, pos: number) {
   let node = tree.resolve(pos, 1)
@@ -24,6 +36,7 @@ function lineMarkers(view: EditorView, hovered: number | null = null) {
   const tree = syntaxTree(state)
   const matterEnd = frontMatter(state)?.to ?? -1
   const plain = state.facet(unformattedProse)
+  const live = state.facet(lineActions).length > 0
   const marks = []
   const end = doc.lineAt(viewport.to).number
   for (let n = doc.lineAt(viewport.from).number; n <= end; n++) {
@@ -44,6 +57,10 @@ function lineMarkers(view: EditorView, hovered: number | null = null) {
       continue
     }
     const level = heading?.[2] ?? "0"
+    if (live) {
+      marks.push(Decoration.line({ attributes: { "data-line-level": level } }).range(line.from))
+      continue
+    }
     // Large unformatted documents omit the Markdown tree. Bound the fallback
     // scan to the viewport so hovering never walks the entire file.
     let last = n
@@ -111,9 +128,10 @@ export const headingMenu = ViewPlugin.fromClass(class {
       for (const effect of tr.effects) if (effect.is(hoverContinuation)) this.hovered = effect.value
     }
     const { state, startState } = update
-    const moved = update.selectionSet && state.doc.lineAt(state.selection.main.head).from !==
+    const live = state.facet(lineActions).length > 0
+    const moved = !live && update.selectionSet && state.doc.lineAt(state.selection.main.head).from !==
       startState.doc.lineAt(startState.selection.main.head).from
-    if (previous !== this.hovered || moved || update.docChanged || update.viewportChanged ||
+    if (live !== (startState.facet(lineActions).length > 0) || previous !== this.hovered || moved || update.docChanged || update.viewportChanged ||
         state.readOnly !== startState.readOnly || syntaxTree(state) !== syntaxTree(startState)) {
       this.markers = lineMarkers(this.view, this.hovered)
     }
@@ -148,7 +166,12 @@ export const headingMenu = ViewPlugin.fromClass(class {
       items.push(item)
       menu.append(item)
     }
-    menu.onkeydown = event => {
+    const commands = view.state.facet(lineActions)[0]?.(view, from)
+    const first = commands ? lineFlyout(menu, items, commands, current, () => {
+      this.close()
+      view.focus()
+    }) : items[current]
+    if (!commands) menu.onkeydown = event => {
       const index = items.indexOf(document.activeElement as HTMLButtonElement)
       switch (event.key) {
         case "ArrowDown": items[(index + 1) % items.length].focus(); break
@@ -171,17 +194,25 @@ export const headingMenu = ViewPlugin.fromClass(class {
     const above = box.top - menu.offsetHeight - 4
     const top = left >= 8 ? box.top + box.height / 2 - menu.offsetHeight / 2 :
       below + menu.offsetHeight <= innerHeight - 8 || above < 8 && box.top < innerHeight / 2 ? below : above
-    menu.style.left = Math.max(8, Math.min(left >= 8 ? left : box.left - 28, innerWidth - menu.offsetWidth - 8)) + "px"
+    let x = Math.max(8, Math.min(left >= 8 ? left : box.left - 28, innerWidth - menu.offsetWidth - 8))
+    // Reserve one full panel on either side before opening the flyout.
+    const space = menu.offsetWidth + FLYOUT_GAP + 8
+    if (commands && x < space && innerWidth - x - menu.offsetWidth < space) {
+      x = Math.max(8, innerWidth - menu.offsetWidth - space)
+    }
+    menu.style.left = x + "px"
     menu.style.top = Math.max(8, Math.min(top, innerHeight - menu.offsetHeight - 8)) + "px"
     document.addEventListener("pointerdown", this.outside, true)
     window.addEventListener("resize", this.close)
     view.scrollDOM.addEventListener("scroll", this.close)
-    items[current].focus({ preventScroll: true })
+    first.focus({ preventScroll: true })
+    if (first.offsetTop + first.offsetHeight > menu.clientHeight) menu.scrollTop = first.offsetTop
   }
 }, {
   decorations: plugin => plugin.markers,
   eventHandlers: {
     mouseover(event, view) {
+      if (view.state.facet(lineActions).length) return
       const row = (event.target as Element).closest(".paragraph-continuation")
       const start = row ? view.posAtDOM(row) : null
       if (start !== this.hovered) view.dispatch({ effects: hoverContinuation.of(start) })
@@ -190,14 +221,10 @@ export const headingMenu = ViewPlugin.fromClass(class {
       if (this.hovered !== null) view.dispatch({ effects: hoverContinuation.of(null) })
     },
     mousedown(event, view) {
-      if (event.button || view.state.readOnly || !(event.target instanceof HTMLElement)) return false
+      if (view.state.facet(lineActions).length || event.button || view.state.readOnly || !(event.target instanceof HTMLElement)) return false
       const target = event.target
       if (!target.matches(".cm-content > .cm-line[data-line-level]")) return false
-      const rect = target.getBoundingClientRect()
-      // The paragraph badge sits on the first visual row even when the text wraps.
-      const height = parseFloat(getComputedStyle(target).lineHeight)
-      const box = target.dataset.lineLevel === "0" && height && height < rect.height
-        ? new DOMRect(rect.x, rect.y, rect.width, height) : rect
+      const box = markerBox(target)
       const dy = event.clientY - box.top - box.height / 2
       if (event.clientX >= box.left || event.clientX < box.left - 30 || Math.abs(dy) > 12) return false
       event.preventDefault()

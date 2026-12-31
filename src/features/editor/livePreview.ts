@@ -1,3 +1,5 @@
+import { commandFor } from "../../app/keybindings"
+import { isolateHistory } from "@codemirror/commands"
 import { tableCellSize } from "./tableLayout"
 import { expandActiveBlocks } from "./focusBlocks"
 import { TaskWidget, BulletWidget, NumberWidget } from "./listWidgets"
@@ -5,8 +7,9 @@ import { readFrontMatter, splitTags } from "./frontmatter"
 import { incrementalProse, trackWidgets, unformattedProse } from "./incrementalProse"
 import { codeIndent } from "./codeEditing"
 import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
-import { syntaxTree, ensureSyntaxTree } from "@codemirror/language"
-import { EditorSelection, Facet, StateEffect, StateField, EditorState } from "@codemirror/state"
+import { foldedRanges, syntaxTree, ensureSyntaxTree } from "@codemirror/language"
+import { inCode, textStart } from "./writing"
+import { Prec, EditorSelection, Facet, StateEffect, StateField, EditorState } from "@codemirror/state"
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 import { ALERT_LABELS, alertSvg, parseAlertKindFromQuotedLine, type AlertKind } from "./alerts"
@@ -111,6 +114,7 @@ const diagramHeight = new WeakMap<EditorView, { from: number; height: number }>(
 function bindPreview(root: HTMLElement, view: EditorView, from?: number, to?: number,
   htmlPosition?: (event: MouseEvent) => number) {
   root.dataset.previewSource = ""
+  if (from != null && to != null) { root.dataset.toolFrom = String(from); root.dataset.toolTo = String(to) }
   let press: { x: number; y: number } | null = null
   root.addEventListener("mousedown", event => {
     draggedPreviews.delete(root)
@@ -125,6 +129,7 @@ function bindPreview(root: HTMLElement, view: EditorView, from?: number, to?: nu
     if (!start && event.detail > 0) return
     event.preventDefault()
     event.stopPropagation()
+    if (event.detail === 1 && !root.dispatchEvent(new CustomEvent("vialo-select", { bubbles: true, cancelable: true }))) return
     const begin = from ?? view.posAtDOM(root)
     const end = to ?? view.state.doc.lineAt(begin).to
     const line = view.state.doc.lineAt(begin)
@@ -531,10 +536,12 @@ function dispatchTableStable(
     scrollIntoView: false,
   })
   if (Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top
+  const selection = view.state.selection
   // Remeasure can still nudge the viewport after block widgets settle.
   view.requestMeasure({
     read: () => top,
     write: (value) => {
+      if (view.state.selection !== selection || view.dom.classList.contains("is-typewriter")) return
       if (Math.abs(view.scrollDOM.scrollTop - value) > 0.5) view.scrollDOM.scrollTop = value
     },
   })
@@ -790,11 +797,30 @@ class TableWidget extends WidgetType {
       const target = event.target
       if (!(target instanceof HTMLTableCellElement) || target.getAttribute("contenteditable") !== "true") return
       const { row, col } = readCell(target)
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "v") {
+      if (commandFor(event) === "pasteAsPlain") {
         event.preventDefault()
         void navigator.clipboard.readText().then(text => {
           if (target.isConnected && document.activeElement === target) document.execCommand("insertText", false, text)
         }).catch(() => { /* Clipboard permission may have been revoked. */ })
+        return
+      }
+      if ((event.key === "ArrowUp" || event.key === "ArrowDown") &&
+          !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+        const down = event.key === "ArrowDown"
+        const selection = window.getSelection()
+        if (!selection?.isCollapsed || !selection.rangeCount) return
+        // Leave multi-line cells only from their first/last visual line.
+        const caret = selection.getRangeAt(0).getBoundingClientRect?.()
+        const content = document.createRange()
+        content.selectNodeContents(target)
+        const bounds = content.getBoundingClientRect?.()
+        if (caret?.height && bounds?.height &&
+            (down ? bounds.bottom - caret.bottom : caret.top - bounds.top) > caret.height / 2) return
+        event.preventDefault()
+        event.stopPropagation()
+        commitCell(target)
+        view.focus()
+        if (!moveCell(view, down ? 1 : -1, 0)) verticalBlock(view, down)
         return
       }
       if (event.key === "Enter" && event.shiftKey) {
@@ -807,6 +833,7 @@ class TableWidget extends WidgetType {
         event.preventDefault()
         const next = row < maxRow ? { row: row + 1, col } : null
         commitCell(target, next)
+        if (!next) view.focus()
         return
       }
       if (event.key === "Tab") {
@@ -869,6 +896,7 @@ class MathWidget extends WidgetType {
   }
   toDOM(view: EditorView) {
     const host = renderKatex(this.tex, this.display)
+    host.dataset.tex = this.tex
     if (this.display && this.to > this.from) {
       host.dataset.mediaFrom = String(this.from)
       host.dataset.mediaTo = String(this.to)
@@ -905,6 +933,7 @@ class MermaidWidget extends WidgetType {
       host.style.minHeight = previous.height + "px"
       diagramHeight.delete(view)
     }
+    host.dataset.diagram = this.source
     void renderMermaid(this.source, host).then(() => {
       if (!host.isConnected) return
       host.style.removeProperty("min-height")
@@ -1145,7 +1174,7 @@ class TableFocusPainter {
         update.selectionSet && !update.startState.selection.main.empty && !update.state.selection.main.empty) return
     if (update.docChanged || update.selectionSet || update.viewportChanged || update.geometryChanged) {
       paintWidgetFocus(update.view)
-    } else if (update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshLive)))) {
+    } else if (update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(refreshLive) || effect.is(tableEditEffect)))) {
       paintWidgetFocus(update.view)
     }
   }
@@ -1473,6 +1502,7 @@ function build(state: EditorState): DecorationSet {
         for (let line = start; line <= end; line += 1) {
           const from = doc.line(line).from
           addLine(lines, from, "vp-quote")
+          if (line === start && node.parent?.name === "Document") addLine(lines, from, "vp-quote-start")
           if (!alertKind) continue
           addLine(lines, from, "vp-alert")
           addLine(lines, from, `vp-alert-${alertKind.toLowerCase()}`)
@@ -1700,7 +1730,7 @@ const tocTheme = EditorView.baseTheme({
   },
 })
 
-function openSource(view: EditorView) {
+export function openSource(view: EditorView) {
   return view.state.field(htmlEditField, false) ?? activeMedia.get(view.state.field(liveField))
 }
 
@@ -1708,6 +1738,17 @@ function closePreview(view: EditorView) {
   if (view.composing || !openSource(view)) return false
   view.dispatch({ effects: [htmlEditEffect.of(null), mediaIntent.of(null), view.scrollSnapshot()] })
   return true
+}
+
+// A single empty separator is rendered as spacing in live mode. Keep
+// explicit blank paragraphs, source edits, and fenced code addressable.
+function isProseGap(state: EditorState, pos: number) {
+  const {doc} = state
+  const line = doc.lineAt(pos)
+  if (line.length || line.number === 1 || line.number === doc.lines) return false
+  if (!doc.line(line.number-1).length || !doc.line(line.number+1).length) return false
+  if (pos <= (frontMatter(state)?.to ?? -1)) return false
+  return syntaxTree(state).resolve(pos,1).name === "Document"
 }
 
 // Keep pointer/keyboard selections outside folded closing tags. The
@@ -1720,6 +1761,10 @@ const guardBlockBoundaries = EditorState.transactionFilter.of(tr => {
     if (!tr.selection?.main.empty || tr.selection.ranges.length !== 1) return tr
     const pos = tr.selection.main.head
     let anchor = pos
+    if (tr.isUserEvent("select") && state.selection.main.empty && isProseGap(state,pos)) {
+      if (tr.isUserEvent("select.pointer")) return tr.startState.selection.main.head === pos ? tr : []
+      anchor += pos > state.selection.main.head ? 1 : -1
+    }
     decorations.between(pos, pos, (from, to, deco) => {
       if (deco.spec.wrapperEnd && pos > from && pos < to) {
         anchor = pos >= state.selection.main.head ? to : from
@@ -1741,6 +1786,16 @@ const guardBlockBoundaries = EditorState.transactionFilter.of(tr => {
       return
     }
     if (a !== head || b !== head || !inserted.length || !inserted.line(1).length) return
+    // A single final newline still allows lazy continuation of lists and quotes.
+    // Only separate them once the user actually types a new paragraph.
+    if (head === state.doc.length && !line.length && line.number > 1) {
+      const prev = state.doc.line(line.number - 1)
+      if (prev.length && !prev.text.endsWith("  ") && !prev.text.endsWith("\\")) {
+        let node = syntaxTree(state).resolve(prev.to, -1)
+        while (node.parent && node.parent.name !== "Document") node = node.parent
+        if (["Blockquote", "BulletList", "OrderedList"].includes(node.name)) prefix = "\n"
+      }
+    }
     // GFM accepts plain text as a table row. Keep one separator between
     // the table (or a closing HTML block) and the newly typed paragraph.
     decorations.between(Math.max(0, head - 1), head, (from, to, deco) => {
@@ -1786,7 +1841,7 @@ function enterRule(view: EditorView, down: boolean) {
     const edge = view.moveToLineBoundary(range, down, true)
     if (down ? edge.head < line.to : edge.head > line.from) return false
   }
-  view.dispatch({ selection: { anchor: next.to }, effects: mediaIntent.of(next.to), scrollIntoView: true })
+  view.dispatch({ selection: { anchor: next.to }, effects: mediaIntent.of(next.to), userEvent: "select", scrollIntoView: true })
   return true
 }
 
@@ -1811,16 +1866,122 @@ function protectBlock(view: EditorView, backward: boolean) {
   return true
 }
 
+function selectedCell(view: EditorView) {
+  const { state } = view
+  if (view.composing || isReadingOnly(state) || !state.selection.main.empty ||
+      state.selection.ranges.length !== 1 || state.field(tableEditField)) return null
+  const table = findTableAt(state, state.selection.main.head)
+  return table && view.contentDOM.querySelector('[data-table-from="' + table.from + '"]') ? table : null
+}
+
+function cellKey(view: EditorView, edit: boolean) {
+  const table = selectedCell(view)
+  if (!table) return false
+  const { from, row, col } = table
+  if (edit) view.dispatch({ effects: tableEditEffect.of({ from, row, col }) })
+  else setCellValue(view, from, row, col, "")
+  return true
+}
+
 function moveCell(view: EditorView, dy: number, dx: number) {
   const { state } = view
-  if (view.composing || isReadingOnly(state) || !state.selection.main.empty || state.field(tableEditField)) return false
-  const head = state.selection.main.head
-  const table = findTableAt(state, head)
-  if (!table || head > table.to || !view.contentDOM.querySelector('[data-table-from="' + table.from + '"]')) return false
+  const table = selectedCell(view)
+  if (!table) return false
   const row = table.row + dy, col = table.col + dx
   if (row < 0 || row > table.rows.length || col < 0 || col >= table.header.length) return false
-  view.dispatch({ selection: { anchor: positionForTableCell(state, table.from, row, col) } })
+  view.dispatch({ selection: { anchor: positionForTableCell(state, table.from, row, col) }, userEvent: "select" })
   view.contentDOM.querySelector<HTMLElement>(".vp-table-wrap .is-cell-on")?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+  return true
+}
+
+// Use the existing bottom padding as a writing target, including after block
+// widgets. Opening, scrolling and saving a document must leave its EOF intact.
+function focusTrailingLine(view: EditorView, event: MouseEvent) {
+  const { state, contentDOM } = view
+  if (event.target !== contentDOM || event.ctrlKey || event.metaKey || event.altKey ||
+      state.readOnly || isReadingOnly(state) || view.viewport.to !== state.doc.length) return false
+  const last = contentDOM.lastElementChild
+  if (!last || event.clientY < last.getBoundingClientRect().bottom) return false
+  event.preventDefault()
+  commitPendingTable(view)
+  return enterTrailingLine(view)
+}
+
+function enterTrailingLine(view: EditorView) {
+  const { state } = view
+  const line = state.doc.line(state.doc.lines)
+  const insert = line.text.trim() ? "\n\n" : ""
+  view.dispatch({
+    changes: insert ? { from: line.to, insert } : undefined,
+    selection: { anchor: line.to + insert.length },
+    annotations: insert ? isolateHistory.of("full") : undefined,
+    userEvent: insert ? "input" : "select.pointer",
+    scrollIntoView: true,
+  })
+  view.focus()
+  return true
+}
+
+// Keep native vertical motion within wrapped lines. Cross the hidden separators
+// only once the caret reaches the visual edge of the current block.
+function verticalBlock(view: EditorView, down: boolean) {
+  const { state } = view
+  const { doc, selection } = state
+  const range = selection.main
+  if (view.composing || isReadingOnly(state) || !range.empty || selection.ranges.length !== 1 ||
+      state.field(tableEditField)) return false
+  const line = doc.lineAt(range.head)
+  const cell = selectedCell(view)
+  if (!cell) {
+    // Folded Markdown prefixes put the visible line start after the source start.
+    const start = down || inCode(state, line.from) ? line.from : textStart(state, line.number)
+    if (down ? range.head < line.to : range.head > start) {
+      const boundary = view.moveToLineBoundary(range, down, true)
+      if (down ? boundary.head < line.to : boundary.head > start) return false
+    }
+  }
+  const step = down ? 1 : -1
+  const folds = foldedRanges(state)
+  let edge = cell ? (down ? cell.to : cell.from) : (down ? line.to : line.from)
+  if (down) folds.between(edge, edge, (from, to) => {
+    if (from === line.to) edge = Math.max(edge, to)
+  })
+  let n = doc.lineAt(edge).number + step
+  const hiddenFence = (number: number) => {
+    if (number < 1 || number > doc.lines) return false
+    const pos = doc.line(number).from
+    let hidden = false
+    state.field(liveField).between(pos, pos, (_, __, deco) => {
+      if (deco.spec.class?.includes("vp-fence-marker")) hidden = true
+    })
+    return hidden
+  }
+  const leavingCode = hiddenFence(n)
+  if (leavingCode) n += step
+  if (n > doc.lines) return !!doc.line(doc.lines).text.trim() && enterTrailingLine(view)
+  if (n < 1) return leavingCode || !!cell
+  const tailGap = n === doc.lines - 1 && n > 1 && !doc.line(n).length &&
+    !doc.line(doc.lines).length && !!doc.line(n - 1).length && !inCode(state, doc.line(n).from)
+  const gap = tailGap || isProseGap(state, doc.line(n).from)
+  if (gap) n += step
+  if (!down && folds.size) {
+    const end = doc.line(n).to
+    let heading = end
+    folds.between(end, end, (from, to) => {
+      if (to === end) heading = Math.min(heading, from)
+    })
+    if (heading < end) {
+      view.dispatch({ selection: { anchor: heading }, userEvent: "select", scrollIntoView: true })
+      return true
+    }
+  }
+  const enteringCode = hiddenFence(n)
+  if (enteringCode) n += step
+  if (n < 1 || n > doc.lines) return false
+  const target = doc.line(n)
+  if (!gap && !enteringCode && !leavingCode && !cell && edge <= line.to && !(down && n === doc.lines && !target.length)) return false
+  const anchor = !down ? target.to : enteringCode ? target.from : textStart(state, n)
+  view.dispatch({ selection: { anchor }, userEvent: "select", scrollIntoView: true })
   return true
 }
 
@@ -1831,6 +1992,22 @@ export function livePreview() {
     mediaCaret,
     liveField,
     guardBlockBoundaries,
+    Prec.highest(keymap.of([
+      { key: "Enter", run: view => cellKey(view, true) },
+      { key: "Shift-Enter", run: view => cellKey(view, true) },
+      { key: "Backspace", run: view => cellKey(view, false) },
+      { key: "Delete", run: view => cellKey(view, false) },
+    ])),
+    EditorView.domEventHandlers({
+      mousedown(event,view) {
+        if (event.button || event.shiftKey || view.composing || !(event.target instanceof Element)) return false
+        if (focusTrailingLine(view, event)) return true
+        const line=event.target.closest<HTMLElement>(".cm-line")
+        if (!line || line.textContent || !isProseGap(view.state,view.posAtDOM(line))) return false
+        event.preventDefault()
+        return true
+      },
+    }),
     tocTheme,
     EditorView.mouseSelectionStyle.of((view, down) => {
       if (down.button || down.shiftKey || down.ctrlKey || down.metaKey || down.altKey) return null
@@ -1877,6 +2054,7 @@ export function livePreview() {
       // Some controls prevent the default focus change on pointerdown.
       const doc = view.dom.ownerDocument
       const closeOutside = (event: PointerEvent) => {
+        if (event.target instanceof Element && event.target.closest(".body-tools")) return
         const editing = doc.activeElement?.closest<HTMLElement>(".vp-table-wrap")
         if (editing && view.contentDOM.contains(editing) && !event.composedPath().includes(editing)) {
           void commitPendingTable(view)
@@ -1895,8 +2073,8 @@ export function livePreview() {
       { key: "Delete", run: view => protectBlock(view, false) },
       { key: "ArrowLeft", run: view => moveCell(view, 0, -1) },
       { key: "ArrowRight", run: view => moveCell(view, 0, 1) },
-      { key: "ArrowUp", run: view => moveCell(view, -1, 0) || enterRule(view, false) },
-      { key: "ArrowDown", run: view => moveCell(view, 1, 0) || enterRule(view, true) },
+      { key: "ArrowUp", run: view => moveCell(view, -1, 0) || enterRule(view, false) || verticalBlock(view, false) },
+      { key: "ArrowDown", run: view => moveCell(view, 1, 0) || enterRule(view, true) || verticalBlock(view, true) },
       {
         key: "Escape",
         run: closePreview,

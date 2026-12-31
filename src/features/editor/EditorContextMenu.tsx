@@ -1,3 +1,4 @@
+import { useShortcut } from "../../app/keybindings"
 import { canTableAction, findTableAt, tableAction } from "./tableOps"
 import type { EditorView } from "@codemirror/view"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
@@ -124,6 +125,7 @@ function run(action: () => void, close: () => void) {
 }
 
 export function EditorContextMenu() {
+  const shortcutText = useShortcut()
   const aiBusy = useAiSession((state) => state.busy)
   const [menu, setMenu] = useState<ContextMenuInfo | null>(null)
   const [sub, setSub] = useState<SubMenu>(null)
@@ -171,7 +173,7 @@ export function EditorContextMenu() {
     const size = panel.getBoundingClientRect()
     const { left, right } = root.current.getBoundingClientRect()
     const { top, bottom } = trigger.getBoundingClientRect()
-    const next = placeFlyout({ left, right, top, bottom }, size.width, size.height, 8)
+    const next = placeFlyout({ left, right, top, bottom }, size.width, size.height)
     panel.style.left = `${next.left}px`
     panel.style.top = `${next.top}px`
     panel.style.visibility = "visible"
@@ -276,7 +278,7 @@ export function EditorContextMenu() {
     const danger = label === "delete" || label === "tableDelRow" || label === "tableDelCol"
     return <button type="button" key={label} disabled={disabled} onClick={action} className={danger ? "ctx-danger" : undefined}
       aria-current={label === (heading ? `heading${heading}` : "paragraph") ? "true" : undefined}>
-      {icon ?? actionIcons[label]}<span>{t(label)}</span>{shortcut && <kbd>{shortcut.replace("Ctrl", mod)}</kbd>}
+      {icon ?? actionIcons[label]}<span>{t(label)}</span>{shortcut && <kbd>{shortcutText(shortcut).replace("Ctrl", mod)}</kbd>}
     </button>
   }
 

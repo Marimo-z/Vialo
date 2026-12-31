@@ -308,7 +308,8 @@ function createHandle(parent: HTMLElement): EditorHandle {
     },
     setTypewriter(on) {
       typewriter = on
-      view.dispatch({ effects: modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly, plain) })
+      const effects = modeEffects(sourceMode, noteDir, typewriter, preview, autoPair, smartPaste, readOnly, plain)
+      view.dispatch({ effects: [...effects, EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" })] })
     },
     setSpellcheck(on) {
       view.dispatch({ effects: spellcheckCompartment.reconfigure(spellcheckExtension(on)) })

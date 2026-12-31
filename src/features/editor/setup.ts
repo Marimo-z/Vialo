@@ -1,3 +1,5 @@
+import { cjkStrong } from "./cjkStrong"
+import { headingMenu } from "./headingMenu"
 import { stableScrollbar } from "./stableScrollbar"
 import { dictionaryExtension, spellingAt, selectedDictionary, spellingExceptions } from "./spelling"
 import { noteCompletion } from "./noteCompletion"
@@ -24,11 +26,10 @@ import { useWorkspace } from "../workspace/store"
 import { autoPair } from "./autoPair"
 import { editorBridge } from "./bridge"
 import { fenceLangPicker } from "./fenceLangPicker"
-import { headingMenu } from "./headingMenu"
+import { bodyTools } from "./bodyTools"
 import { fenceAt } from "./format"
 import { htmlEditField } from "./htmlEdit"
 import { positionForTableCell, tableAction, tableEditField } from "./tableOps"
-import { tableToolbar } from "./tableToolbar"
 import {
   defaultPreviewOptions,
   livePreview,
@@ -130,7 +131,7 @@ export function modeEffects(
     typewriterCompartment.reconfigure(typewriter ? typewriterExtension() : []),
   ]
   return [
-    liveCompartment.reconfigure(sourceMode ? [] : livePreview()),
+    liveCompartment.reconfigure(sourceMode ? [] : [livePreview(),bodyTools]),
     imageCompartment.reconfigure(imageExtensions(noteDir)),
     gutterCompartment.reconfigure(sourceMode ? lineNumbers() : []),
     appearanceCompartment.reconfigure(
@@ -164,7 +165,7 @@ export function linkAt(view: EditorView, pos: number): string | null {
 export function proseLanguage(text: string): Extension[] {
   const language = markdown({
     codeLanguages: (info) => resolveCodeLanguage(info),
-    extensions: GFM,
+    extensions: [GFM, cjkStrong],
     addKeymap: true,
     completeHTMLTags: false,
     pasteURLAsLink: false,
@@ -208,7 +209,7 @@ export function editorExtensions(onUpdate: Extension, initialText = "", plain = 
     htmlEditField,
     findHighlight(),
     stableScrollbar,
-    liveCompartment.of(livePreview()),
+    liveCompartment.of([livePreview(),bodyTools]),
     EditorView.scrollMargins.of(view => ({ bottom: Math.min(80, view.scrollDOM.clientHeight * .15) })),
     imageCompartment.of(imageExtensions("")),
     gutterCompartment.of([]),
@@ -224,7 +225,6 @@ export function editorExtensions(onUpdate: Extension, initialText = "", plain = 
     ...proseLanguage(initialText),
     headingMenu,
     fenceLangPicker,
-    tableToolbar,
     syntaxHighlighting(codeHighlighter),
     history(),
     // Native browser selection (Typora-style) — skip drawSelection overlays.

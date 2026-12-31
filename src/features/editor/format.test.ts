@@ -244,7 +244,9 @@ describe("writing shortcuts", () => {
     ["text `code`", true, "text `code`  \n"],
     ["正文", false, "正文\n\n"],
     ["正文", true, "正文  \n"],
-    ["# 标题", false, "# 标题\n"],
+    ["# 标题", false, "# 标题\n\n"],
+    ["## 标题", false, "## 标题\n\n"],
+    ["标题\n====", false, "标题\n====\n\n"],
     ["## 标题", true, "## 标题<br>"],
     ["> 引用", false, "> 引用\n>\n> "],
     ["> 引用", true, "> 引用  \n> "],
@@ -258,13 +260,67 @@ describe("writing shortcuts", () => {
   })
 
   it.each([
-    ["body\n\n", "body"], ["body  \n", "body"], ["## title<br>", "## title"],
+    ["## title\n\n", "## title"], ["body\n\n", "body"], ["body  \n", "body"], ["## title<br>", "## title"],
     ["- ", ""], ["  - ", ""], ["  - [x] ", ""],
     ["> > - [ ] ", "> > "], ["> 1) ", "> "],
   ])("erases one live separator in %s", (doc, expected) => {
     const editor = mount(doc, { anchor: doc.length })
     editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }))
     expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ["Backspace", "", "正文", 0],
+    ["Delete", "  ", "## 标题", 3],
+    ["Backspace", " \t", "> 引用", 2],
+    ["Backspace", "", "- [ ] 任务", 6],
+    ["Backspace", "", "~~~js\nfoo\n~~~", 6],
+    ["Delete", "", "| A |\n| --- |\n| B |", 0],
+    ["Backspace", "", "\n正文", 0],
+  ] as const)("removes just the first blank line with %s before %s%s", (key, blank, body, anchor) => {
+    const doc = blank + "\n" + body
+    const editor = mount(doc, { anchor: blank.length })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+    expect(editor.state.sliceDoc()).toBe(body)
+    expect(editor.state.selection.main.head).toBe(anchor)
+    undo(editor)
+    expect(editor.state.sliceDoc()).toBe(doc)
+  })
+
+  it.each(["## title", "~~~js\nfoo\n~~~", "> quote", "- item", "| A |\n| --- |\n| B |", "---"])(
+    "keeps %s separate when deleting from the preceding paragraph", block => {
+      const doc = "intro\n\n" + block
+      const editor = mount(doc, { anchor: 5 })
+      editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }))
+      expect(editor.state.sliceDoc()).toBe(doc)
+      expect(editor.state.selection.main.head).toBeGreaterThanOrEqual(7)
+    })
+
+  it.each(["", "text", "text\n", "## title\n\n", "> quote", "~~~js\nfoo\n~~~", "| A |\n| --- |\n| B |"])(
+    "offers one reusable writing line below %s", doc => {
+      const editor = mount(doc)
+      const click = () => editor.contentDOM.dispatchEvent(new MouseEvent("mousedown", {
+        clientY: 300, bubbles: true, cancelable: true,
+      }))
+      const expected = doc && !doc.endsWith("\n") ? doc + "\n\n" : doc
+      click()
+      click()
+      expect(editor.state.sliceDoc()).toBe(expected)
+      expect(editor.state.selection.main.head).toBe(expected.length)
+      if (expected !== doc) {
+        undo(editor)
+        expect(editor.state.sliceDoc()).toBe(doc)
+      }
+    })
+
+  it.each(["> quote", "- item", "1. item", "- [x] done"])("starts fresh text after %s at EOF", block => {
+    const doc = block + "\n"
+    const editor = mount(doc, { anchor: doc.length })
+    editor.dispatch(editor.state.replaceSelection("正文"), { userEvent: "input.type" })
+    expect(editor.state.sliceDoc()).toBe(block + "\n\n正文")
+    expect(editor.state.selection.main.head).toBe(editor.state.doc.length)
+    undo(editor)
+    expect(editor.state.sliceDoc()).toBe(doc)
   })
 
   it("still outdents a populated item without removing its marker", () => {
@@ -332,8 +388,14 @@ it.each([
 describe("line heading menu", () => {
   function clickLine(editor: EditorView, index: number) {
     const line = editor.contentDOM.querySelectorAll(".cm-line")[index]
-    line.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: -10 }))
-    return document.querySelectorAll<HTMLButtonElement>(".line-heading-menu button")
+    if (editor.dom.classList.contains("is-live")) {
+      line.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))
+      document.querySelector<HTMLButtonElement>(".bt-block-grip")?.click()
+    } else {
+      line.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, clientX: -10 }))
+    }
+    document.querySelector<HTMLButtonElement>(".line-block-menu > button")?.click()
+    return document.querySelectorAll<HTMLButtonElement>(".line-heading-menu button[role=menuitemradio]")
   }
 
   it("formats only the clicked paragraph, can clear it and supports undo", () => {
@@ -350,6 +412,7 @@ describe("line heading menu", () => {
 
   it("keeps just one badge on the first line across soft and hard breaks", () => {
     const editor = mount("first\nsecond  \nthird\n\nnext", { anchor: 23 })
+    editor.dispatch({ effects: modeEffects(true, "") })
     const lines = editor.contentDOM.querySelectorAll<HTMLElement>(".cm-line")
     expect(Array.from(lines, row => row.dataset.lineMark)).toEqual(["¶", undefined, undefined, undefined, "¶"])
     lines[2].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
@@ -369,7 +432,7 @@ describe("line heading menu", () => {
     ].join("\n"))
     if (source) editor.dispatch({ effects: modeEffects(true, "") })
     const badges = editor.contentDOM.querySelectorAll<HTMLElement>("[data-line-mark]")
-    expect(Array.from(badges, row => row.dataset.lineMark)).toEqual(["h2", "¶"])
+    expect(Array.from(badges, row => row.dataset.lineMark)).toEqual(source ? ["h2", "¶"] : [])
   })
 
   it("keeps the selection on cancel and lets the keyboard browse heading levels", () => {
@@ -381,6 +444,8 @@ describe("line heading menu", () => {
     items[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
     expect(document.activeElement).toBe(items[3])
     items[3].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(document.activeElement).toBe(document.querySelector(".line-block-menu > button"))
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles:true }))
     expect(editor.state.selection.eq(original)).toBe(true)
     expect(document.querySelector(".line-heading-menu")).toBeNull()
   })

@@ -1,0 +1,302 @@
+.body-tools {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  color: var(--ink);
+  font: 13px/1.4 var(--font-ui, system-ui);
+}
+.body-tools > * {
+  position: fixed;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+.body-tools button:where(:not(.bt-menu button)),
+.bt-zoom button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  background: transparent;
+}
+.body-tools > button {
+  width: 22px;
+  height: 22px;
+  font: 16px/1 system-ui;
+  color: var(--muted);
+  background: var(--paper);
+  touch-action: none;
+}
+.body-tools button:where(:not(.bt-menu button)):is(:hover, :focus-visible) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.body-tools .bt-grab {
+  cursor: grab;
+}
+.body-tools .bt-grab:active {
+  cursor: grabbing;
+}
+.body-tools .bt-edge,
+.body-tools .bt-add {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.body-tools .bt-add {
+  cursor: ns-resize;
+  font-size: 14px;
+  line-height: 1;
+  background: color-mix(in srgb, var(--line) 40%, var(--paper));
+}
+.body-tools .bt-right {
+  cursor: ew-resize;
+}
+.body-tools .bt-corner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--paper);
+  background: var(--accent);
+  border-radius: 50%;
+}
+.body-tools .bt-mark {
+  pointer-events: none;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+.body-tools .bt-count {
+  background: var(--paper);
+  border-radius: 12px;
+  text-align: center;
+  line-height: 22px;
+}
+.bt-link,
+.bt-zoom {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-menu);
+  padding: 6px;
+  max-width: calc(100vw - 8px);
+}
+
+.bt-menu:focus {
+  outline: none;
+}
+.body-tools .bt-media {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  background: var(--menu, var(--paper));
+  color: var(--ink);
+  box-shadow:
+    var(--shadow-menu),
+    0 3px 12px #0002;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.body-tools .bt-media button {
+  width: 26px;
+  height: 26px;
+}
+.bt-media svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+}
+.body-tools .ctx-menu button {
+  justify-content: flex-start;
+}
+.bt-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bt-link span {
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 6px;
+}
+.bt-link button {
+  padding: 4px;
+}
+.bt-zoom {
+  padding: 40px;
+  max-height: 90vh;
+  max-width: 90vw;
+  font-size: 2em;
+}
+.bt-zoom::backdrop {
+  background: #0009;
+}
+.bt-zoom button {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+}
+.bt-zoom img,
+.bt-zoom svg {
+  width: 75vw !important;
+  max-width: none !important;
+  height: auto;
+}
+.bt-selected,
+.vp-table-wrap :is(td, th):is(.is-cell-on, .is-editing) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.bt-numbers .vp-code-start {
+  counter-reset: bt-code;
+}
+.bt-numbers .cm-line.vp-code-line {
+  counter-increment: bt-code;
+  padding-left: 4em;
+  position: relative;
+}
+.bt-numbers .vp-code-line::before {
+  content: counter(bt-code);
+  position: absolute;
+  left: 0;
+  width: 3em;
+  text-align: right;
+  color: var(--muted);
+  pointer-events: none;
+}
+.cm-editor.is-live button.cm-foldPlaceholder {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 26px;
+  height: 20px;
+  margin: 0 0 0 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cm-editor.is-live button.cm-foldPlaceholder::before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: -5px 0 currentColor, 5px 0 currentColor;
+  pointer-events: none;
+}
+.cm-editor.is-live button.cm-foldPlaceholder:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.cm-line.vp-fence-marker:has(.cm-foldPlaceholder) {
+  font-size: inherit !important;
+  line-height: 1.5 !important;
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bt-link {
+    animation: bt-in var(--dur-tip, 140ms) var(--ease-out, ease-out);
+  }
+  .line-block-menu,
+  .line-conversions {
+    animation: bt-appear 140ms ease-out;
+  }
+  @keyframes bt-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+}
+.body-tools > .bt-heading-fold {
+  font: 500 12px/18px var(--font-mono);
+  user-select: none;
+}
+.body-tools > .bt-heading-fold[aria-expanded="false"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.body-tools > .bt-heading-fold:disabled {
+  pointer-events: none;
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cm-editor.is-live button.cm-foldPlaceholder,
+  .body-tools > .bt-heading-fold {
+    transition: color var(--dur-hover) var(--ease-soft), background-color var(--dur-hover) var(--ease-soft);
+  }
+  .body-tools > .bt-add,
+  .body-tools > .bt-edge,
+  .body-tools > .bt-heading-fold,
+  .body-tools > .bt-block-grip,
+  .bt-media {
+    animation: bt-appear 140ms ease-out;
+  }
+  @keyframes bt-appear {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.ctx-menu.line-block-menu,
+.ctx-menu .line-conversions {
+  width: clamp(144px, calc((100vw - 20px) / 2), 202px);
+  min-width: 0;
+  background: var(--menu, var(--paper));
+  box-shadow:
+    var(--shadow-menu),
+    0 8px 24px rgb(0 0 0 / 9%);
+}
+.line-block-menu button svg {
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.line-block-menu .line-conversions button svg {
+  width: 22px;
+}
+.ctx-menu.line-block-menu button.bt-danger {
+  color: var(--danger, #d45d55);
+}
+.bt-draft {
+  position: fixed;
+  z-index: 15;
+  pointer-events: none;
+  background: var(--paper);
+  color: var(--ink);
+  max-height: min(28vh, 180px);
+  overflow: hidden;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-menu);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.bt-draft svg {
+  max-height: 150px;
+  max-width: 100%;
+}
+.bt-draft .vp-math {
+  margin: 0;
+}

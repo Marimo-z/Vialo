@@ -1,3 +1,4 @@
+import { enableCjkStrong } from "./cjkStrong"
 import MarkdownIt from "markdown-it"
 import type Token from "markdown-it/lib/token.mjs"
 import { t } from "../../shared/i18n"
@@ -19,6 +20,7 @@ export const isTocLine = (line: string) => /^ {0,3}\[toc\][ \t]*$/i.test(line)
 // indented code, escaped marker or inline example must never become navigation.
 export function createOutlineParser() {
   const md = new MarkdownIt({ html: false, linkify: true })
+  enableCjkStrong(md)
   md.use(markdownMath)
   md.block.ruler.before("reference", "vialo_toc", (state, line, _end, silent) => {
     if (state.level !== 0 || state.sCount[line] >= 4) return false

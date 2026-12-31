@@ -113,7 +113,7 @@ const editingCommands = new Set([
 ])
 
 export function markdownCommand(id: string) {
-  return ["source", "split", "export", "exportPdf", "printDocument", "copyMd", "copyHtml"].includes(id)
+  return ["source", "split", "export", "exportHtml", "exportPdf", "printDocument", "copyMd", "copyHtml"].includes(id)
     || (editingCommands.has(id) && !["undo", "redo", "cut", "paste", "pastePlain", "lineUp", "lineDown"].includes(id))
 }
 

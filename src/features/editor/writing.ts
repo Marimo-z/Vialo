@@ -60,6 +60,12 @@ function inParagraph(state: EditorState, pos: number) {
   return paragraph
 }
 
+function endsHeading(state: EditorState, pos: number) {
+  let node: SyntaxNode | null = syntaxTree(state).resolve(pos, -1)
+  while (node?.parent && node.parent.name !== "Document") node = node.parent
+  return node?.to === pos && /^(ATX|Setext)Heading[1-6]$/.test(node.name)
+}
+
 function enter(view: EditorView) {
   const { state } = view
   const selection = state.selection.main
@@ -93,6 +99,9 @@ function enter(view: EditorView) {
   }
   if (inCode(state, selection.head, live)) return false
   if (live && exitEmptyItem(view, false)) return true
+  // Reserve the heading separator before placing the caret in the new paragraph.
+  // Otherwise the first typed character creates a gap and shifts the caret down.
+  if (live && selection.head === line.to && endsHeading(state, line.to)) return insertBreak(view, "\n\n")
 
   // Continue the owning list after one or more hard-wrapped lines.
   if (live && prefix.trim() && selection.head === line.to && line.number > 1 && !inParagraph(state, selection.head)) {
@@ -160,6 +169,31 @@ function hardBreak(view: EditorView) {
   return true
 }
 
+// Land inside the visible text rather than before a folded Markdown marker.
+export function textStart(state: EditorState, number: number) {
+  const line = state.doc.line(number)
+  const marker = syntaxTree(state).resolve(line.from, 1)
+  if (marker.name === "CodeMark" && marker.parent?.name === "FencedCode" &&
+      marker.parent.from === line.from && state.doc.lineAt(marker.parent.to).number > number + 1) {
+    return state.doc.line(number + 1).from
+  }
+  const prefix = /^(?: {0,3}>[ \t]?)*(?: {0,3}(?:#{1,6}|[-+*]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/.exec(line.text)![0]
+  return line.from + prefix.length
+}
+
+function plainParagraph(state: EditorState, pos: number, side: -1 | 1) {
+  let node = syntaxTree(state).resolve(pos, side)
+  while (node.parent && node.parent.name !== "Document") node = node.parent
+  return node.name === "Paragraph"
+}
+
+function blockTextEnd(state: EditorState, number: number) {
+  const line = state.doc.line(number)
+  const marker = syntaxTree(state).resolve(line.to, -1)
+  return marker.name === "CodeMark" && marker.parent?.name === "FencedCode" &&
+    number > state.doc.lineAt(marker.parent.from).number + 1 ? state.doc.line(number - 1).to : line.to
+}
+
 // Treat generated Markdown separators as one editing operation in live mode.
 function eraseBreak(view: EditorView, backward: boolean) {
   const { state } = view
@@ -167,10 +201,13 @@ function eraseBreak(view: EditorView, backward: boolean) {
   if (!empty || state.selection.ranges.length !== 1 || state.readOnly || view.composing ||
       !view.dom.classList.contains("is-live") || inCode(state, head, true)) return false
   const line = state.doc.lineAt(head)
-  const erase = (from: number, to: number) => {
-    view.dispatch({ changes: { from, to }, selection: { anchor: from }, scrollIntoView: true,
+  const erase = (from: number, to: number, anchor = from) => {
+    view.dispatch({ changes: { from, to }, selection: { anchor }, scrollIntoView: true,
       userEvent: backward ? "delete.backward" : "delete.forward" })
     return true
+  }
+  if (line.number === 1 && state.doc.lines > 1 && !line.text.trim()) {
+    return erase(0, line.to + 1, textStart(state, 2) - line.to - 1)
   }
   const before = line.text.slice(0, head - line.from)
   const after = line.text.slice(head - line.from)
@@ -193,15 +230,41 @@ function eraseBreak(view: EditorView, backward: boolean) {
   if (backward && line.number > 1 && /^(?:> ?)*[ \t]*$/.test(before)) {
     const prev = doc.line(line.number - 1)
     if (prev.text.endsWith("  ") && prev.text.trim() && inCode(state, prev.to) === false) return erase(prev.to - 2, head)
+    if (!before && prev.length && line.length && !plainParagraph(state, prev.to, -1)) {
+      // A closing fence or quote can be immediately followed by prose.
+      if (plainParagraph(state, head, 1)) {
+        view.dispatch({ selection: { anchor: blockTextEnd(state, prev.number) }, userEvent: "select", scrollIntoView: true })
+        return true
+      }
+    }
     if (!before && !prev.length && prev.number > 1) {
       const start = doc.line(prev.number - 1)
-      if (start.length && inParagraph(state, start.to)) return erase(start.to, head)
+      if (start.length) {
+        if (!line.length || (plainParagraph(state, start.to, -1) && plainParagraph(state, head, 1))) {
+          return erase(start.to, head, blockTextEnd(state, start.number))
+        }
+        // Keep structural blocks separate, just as for forward Delete.
+        view.dispatch({ selection: { anchor: blockTextEnd(state, start.number) }, userEvent: "select", scrollIntoView: true })
+        return true
+      }
     }
   }
-  if (!backward && line.number < doc.lines && inParagraph(state, head)) {
+  if (!backward && line.length && line.number < doc.lines) {
     const next = doc.line(line.number + 1)
-    if (after === "  ") return erase(head, next.from)
-    if (!after && !next.length && next.number < doc.lines) return erase(head, next.to + 1)
+    if (after === "  " && inParagraph(state, head)) return erase(head, next.from)
+    if (!after && next.length && plainParagraph(state, head, -1) && !plainParagraph(state, next.from, 1)) {
+      view.dispatch({ selection: { anchor: textStart(state, next.number) }, userEvent: "select", scrollIntoView: true })
+      return true
+    }
+    if (!after && !next.length && next.number < doc.lines) {
+      const following = doc.line(next.number + 1)
+      // Joining structural blocks to the preceding text destroys their Markdown.
+      if (following.length && (!plainParagraph(state, head, -1) || !plainParagraph(state, following.from, 1))) {
+        view.dispatch({ selection: { anchor: textStart(state, following.number) }, userEvent: "select", scrollIntoView: true })
+        return true
+      }
+      if (inParagraph(state, head) || endsHeading(state, head)) return erase(head, following.from)
+    }
   }
   return false
 }

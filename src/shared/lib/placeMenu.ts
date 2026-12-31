@@ -14,6 +14,7 @@ export type MenuPlacement = {
 }
 
 const PAD = 8
+export const FLYOUT_GAP = 4
 
 export function placeMenu(anchor: MenuAnchor, width: number, height: number, prefer: "above" | "below" = "below"): MenuPlacement {
   const vw = globalThis.innerWidth
@@ -56,13 +57,12 @@ export function placeFlyout(
   trigger: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
   width: number,
   height: number,
-  gap = 4,
 ): { left: number; top: number } {
   const vw = globalThis.innerWidth
   const vh = globalThis.innerHeight
-  let left = trigger.right + gap
+  let left = trigger.right + FLYOUT_GAP
   if (left + width > vw - PAD) {
-    left = Math.max(PAD, trigger.left - gap - width)
+    left = Math.max(PAD, trigger.left - FLYOUT_GAP - width)
   }
   let top = trigger.top
   if (top + height > vh - PAD) {

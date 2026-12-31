@@ -1,3 +1,4 @@
+import { useShortcut } from "../../app/keybindings"
 import { moveMenuFocus } from "../../shared/lib/menuKeys"
 import {
   useEffect,
@@ -127,6 +128,7 @@ function ToolbarMenu({
   active?: boolean
   items: MenuItem[]
 }) {
+  const shortcutText = useShortcut()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const menuId = useId()
@@ -202,7 +204,7 @@ function ToolbarMenu({
                     {action.checked ? "✓ " : ""}
                     {action.label}
                   </span>
-                  {action.shortcut ? <kbd>{action.shortcut}</kbd> : null}
+                  {action.shortcut && shortcutText(action.shortcut) ? <kbd>{shortcutText(action.shortcut)}</kbd> : null}
                 </button>
               </div>
             )

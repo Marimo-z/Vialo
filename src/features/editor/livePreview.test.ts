@@ -31,7 +31,86 @@ function mount(doc: string) {
   return view
 }
 
+function press(editor: EditorView, key: string) {
+  editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+}
+
 describe("live preview", () => {
+  it.each(["正文", "## 标题", "> 引用", "- [ ] task", "---", "~~~js\nfoo\n~~~", "| A |\n| --- |\n| x |"])(
+    "moves to one reusable trailing line after %s", doc => {
+      const editor = mount(doc)
+      const end = doc.startsWith("~~~") ? doc.indexOf("foo") + 3 : doc.length
+      editor.dispatch({ selection: { anchor: end } })
+      press(editor, "ArrowDown")
+      press(editor, "ArrowDown")
+      expect(editor.state.sliceDoc()).toBe(doc + "\n\n")
+      expect(editor.state.selection.main.head).toBe(doc.length + 2)
+      press(editor, "ArrowUp")
+      expect(editor.state.selection.main.head).toBe(end)
+      press(editor, "ArrowDown")
+      expect(editor.state.selection.main.head).toBe(doc.length + 2)
+      undo(editor)
+      expect(editor.state.sliceDoc()).toBe(doc)
+      redo(editor)
+      expect(editor.state.sliceDoc()).toBe(doc + "\n\n")
+    })
+
+  it.each(["text\n", "text\n\n"])("uses the last empty line of %s without modifying it", doc => {
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: 4 } })
+    press(editor, "ArrowDown")
+    expect(editor.state.selection.main.head).toBe(doc.length)
+    expect(editor.state.sliceDoc()).toBe(doc)
+  })
+
+  it.each(["## Title", "> quote", "- item", "~~~js\nfoo\n~~~", "| A |\n| --- |\n| x |"])(
+    "does not merge a following paragraph into %s on Backspace", block => {
+      const doc = block + "\n\nend"
+      const editor = mount(doc)
+      editor.dispatch({ selection: { anchor: block.length + 2 } })
+      press(editor, "Backspace")
+      expect(editor.state.sliceDoc()).toBe(doc)
+      expect(editor.state.selection.main.head).toBeLessThanOrEqual(block.length)
+    })
+
+  it.each([["Backspace", 6], ["Delete", 9]] as const)("protects code fences on %s", (key, anchor) => {
+    const doc = "~~~js\nfoo\n~~~"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor } })
+    press(editor, key)
+    expect(editor.state.sliceDoc()).toBe(doc)
+  })
+
+  it.each(["\n", "\n\n"])("returns to the code body across %j without exposing its fence", gap => {
+    const doc = "~~~js\nfoo\n~~~" + gap + "end"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.length - 3 } })
+    press(editor, "Backspace")
+    expect(editor.state.sliceDoc()).toBe(doc)
+    expect(editor.state.selection.main.head).toBe(9)
+  })
+
+  it("preserves an immediately following heading on Delete", () => {
+    const editor = mount("intro\n## Title")
+    editor.dispatch({ selection: { anchor: 5 } })
+    press(editor, "Delete")
+    expect(editor.state.sliceDoc()).toBe("intro\n## Title")
+    expect(editor.state.selection.main.head).toBe(9)
+  })
+
+  it("edits and clears a selected table cell without splitting the row", () => {
+    const doc = "| A | B |\n| --- | --- |\n| x | y |"
+    const editor = mount(doc)
+    editor.dispatch({ selection: { anchor: doc.indexOf("x") } })
+    press(editor, "Delete")
+    expect(findTableAt(editor.state, 0)?.rows).toEqual([["", "y"]])
+    undo(editor)
+    expect(editor.state.sliceDoc()).toBe(doc)
+    press(editor, "Enter")
+    expect(editor.contentDOM.querySelector("td.is-editing")).not.toBeNull()
+    expect(editor.state.sliceDoc()).toBe(doc)
+  })
+
   it("targets the right-clicked cell without entering edit mode", () => {
     const editor = mount("intro\n\n| A | B |\n| --- | --- |\n| a | b |")
     const show = vi.spyOn(editorBridge, "onContextMenu").mockImplementation(() => undefined)
