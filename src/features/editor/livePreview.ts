@@ -8,6 +8,7 @@ import { incrementalProse, trackWidgets, unformattedProse } from "./incrementalP
 import { codeIndent } from "./codeEditing"
 import { paintVisible, takeReplaces, type StyleSpan } from "./decorationRanges"
 import { foldedRanges, syntaxTree, ensureSyntaxTree } from "@codemirror/language"
+import { clipboardTable, clipboardText } from "./smartPaste"
 import { inCode, textStart } from "./writing"
 import { Prec, EditorSelection, Facet, StateEffect, StateField, EditorState } from "@codemirror/state"
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view"
@@ -26,7 +27,7 @@ import {
   parseTableSource,
   positionForTableCell,
   renderTableCellHtml,
-  setCellValue, pasteCells, sheetRows,
+  setCellValue, pasteCells,
   tableEditEffect,
   tableEditField,
 } from "./tableOps"
@@ -778,11 +779,15 @@ class TableWidget extends WidgetType {
     })
     wrap.addEventListener("paste", event => {
       if (!canEdit || !(event.target instanceof HTMLTableCellElement)) return
-      const raw = event.clipboardData?.getData("text/plain")
-      if (!raw) return
+      const data = event.clipboardData
+      if (!data) return
+      const raw = clipboardText(data)
+      const sheetHint = raw.includes("\t") || !!data.files?.length || data.types?.includes("text/tab-separated-values")
+      const values = useWorkspace.getState().smartPaste
+        ? clipboardTable(raw, data.getData("text/html"), sheetHint)?.values : null
+      if (!raw && !values) return
       event.preventDefault()
       event.stopPropagation()
-      const values = useWorkspace.getState().smartPaste ? sheetRows(raw) : null
       if (!values) {
         document.execCommand("insertText", false, raw)
         return
@@ -1204,7 +1209,8 @@ const headingDraft = StateField.define<number | null>({
 })
 
 function build(state: EditorState): DecorationSet {
-  ensureSyntaxTree(state, state.doc.length, 80)
+  // The completed tree can be newer than the snapshot held by this state.
+  const tree = ensureSyntaxTree(state, state.doc.length, 80) ?? syntaxTree(state)
   const doc = state.doc
   const preview = state.facet(previewOptionsFacet)
   const readingOnly = isReadingOnly(state)
@@ -1270,7 +1276,7 @@ function build(state: EditorState): DecorationSet {
 
   const insideMatter = (from: number, to: number) => !!matter && from >= matter.from && to <= matter.to
 
-  syntaxTree(state).iterate({
+  tree.iterate({
     enter(ref) {
       const node = ref.node
       if (node.name === "Document") return

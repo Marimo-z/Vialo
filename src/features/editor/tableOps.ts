@@ -1,6 +1,6 @@
 import { enableCjkStrong } from "./cjkStrong"
 import { unformattedProse } from "./incrementalProse"
-import { syntaxTree, language } from "@codemirror/language"
+import { ensureSyntaxTree, syntaxTree, language } from "@codemirror/language"
 import { GFM, parser } from "@lezer/markdown"
 import { isolateHistory } from "@codemirror/commands"
 import { StateEffect, StateField, type EditorState, type Text } from "@codemirror/state"
@@ -234,7 +234,12 @@ export function findTableAt(input: EditorState | Text, pos: number): MdTable | n
   const doc = "doc" in input ? input.doc : input
   if (pos < 0 || pos > doc.length || !doc.length) return null
   if (state?.facet(unformattedProse)) return null
-  const tree = state?.facet(language) ? syntaxTree(state) : markdownParser.parse(doc.toString())
+  let tree = state?.facet(language) ? syntaxTree(state) : markdownParser.parse(doc.toString())
+  if (state && tree.length < doc.length) {
+    // A just-pasted header needs at least its delimiter line to become a table.
+    const through = doc.line(Math.min(doc.lines, doc.lineAt(pos).number + 1)).to
+    tree = ensureSyntaxTree(state, through, 10) ?? tree
+  }
   const at = (side: 1 | -1) => {
     let node = tree.resolve(pos, side)
     while (node.name !== "Table" && node.parent) node = node.parent
@@ -370,8 +375,8 @@ export function cellSource(value: string) {
 }
 
 // Excel quotes fields containing line breaks and doubles embedded quotes.
-export function sheetRows(text: string): string[][] | null {
-  if (!text.includes("\t") || text.length > 1_000_000) return null
+export function sheetRows(text: string, allowColumn = false): string[][] | null {
+  if ((!allowColumn && !text.includes("\t")) || text.length > 1_000_000) return null
   const raw = text.replace(/\r\n?/g, "\n").replace(/\n$/, "")
   const rows: string[][] = [[]]
   let value = "", quoted = false
@@ -387,7 +392,8 @@ export function sheetRows(text: string): string[][] | null {
     } else value += ch
   }
   rows[rows.length - 1].push(cellSource(value))
-  return !quoted && rows.length <= 5000 && rows[0].length <= 256 && rows[0].length > 1 && rows.every(r => r.length === rows[0].length) ? rows : null
+  const grid = rows[0].length > 1 || (allowColumn && rows.length > 1)
+  return !quoted && grid && rows.length <= 5000 && rows[0].length <= 256 && rows.every(r => r.length === rows[0].length) ? rows : null
 }
 
 export function pasteCells(view: EditorView, pos: number, row: number, col: number, values: string[][]) {

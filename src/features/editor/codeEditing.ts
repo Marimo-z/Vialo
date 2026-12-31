@@ -26,13 +26,13 @@ function blockAt(state: EditorState, pos: number) {
   return node.name === "FencedCode" ? node : node.parent?.name === "FencedCode" ? node.parent : null
 }
 
-function body(view: EditorView) {
+function body(view: EditorView, linewise = false) {
   const { state } = view
   if (state.readOnly || view.composing || state.selection.ranges.length !== 1) return
   const { doc } = state
   const { from, to } = state.selection.main
   const first = doc.lineAt(from)
-  const last = doc.lineAt(to > from && doc.lineAt(to).from === to ? to - 1 : to)
+  const last = doc.lineAt(linewise && to > from && doc.lineAt(to).from === to ? to - 1 : to)
   const block = blockAt(state, first.from)
   if (!block) return
   const open = doc.lineAt(block.from)
@@ -47,7 +47,7 @@ function body(view: EditorView) {
 }
 
 function shift(view: EditorView, direction: 1 | -1) {
-  const context = body(view)
+  const context = body(view, true)
   if (!context) return false
   const { first, last, base, unit } = context
   const { state } = view
@@ -75,13 +75,12 @@ const closers = new Map([["{", "}"], ["[", "]"], ["(", ")"]])
 
 function newline(view: EditorView) {
   const { state } = view
-  const { head, empty } = state.selection.main
-  if (!empty) return false
+  const { from, to } = state.selection.main
   const context = body(view)
   if (!context) return false
-  const { first, base, info, unit } = context
-  const left = state.sliceDoc(first.from, head)
-  const right = state.sliceDoc(head, first.to)
+  const { first, last, base, info, unit } = context
+  const left = state.sliceDoc(first.from, from)
+  const right = state.sliceDoc(to, last.to)
   const indent = /^[ \t]*/.exec(left)![0] || base
   const before = left.trimEnd()
   const opener = before.slice(-1)
@@ -93,12 +92,27 @@ function newline(view: EditorView) {
   const next = "\n" + indent + (extra ? unit : "")
   const split = close && right.trimStart().startsWith(close)
   view.dispatch({
-    changes: { from: head, to: head + (split ? right.length - right.trimStart().length : 0),
+    changes: { from, to: to + (split ? right.length - right.trimStart().length : 0),
       insert: next + (split ? "\n" + indent : "") },
-    selection: { anchor: head + next.length },
+    selection: { anchor: from + next.length },
     userEvent: "input.type",
     scrollIntoView: true,
   })
+  return true
+}
+
+// Undo a Tab to the previous stop using the block's indentation, not the prose default.
+function deleteIndent(view: EditorView) {
+  const { state } = view
+  const { head, empty } = state.selection.main
+  if (!empty || !head || state.sliceDoc(head - 1, head) !== " ") return false
+  const context = body(view)
+  if (!context) return false
+  const { first, base, unit } = context
+  const left = state.sliceDoc(first.from, head)
+  if (!left.startsWith(base) || !/^ +$/.test(left.slice(base.length)) || unit === "\t") return false
+  const count = (left.length - base.length) % unit.length || unit.length
+  view.dispatch({ changes: { from: head - count, to: head }, userEvent: "delete.backward", scrollIntoView: true })
   return true
 }
 
@@ -119,10 +133,10 @@ function atFenceEdge(view: EditorView, backward: boolean) {
 
 export const codeEditing = [
   Prec.highest(keymap.of([
-    { key: "Backspace", run: view => atFenceEdge(view, true) },
+    { key: "Backspace", run: view => atFenceEdge(view, true) || deleteIndent(view) },
     { key: "Delete", run: view => atFenceEdge(view, false) },
     { key: "Tab", run: view => shift(view, 1), shift: view => shift(view, -1) },
-    { key: "Enter", run: newline },
+    { key: "Enter", run: newline, shift: newline },
   ])),
   bracketMatching({
     renderMatch(match, state) {

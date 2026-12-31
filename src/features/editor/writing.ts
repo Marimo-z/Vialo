@@ -66,6 +66,12 @@ function endsHeading(state: EditorState, pos: number) {
   return node?.to === pos && /^(ATX|Setext)Heading[1-6]$/.test(node.name)
 }
 
+function paragraphBreak(state: EditorState, from: number) {
+  const before = state.sliceDoc(state.doc.lineAt(from).from, from)
+  const quote = /^(?: {0,3}>[ \t]?)+/.exec(before)?.[0]
+  return quote ? "\n" + quote : "\n\n"
+}
+
 function enter(view: EditorView) {
   const { state } = view
   const selection = state.selection.main
@@ -73,7 +79,7 @@ function enter(view: EditorView) {
   const live = view.dom.classList.contains("is-live")
   if (!selection.empty) {
     return live && inParagraph(state, selection.from) && !inCode(state, selection.from, true)
-      && insertBreak(view, "\n\n")
+      && insertBreak(view, paragraphBreak(state, selection.from))
   }
   const line = state.doc.lineAt(selection.head)
   const prefix = line.text.slice(0, selection.head - line.from)
@@ -131,14 +137,22 @@ function enter(view: EditorView) {
     })
     return true
   }
-  if (selection.head === line.to && /^ {0,3}(?:> ?)+[ \t]*$/.test(prefix)) {
-    const from = line.from + prefix.lastIndexOf(">")
-    view.dispatch({ changes: { from, to: line.to }, selection: { anchor: from }, userEvent: "input" })
+  if (selection.head === line.to && /^(?: {0,3}>[ \t]?)+[ \t]*$/.test(prefix)) {
+    const nested = prefix.indexOf(">") !== prefix.lastIndexOf(">")
+    const from = nested ? line.from + prefix.lastIndexOf(">") : line.from
+    // Separate prose immediately so Markdown can't continue the quote on the next keystroke.
+    const insert = !nested && line.number > 1 && /^ {0,3}>/.test(state.doc.line(line.number - 1).text) ? "\n" : ""
+    view.dispatch({
+      changes: { from, to: line.to, insert },
+      selection: { anchor: from + insert.length },
+      annotations: isolateHistory.of("full"),
+      userEvent: "input",
+      scrollIntoView: true,
+    })
     return true
   }
   if (live && prefix.trim() && inParagraph(state, selection.head)) {
-    const quote = /^(?: {0,3}> ?)+/.exec(prefix)?.[0]
-    return insertBreak(view, quote ? "\n" + quote.trimEnd() + "\n" + quote : "\n\n")
+    return insertBreak(view, paragraphBreak(state, selection.head))
   }
   return continueMarkdown(view)
 }

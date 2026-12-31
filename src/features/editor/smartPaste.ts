@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state"
-import { nestedTableInsert, parseTableSource, serializeTable, sheetRows } from "./tableOps"
+import type { EditorView } from "@codemirror/view"
+import { findTableAt, nestedTableInsert, parseTableSource, pasteCells, serializeTable, sheetRows } from "./tableOps"
 import { inCode } from "./writing"
 
 export function isUrl(text: string): boolean {
@@ -10,8 +11,8 @@ export function isUrl(text: string): boolean {
 
 export function formatSmartPaste(text: string, selected: string): string | null {
   const raw = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
-  const cells = !selected && sheetRows(raw)
-  if (cells && cells.length > 1) return serializeTable(cells[0], [], cells.slice(1))
+  const table = !selected && clipboardTable(raw, "")
+  if (table) return table.source
   if (raw.includes("\t")) return null
   const trimmed = raw.trim()
   if (/\n[ \t]*\n|^[ \t]+\S/m.test(raw)) return null
@@ -38,14 +39,70 @@ export function formatSmartPaste(text: string, selected: string): string | null 
   return items.map((line) => `- ${line}`).join("\n")
 }
 
-export function smartPasteForSelection(state: EditorState, text: string, html = "") {
+// Prefer the editable representation when a spreadsheet also exports a PNG preview.
+export function clipboardText(data: DataTransfer) {
+  return data.getData("text/markdown") || data.getData("text/tab-separated-values") || data.getData("text/plain")
+}
+
+function pipeTable(text: string) {
+  if (!text.includes("|") || !/[\r\n]/.test(text)) return null
+  const lines = text.replace(/\r\n?/g, "\n").trim().split("\n")
+  // parseTableSource also accepts container prefixes and trailing prose. Only
+  // treat a standalone table as a grid, so surrounding text is never discarded.
+  if (!lines.every(line => line.includes("|") && !/^\s*>/.test(line))) return null
+  const source = lines.map(line => line.trim()).join("\n")
+  const parsed = parseTableSource(source)
+  return parsed && { source, values: [parsed.header, ...parsed.rows] }
+}
+
+export function clipboardTable(text: string, html: string, sheetHint = false) {
+  const markdown = pipeTable(text)
+  if (markdown) return markdown
+  const hasTable = /<table\b/i.test(html)
+  const rows = sheetRows(text, sheetHint && !hasTable)
+  // Excel's UnicodeText can represent a literal pair of quotes exactly like
+  // TSV field delimiters. HTML preserves the distinction and literal markup.
+  if (hasTable) {
+    const rich = pipeTable(webPaste(html) ?? "")
+    if (rich && (!rows || (rich.values.length === rows.length && rich.values[0].length === rows[0].length))) {
+      return rich
+    }
+  }
+  if (rows && (rows.length > 1 || sheetHint || hasTable)) {
+    return { source: serializeTable(rows[0], [], rows.slice(1)), values: rows }
+  }
+  return null
+}
+
+function placeTable(state: EditorState, source: string) {
+  const nested = nestedTableInsert(state, source)
+  if (nested) return nested.text + "\n"
   const { from, to } = state.selection.main
-  if (state.selection.ranges.length !== 1 || inCode(state, from) || inCode(state, to)) return null
+  const before = state.sliceDoc(Math.max(0, from - 2), from)
+  const after = state.sliceDoc(to, to + 2)
+  const prefix = !before || before === "\n" || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n"
+  const suffix = after.startsWith("\n\n") ? "" : !after || after.startsWith("\n") ? "\n" : "\n\n"
+  return prefix + source + suffix
+}
+
+function canTransform(state: EditorState) {
+  const { from, to } = state.selection.main
+  return !state.readOnly && state.selection.ranges.length === 1 && !inCode(state, from) && (to === from || !inCode(state, to))
+}
+
+export function smartPasteForSelection(state: EditorState, text: string, html = "") {
+  if (!canTransform(state)) return null
+  return formatSelection(state, text, html, clipboardTable(text, html))
+}
+
+function formatSelection(state: EditorState, text: string, html: string, table: ReturnType<typeof clipboardTable>) {
+  const { from, to } = state.selection.main
   const line = state.doc.lineAt(from)
   const before = state.doc.sliceString(line.from, from)
   const after = state.doc.sliceString(to, state.doc.lineAt(to).to)
   // Preserve a link destination, including the selected "url" placeholder from Ctrl+K.
   if (/\]\([^)]*$/.test(before) || /<$/.test(before) && /^>/.test(after)) return null
+  if (table) return placeTable(state, table.source)
   // Source editors may also provide syntax-highlighted HTML. Prefer their Markdown.
   const markdown = /^(?:#{1,6}\s|~~~|\x60{3}|[^\n]*\|[^\n]*\r?\n\|?\s*:?-{3,})/m.test(text)
     || /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^)]+\)/.test(text)
@@ -53,32 +110,14 @@ export function smartPasteForSelection(state: EditorState, text: string, html = 
     const rich = webPaste(html)
     if (rich) {
       if (/^(?:#{1,6} |\||- |\d+\. |\x60{3})/m.test(rich)) {
-        if (before && !after && rich.startsWith("|")) {
-          const nested = nestedTableInsert(state, rich)
-          if (nested) return nested.text + "\n"
-        }
         return (before ? "\n\n" : "") + rich + (after ? "\n\n" : "")
       }
       return rich
     }
   }
   if (markdown && !before && !after) return null
-  if ((before || after) && !markdown && text.includes("\t")) {
-    const rows = sheetRows(text)
-    if (rows && rows.length > 1) {
-      const table = serializeTable(rows[0], [], rows.slice(1))
-      const nested = nestedTableInsert(state, table)
-      return nested ? nested.text + "\n" : (before ? "\n\n" : "") + table + (after ? "\n\n" : "")
-    }
-  }
   if (text.trim().includes("\n") && (before || after)) {
     if (after || from !== to) return null
-    const raw = text.replace(/\r\n?/g, "\n").trimEnd()
-    const table = raw.split("\n").every(line => /^\s*\|/.test(line)) && parseTableSource(raw) ? raw : null
-    if (table) {
-      const nested = nestedTableInsert(state, table)
-      return nested ? nested.text + "\n" : null
-    }
     // Pasting short phrases into an empty item should not add a second marker.
     const item = /^((?:[ \t]*>[ \t]?)*[ \t]*)([-+*]|(\d{1,9})[.)])([ \t]+)(\[[ xX]\][ \t]+)?$/.exec(before)
     if (!item || /[\t|]/.test(text)) return null
@@ -95,6 +134,27 @@ export function smartPasteForSelection(state: EditorState, text: string, html = 
   return formatSmartPaste(text, state.doc.sliceString(from, to))
 }
 
+// Both the native paste event and the menu must target the same selected cell.
+export function applySmartPaste(view: EditorView, text: string, html: string, sheetHint = false) {
+  const { state } = view
+  const { from, to } = state.selection.main
+  if (!canTransform(state)) return false
+  const table = clipboardTable(text, html, sheetHint)
+  if (table && from === to && view.dom.classList.contains("is-live")) {
+    const cell = findTableAt(state, from)
+    if (cell && from < cell.to) return pasteCells(view, cell.from, cell.row, cell.col, table.values)
+  }
+  const insert = formatSelection(state, text, html, table)
+  if (!insert) return false
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    userEvent: "input.paste",
+    scrollIntoView: true,
+  })
+  return true
+}
+
 // Parse clipboard markup in an inert template. Copy only text and a small
 // set of writing structures, never the original HTML or its attributes.
 export function webPaste(html: string): string | null {
@@ -109,7 +169,7 @@ export function webPaste(html: string): string | null {
     if (tag === "IMG") return node.getAttribute("alt")?.replace(/([\\*_[\]<>])/g, "\\$1") ?? ""
     if (tag === "TABLE") {
       const rows = Array.from((node as HTMLTableElement).rows, row =>
-        Array.from(row.cells, cell => convert(cell).trim().replace(/\n+/g, "<br>").replace(/\|/g, "\\|")))
+        Array.from(row.cells, cell => convert(cell).trim().replace(/[ \t]*\n+[ \t]*/g, "<br>").replace(/\|/g, "\\|")))
       if (!rows.length || !rows.some(row => row.length)) return ""
       return "\n\n" + serializeTable(rows[0], [], rows.slice(1)) + "\n\n"
     }

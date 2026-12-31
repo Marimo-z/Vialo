@@ -30,6 +30,20 @@ it.each([
   expect(view.state.selection.main.head).toBe(wrap(expected).indexOf("|"))
 })
 
+it.each([false, true])("reindents selected code between braces on Enter (shift=%s)", shift => {
+  open("~~~js\n{|foo\nbar}\n~~~")
+  view.dispatch({ selection: { anchor: 14, head: 7 } })
+  expect(press("Enter", shift)).toBe("~~~js\n{\n  \n}\n~~~")
+  expect(view.state.selection.main.head).toBe(10)
+})
+
+it("backs up to Python indentation stops without deleting the fence", () => {
+  open("~~~py\n     |pass\n~~~")
+  expect(press("Backspace")).toBe("~~~py\n    pass\n~~~")
+  expect(press("Backspace")).toBe("~~~py\npass\n~~~")
+  expect(press("Backspace")).toBe("~~~py\npass\n~~~")
+})
+
 it("indents blank lines and removes one level", () => {
   open("~~~python\n|\n~~~")
   expect(press("Tab")).toBe("~~~python\n    \n~~~")

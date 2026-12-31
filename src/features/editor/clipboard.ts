@@ -1,6 +1,6 @@
 import MarkdownIt from "markdown-it"
 import type { EditorView } from "@codemirror/view"
-import { smartPasteForSelection } from "./smartPaste"
+import { applySmartPaste } from "./smartPaste"
 
 async function writeClipboard(text: string) {
   await navigator.clipboard.writeText(text)
@@ -9,17 +9,20 @@ async function writeClipboard(text: string) {
 async function readClipboard(rich: boolean) {
   if (rich && navigator.clipboard.read) {
     try {
-      const [item] = await navigator.clipboard.read()
-      if (item?.types.includes("text/html")) {
-        const html = await (await item.getType("text/html")).text()
-        const text = item.types.includes("text/plain") ? await (await item.getType("text/plain")).text() : ""
-        return { text, html }
+      const items = await navigator.clipboard.read()
+      const read = async (type: string) => {
+        const item = items.find(entry => entry.types.includes(type))
+        return item ? (await item.getType(type)).text() : ""
       }
+      const text = await read("text/markdown") || await read("text/tab-separated-values") || await read("text/plain")
+      const html = await read("text/html").catch(() => "")
+      const sheetHint = items.some(item => item.types.includes("text/tab-separated-values") || item.types.includes("image/png"))
+      if (text || html) return { text, html, sheetHint }
     } catch {
       // Some WebViews allow readText but deny access to rich clipboard formats.
     }
   }
-  return { text: await navigator.clipboard.readText(), html: "" }
+  return { text: await navigator.clipboard.readText(), html: "", sheetHint: false }
 }
 
 function selectedOrDoc(view: EditorView): string {
@@ -60,11 +63,11 @@ export async function cutSelection(view: EditorView) {
 export async function pasteClipboard(view: EditorView, smartPasteOn: boolean) {
   const { doc, selection: ranges, readOnly } = view.state
   if (readOnly) return
-  const { text, html } = await readClipboard(smartPasteOn)
+  const { text, html, sheetHint } = await readClipboard(smartPasteOn)
   if (view.state.readOnly || view.state.doc !== doc || !ranges.eq(view.state.selection)) return
   const raw = text.replace(/\r\n?/g, "\n")
-  const next = smartPasteOn ? smartPasteForSelection(view.state, raw, html) ?? raw : raw
-  if (next) insertAtSelection(view, next)
+  if (smartPasteOn && applySmartPaste(view, raw, html, sheetHint)) view.focus()
+  else if (raw) insertAtSelection(view, raw)
 }
 
 export async function copyAsMarkdown(view: EditorView) {

@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
 import { EditorState, Text } from "@codemirror/state"
+import { ensureSyntaxTree } from "@codemirror/language"
+import { markdown } from "@codemirror/lang-markdown"
+import { GFM } from "@lezer/markdown"
 import { EditorView } from "@codemirror/view"
 import { describe, expect, it } from "vitest"
 import {
@@ -14,6 +17,14 @@ import {
 } from "./tableOps"
 
 describe("table ops", () => {
+  it("uses the completed parse for tables beyond the initial viewport", () => {
+    const before = "正文段落\n\n".repeat(800)
+    const doc = before + "| A | B |\n| --- | --- |\n| a | b |"
+    const state = EditorState.create({ doc, extensions: markdown({ extensions: GFM }) })
+    ensureSyntaxTree(state, doc.length, 500)
+    expect(findTableAt(state, before.length)?.rows).toEqual([["a", "b"]])
+  })
+
   it("finds a pipe table around the caret", () => {
     const doc = Text.of(["before", "| A | B |", "| --- | --- |", "| 1 | 2 |", "after"])
     const inside = doc.line(4).from + 2

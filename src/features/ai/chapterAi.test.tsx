@@ -608,6 +608,28 @@ it("navigates the tab context menu and returns focus without closing the find ba
   expect(useWorkspace.getState().findOpen).toBe(true)
 })
 
+it("navigates visible outline headings and folds without jumping into the editor", () => {
+  const items = () => host.querySelectorAll<HTMLButtonElement>(".outline-item")
+  const press = (key: string) => flushSync(() => document.activeElement!.dispatchEvent(
+    new KeyboardEvent("keydown", { bubbles: true, key }),
+  ))
+  items()[0].focus()
+  press("ArrowDown")
+  expect(document.activeElement).toBe(items()[1])
+  press("ArrowRight")
+  expect(document.activeElement).toBe(items()[2])
+  press("ArrowLeft")
+  expect(document.activeElement).toBe(items()[1])
+  press("ArrowLeft")
+  expect(items()).toHaveLength(2)
+  press("ArrowRight")
+  expect(items()).toHaveLength(3)
+  press("End")
+  expect(document.activeElement).toBe(items()[2])
+  press("Home")
+  expect(document.activeElement).toBe(items()[0])
+})
+
 it("remembers outline folds per open document", () => {
   const fold = host.querySelector<HTMLButtonElement>(".outline-twist")!
   flushSync(() => fold.click())

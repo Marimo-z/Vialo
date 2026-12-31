@@ -1422,7 +1422,7 @@
   margin-block: var(--block-gap);
 }
 .preview-pane .md-table-wrap > table { margin-block: 0; }
-.is-live .cm-content > .cm-line:has(> br:only-child):not(.vp-code-line, .vp-before-heading, .vp-after-heading, .vp-fence-marker) {
+.is-live .cm-content > .cm-line:has(> br:only-child):not(.vp-code-line, .vp-html-source, .vp-fm, .vp-quote, .vp-before-heading, .vp-after-heading, .vp-fence-marker) {
   line-height: var(--block-gap);
 }
 .preview-pane .preview-article > h1, .vp-before-h1 { --heading-before: calc(40 * var(--heading-unit)); }
@@ -1447,7 +1447,7 @@
   line-height: max(var(--heading-before, 0px), var(--heading-after, 0px));
 }
 /* Active editing lines need a full caret, including new lines after headings and quotes. */
-.cm-editor.is-live .cm-content > .cm-line:is(.cm-activeLine, :first-child, :last-child):has(> br:only-child):not(.vp-fence-marker),
+.cm-editor.is-live .cm-content > .cm-line:is(.cm-activeLine, :first-child, :last-child):has(> br:only-child):not(.vp-fence-marker, .vp-code-line, .vp-html-source, .vp-fm, .vp-quote),
 .cm-editor.is-live .cm-content > .cm-line.cm-activeLine:is(.vp-after-heading,.vp-before-heading,.vp-html-gap) {
   line-height: var(--editor-line-height);
   font-size: inherit;
@@ -1581,9 +1581,6 @@
   background: var(--code-block);
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--line) 70%, transparent),
     inset -1px 0 0 color-mix(in srgb, var(--line) 70%, transparent);
-}
-.cm-editor.cm-focused .cm-line.vp-code-line.cm-activeLine {
-  background: color-mix(in srgb, var(--accent) 7%, var(--code-block));
 }
 .vp-indent, .vp-indent-wide {
   background-image: linear-gradient(to right, color-mix(in srgb, var(--muted) 30%, transparent) 1px, transparent 1px);
@@ -3631,8 +3628,7 @@ form.dialog { max-height: calc(100dvh - 32px); overflow: auto; }
   .statusbar .icon-button:where(:enabled):active svg {
     transform: none;
   }
-  .tree-item:hover .tree-icon,
-  .outline-item:hover .twist-icon {
+  .tree-item:hover .tree-icon {
     transform: translateY(-0.5px);
   }
   .tree-icon,
@@ -3939,10 +3935,6 @@ button.dialog-close { width: 28px; height: 28px; flex: none; padding: 0; }
 .theme-folder:hover, .theme-folder:focus-visible { color: var(--ink); background: var(--accent-soft); }
 .theme-folder:active { color: var(--control-focus); }
 .custom-theme-actions small { font-size: 12px; margin-left: 4px; }
-.search-options { display:flex; gap:4px; align-items:center; }
-.search-options input { min-width:0; padding:5px 8px; font-size:12px; }
-.search-options button { min-width:30px; height:28px; border-radius:6px; color:var(--muted); }
-.search-options button:hover, .search-options button[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 15%,transparent); color:var(--accent); }
 .dialog:has(.conflict-diff) { width:min(600px, calc(100% - 32px)); }
 .conflict-diff { margin:12px 0; }
 .conflict-diff small { display:block; margin-top:10px; }

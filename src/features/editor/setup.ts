@@ -39,7 +39,7 @@ import {
   type PreviewOptions,
 } from "./livePreview"
 import { findHighlight } from "./find"
-import { smartPasteForSelection } from "./smartPaste"
+import { applySmartPaste, clipboardText } from "./smartPaste"
 import { pairFences, writingKeys } from "./writing"
 import { typewriterExtension } from "./typewriter"
 
@@ -94,20 +94,11 @@ export function behaviorExtensions(autoPairOn: boolean, smartPasteOn: boolean): 
     extensions.push(
       EditorView.domEventHandlers({
         paste(event, view) {
-          if (view.state.readOnly) return false
-          const text = event.clipboardData?.getData("text/plain") ?? ""
-          const html = event.clipboardData?.getData("text/html")
-          if (!text && !html) return false
-          const selection = view.state.selection.main
-          const next = smartPasteForSelection(view.state, text, html)
-          if (!next) return false
+          const data = event.clipboardData
+          if (!data || view.state.readOnly) return false
+          const sheetHint = !!data.files?.length || data.types?.includes("text/tab-separated-values")
+          if (!applySmartPaste(view, clipboardText(data), data.getData("text/html"), sheetHint)) return false
           event.preventDefault()
-          view.dispatch({
-            changes: { from: selection.from, to: selection.to, insert: next },
-            selection: { anchor: selection.from + next.length },
-            userEvent: "input.paste",
-            scrollIntoView: true,
-          })
           return true
         },
       }),
@@ -266,7 +257,11 @@ export function editorExtensions(onUpdate: Extension, initialText = "", plain = 
     EditorView.domEventHandlers({
       paste(event, view) {
         if (view.state.readOnly) return false
-        const image = imageFile(event.clipboardData?.files)
+        const data = event.clipboardData
+        if (!data?.files?.length) return false
+        // Inside code or with smart paste disabled, keep spreadsheet text literal.
+        if (/<table\b/i.test(data.getData("text/html")) || /[\t\r\n]/.test(clipboardText(data))) return false
+        const image = imageFile(data.files)
         if (!image) return false
         event.preventDefault()
         editorBridge.onImage(image)

@@ -182,6 +182,37 @@ function sortNotes(notes: { name: string; path: string }[], sort: FileSort) {
 // The cache lives only as long as the open document.
 const outlines = new WeakMap<NonNullable<ReturnType<typeof documents.get>>, { folded: Set<string>; scroll: number; current?: string }>()
 
+function navigateOutline(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+  const row = event.target instanceof Element && event.target.closest<HTMLElement>(".outline-row")
+  if (!row) return
+  const toggle = row.querySelector<HTMLButtonElement>(".outline-twist")
+  const expanded = toggle?.getAttribute("aria-expanded") === "true"
+  let target: Element | null = null
+  switch (event.key) {
+    case "ArrowUp": target = row.previousElementSibling; break
+    case "ArrowDown": target = row.nextElementSibling; break
+    case "Home": target = event.currentTarget.firstElementChild; break
+    case "End": target = event.currentTarget.lastElementChild; break
+    case "ArrowRight":
+      if (expanded) target = row.nextElementSibling
+      else toggle?.click()
+      break
+    case "ArrowLeft":
+      if (expanded) toggle?.click()
+      else {
+        target = row.previousElementSibling
+        while (target && Number(target.getAttribute("data-level")) >= Number(row.dataset.level)) {
+          target = target.previousElementSibling
+        }
+      }
+      break
+    default: return
+  }
+  event.preventDefault()
+  target?.querySelector<HTMLButtonElement>(".outline-item")?.focus()
+}
+
 function OutlinePanel({
   docId,
   documentName,
@@ -193,6 +224,15 @@ function OutlinePanel({
 }) {
   const { text, line } = useDoc(docId)
   const { headings, sections } = useMemo(() => parseOutline(text), [text])
+  // Only indent for actual ancestors, even when the document skips heading levels.
+  const depths = useMemo(() => {
+    const ancestors: number[] = []
+    return headings.map(({ level }) => {
+      while (ancestors.length && ancestors[ancestors.length - 1] >= level) ancestors.pop()
+      ancestors.push(level)
+      return ancestors.length - 1
+    })
+  }, [headings])
   const busy = useAiSession((state) => state.busy)
   const readOnly = useWorkspace(activeReadOnly)
   const currentHeading = [...headings].reverse().find((heading) => heading.line <= line)
@@ -234,7 +274,7 @@ function OutlinePanel({
   }
 
   return (
-    <div className="outline" ref={outline}
+    <div className="outline" ref={outline} onKeyDown={navigateOutline}
       onMouseEnter={() => setBrowsing(true)}
       onMouseLeave={event => setBrowsing(event.currentTarget.contains(document.activeElement))}
       onFocus={() => setBrowsing(true)}
@@ -259,15 +299,13 @@ function OutlinePanel({
             className={heading.pos === current ? "outline-row is-current" : "outline-row"}
             data-level={heading.level}
             key={`${heading.pos}-${heading.text}`}
-            style={{ paddingLeft: 4 + (heading.level - 1) * 12 }}
+            style={{ paddingLeft: 3 + depths[index] * 12 }}
           >
-            {Array.from({ length: heading.level - 1 }, (_, index) => (
-              <span className="outline-guide" aria-hidden="true" key={index} style={{ left: 9 + index * 12 }} />
-            ))}
-            {foldable ? (
+            {foldable && (
               <button
                 aria-label={folded ? t("outlineExpand") : t("outlineCollapse")}
-                className={folded ? "outline-twist is-folded" : "outline-twist"}
+                className="outline-twist"
+                data-tip={folded ? t("outlineExpand") : t("outlineCollapse")}
                 aria-expanded={!folded}
                 onClick={() => {
                   const next = new Set(folds)
@@ -278,10 +316,8 @@ function OutlinePanel({
                 }}
                 type="button"
               >
-                ▸
+                <TwistIcon open={!folded} />
               </button>
-            ) : (
-              <span className="outline-twist-spacer" />
             )}
             <button aria-current={heading.pos === current ? "location" : undefined} className="outline-item" onClick={() => onJump(heading)} type="button">
               {heading.text}

@@ -248,7 +248,12 @@ describe("writing shortcuts", () => {
     ["## 标题", false, "## 标题\n\n"],
     ["标题\n====", false, "标题\n====\n\n"],
     ["## 标题", true, "## 标题<br>"],
-    ["> 引用", false, "> 引用\n>\n> "],
+    ["> 引用", false, "> 引用\n> "],
+    ["> [!WARNING]", false, "> [!WARNING]\n> "],
+    ["> [!TIP]\n> 内容", false, "> [!TIP]\n> 内容\n> "],
+    ["> > 引用", false, "> > 引用\n> > "],
+    ["> 内容\n> ", false, "> 内容\n\n"],
+    ["> > 内容\n> > ", false, "> > 内容\n> "],
     ["> 引用", true, "> 引用  \n> "],
     ["- 列表", true, "- 列表  \n  "],
     ["- [ ] 任务", true, "- [ ] 任务  \n  "],
@@ -257,6 +262,30 @@ describe("writing shortcuts", () => {
     const editor = mount(source, { anchor: source.length })
     editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true }))
     expect(editor.state.doc.toString()).toBe(expected)
+  })
+
+  it.each([
+    ["> 引用", ""],
+    ["> 引用", "\n\n下一段"],
+    ["> [!WARNING]\n> 注意", ""],
+    ["> [!WARNING]\n> 注意", "\n\n下一段"],
+  ])("starts prose after two Enters in %s before %j", (block, tail) => {
+    const editor = mount(block + tail, { anchor: block.length })
+    const enter = () => editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    enter()
+    expect(editor.state.sliceDoc()).toBe(block + "\n> " + tail)
+    enter()
+    expect(editor.state.sliceDoc()).toBe(block + "\n\n" + tail)
+    editor.dispatch(editor.state.replaceSelection("正文"), { userEvent: "input.type" })
+    expect(editor.state.sliceDoc()).toBe(block + "\n\n正文" + tail)
+    expect(editor.domAtPos(editor.state.selection.main.head).node.parentElement?.closest(".vp-quote")).toBeNull()
+  })
+
+  it("keeps the quote prefix when replacing a selection with Enter", () => {
+    const editor = mount("> 前中后", { anchor: 4, head: 3 })
+    editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(editor.state.sliceDoc()).toBe("> 前\n> 后")
+    expect(editor.state.selection.main.head).toBe(6)
   })
 
   it.each([
@@ -336,7 +365,7 @@ describe("writing shortcuts", () => {
     ["- 父项\n  + [x] 完成", ["  + [ ] ", "- ", ""]],
     ["9) 父项\n   - 子项", ["   - ", "10) ", ""]],
     ["- [x] 父项\n  - 子项", ["  - ", "- [ ] ", ""]],
-    ["> - 引用", ["> - ", "> ", ""]],
+    ["> - 引用", ["> - ", "> ", "\n"]],
   ] as const)("steps through parent lists on Enter and clears on Backspace: %s", (source, steps) => {
     const editor = mount(source, { anchor: source.length })
     const press = (key: string) => editor.contentDOM.dispatchEvent(
@@ -346,7 +375,7 @@ describe("writing shortcuts", () => {
       expect(editor.state.doc.toString()).toBe(source + "\n" + suffix)
       expect(editor.state.selection.main.head).toBe(editor.state.doc.length)
     }
-    editor.dispatch({ changes: { from: source.length + 1, insert: steps[0] },
+    editor.dispatch({ changes: { from: source.length + 1, to: editor.state.doc.length, insert: steps[0] },
       selection: { anchor: source.length + 1 + steps[0].length } })
     press("Backspace")
     expect(editor.state.doc.toString()).toBe(source + "\n" + (source.startsWith(">") ? "> " : ""))
