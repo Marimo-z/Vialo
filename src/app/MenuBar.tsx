@@ -1,3 +1,7 @@
+import { useShortcut } from "./keybindings"
+import { formats, formatLabel } from "../features/export/formats"
+import { runExport } from "../features/export/runExport"
+import { runWindowAction, windowActions } from "./windowActions"
 import { aiPanelShortcut, reopenShortcut, replaceShortcut, sidebarShortcut } from "../shared/lib/panelShortcuts"
 import { isPlain, isViewer } from "../shared/textFiles"
 import { markdownCommand } from "../features/editor/bridge"
@@ -7,9 +11,10 @@ import { GUIDE_ID } from "./guide"
 import { selectPalette } from "../features/settings/prefs"
 import { palettes, type PaletteId } from "../themes"
 import { moveMenuFocus } from "../shared/lib/menuKeys"
+import { FLYOUT_GAP } from "../shared/lib/placeMenu"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { editorBridge, requiresEditing } from "../features/editor/bridge"
-import { exportActivePdf, printActive } from "../features/export/pdfAction"
+import { printActive } from "../features/export/pdfAction"
 import { IconTipButton } from "../shared/ui/Tip"
 import { api } from "../shared/api"
 import { currentLang, languageChoices, localeNativeLabel, t } from "../shared/i18n"
@@ -17,7 +22,6 @@ import { LINKS } from "../features/workspace/links"
 import { activeReadOnly, sidebarHidden, useWorkspace } from "../features/workspace/store"
 import { checkForUpdates } from "./update"
 import {
-  exportActive,
   newUntitled,
   openGuide,
   openFile,
@@ -77,8 +81,24 @@ function ZoomControls() {
 }
 
 export function MenuBar() {
+  const shortcutText = useShortcut()
   const [open, setOpen] = useState<MenuId | null>(null)
   const root = useRef<HTMLElement>(null)
+  const [sub, setSub] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const submenu = useRef<HTMLDivElement>(null)
+  const previous = useRef<HTMLElement | null>(null)
+  const focusExport = useRef(false)
+  function focusFormat() {
+    const bare = useWorkspace.getState().exportBareHtml
+    submenu.current?.querySelectorAll("button")[bare ? formats.indexOf("bare") : 0]?.focus()
+  }
+  function expandExports() {
+    if (submenu.current) return focusFormat()
+    focusExport.current = true
+    setOpen("file")
+    setSub(true)
+  }
   const theme = useWorkspace((state) => state.theme)
   const selected = useWorkspace(state => state.palettes)
   const collapsed = useWorkspace(sidebarHidden)
@@ -97,6 +117,42 @@ export function MenuBar() {
   const splitPreview = useWorkspace((state) => state.splitPreview)
   const autoSave = useWorkspace((state) => state.autoSave)
   const locale = useWorkspace((state) => state.locale)
+
+  useEffect(() => {
+    const show = () => {
+      if (isPlain(documentPath)) return
+      if (!root.current?.contains(document.activeElement)) previous.current = document.activeElement as HTMLElement
+      expandExports()
+    }
+    window.addEventListener("vialo-export-menu", show)
+    return () => window.removeEventListener("vialo-export-menu", show)
+  }, [documentPath])
+  useLayoutEffect(() => {
+    if (open !== "file") setSub(false)
+    if (!open) previous.current = null
+    if (!sub || open !== "file") return
+    const place = () => {
+      const button = trigger.current, panel = submenu.current
+      const parent = button?.parentElement
+      if (!button || !parent || !panel) return
+      button.scrollIntoView({ block: "nearest" })
+      const bounds = button.getBoundingClientRect()
+      const menu = parent.getBoundingClientRect()
+      const gap = parseFloat(getComputedStyle(panel).getPropertyValue("--menu-gap"))
+      const left = menu.right + FLYOUT_GAP
+      panel.style.left = left + "px"
+      panel.style.setProperty("--available-width", window.innerWidth - left - 8 + "px")
+      panel.style.maxHeight = window.innerHeight - menu.top - gap + "px"
+      panel.style.top = Math.max(menu.top, Math.min(bounds.top - 6, window.innerHeight - panel.offsetHeight - gap)) + "px"
+    }
+    place()
+    if (focusExport.current) {
+      focusExport.current = false
+      focusFormat()
+    }
+    window.addEventListener("resize", place)
+    return () => window.removeEventListener("resize", place)
+  }, [sub, open, locale])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -119,9 +175,22 @@ export function MenuBar() {
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented) return
       const active = root.current?.querySelector(".menubar-item.is-open")
+      if (event.key === "ArrowRight" && event.target === trigger.current) {
+        event.preventDefault()
+        expandExports()
+        return
+      }
+      if (submenu.current && event.key === "ArrowLeft") {
+        event.preventDefault()
+        event.stopPropagation()
+        setSub(false)
+        trigger.current?.focus()
+        return
+      }
       if (event.key === "Escape" || event.key === "Tab") {
         if (event.key === "Escape") event.preventDefault()
-        active?.querySelector("button")?.focus()
+        const restore = previous.current ?? active?.querySelector("button")
+        restore?.focus()
         setOpen(null)
       } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         const buttons = [...(root.current?.querySelectorAll<HTMLButtonElement>(".menubar-item > button") ?? [])]
@@ -132,16 +201,19 @@ export function MenuBar() {
         next.focus()
         next.click()
         requestAnimationFrame(() => next.parentElement?.querySelector<HTMLButtonElement>(".menubar-dropdown button:not(:disabled)")?.focus())
-      } else moveMenuFocus(event, active?.querySelector(".menubar-dropdown"))
+      } else {
+        moveMenuFocus(event, submenu.current ?? active?.querySelector(".menubar-dropdown"))
+        if (event.defaultPrevented) event.stopPropagation()
+      }
     }
     const onBlur = () => setOpen(null)
     window.addEventListener("blur", onBlur)
     window.addEventListener("mousedown", onPointer)
-    window.addEventListener("keydown", onKey)
+    window.addEventListener("keydown", onKey, true)
     return () => {
       window.removeEventListener("blur", onBlur)
       window.removeEventListener("mousedown", onPointer)
-      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("keydown", onKey, true)
     }
   }, [open])
 
@@ -170,8 +242,7 @@ export function MenuBar() {
           action: () => void setAutoSave(true),
         },
         { id: "sep-export", sep: true },
-        { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", action: () => void exportActive() },
-        { id: "exportPdf", label: t("exportPdf"), action: () => void exportActivePdf() },
+        { id: "export", label: t("settingsExport"), shortcut: "Ctrl+Shift+E  ›" },
         { id: "printDocument", label: t("printDocument"), action: () => void printActive() },
         {
           id: "preferences",
@@ -361,6 +432,9 @@ export function MenuBar() {
           checked: readOnlyMode,
           action: toggleReadOnlyMode,
         },
+        ...windowActions.map(({ label, shortcut }) => ({
+          id: label, label: t(label), shortcut, action: () => runWindowAction(label),
+        })),
         {
           id: "preferences",
           label: t("preferences"),
@@ -476,11 +550,16 @@ export function MenuBar() {
                     <div className="menubar-sep" key={item.id} />
                   ) : (
                     <button
+                      ref={item.id === "export" ? trigger : undefined}
+                      aria-haspopup={item.id === "export" ? "menu" : undefined}
+                      aria-expanded={item.id === "export" ? sub : undefined}
+                      onMouseEnter={() => setSub(item.id === "export" && !isPlain(documentPath))}
                       disabled={(isPlain(documentPath) && markdownCommand(item.id)) || (readOnlyMode && requiresEditing(item.id)) || (guide && ["save", "saveAs", "readOnly"].includes(item.id))}
                       aria-pressed={item.checked}
                       className={item.checked ? "is-checked" : undefined}
                       key={item.id}
                       onClick={() => {
+                        if (item.id === "export") return expandExports()
                         item.action?.()
                         setOpen(null)
                       }}
@@ -492,7 +571,7 @@ export function MenuBar() {
                         </svg>}
                       </span>
                       <span>{item.label}</span>
-                      {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+                      {item.shortcut ? <kbd>{shortcutText(item.shortcut)}</kbd> : null}
                       {item.palette && (
                         <span className="palette-sample menu-swatch" data-palette={item.palette.id}
                           data-mode={item.palette.mode} aria-hidden="true" />
@@ -502,6 +581,16 @@ export function MenuBar() {
                 )}
               </div>
             ) : null}
+            {menu.id === "file" && open === "file" && sub && (
+              <div className="menubar-dropdown export-submenu" role="menu" aria-label={t("settingsExport")} ref={submenu}>
+                {formats.map(id => (
+                  <button key={id} role="menuitem" type="button" onClick={() => {
+                    setOpen(null)
+                    void runExport(id)
+                  }}><span className="menu-mark" />{formatLabel(id)}</button>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </nav>

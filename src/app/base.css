@@ -170,6 +170,7 @@ button.danger:enabled:hover {
 .shell.is-collapsed .workspace { width: 100%; }
 
 .menubar {
+  --menu-gap: 6px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -203,7 +204,8 @@ button.danger:enabled:hover {
 }
 .menubar-dropdown {
   position: absolute;
-  top: calc(100% + 2px);
+  /* Clear the navigation padding and the bar's bottom border. */
+  top: calc(100% + 3px + var(--menu-gap));
   left: 0;
   z-index: 30;
   width: max-content;
@@ -211,7 +213,7 @@ button.danger:enabled:hover {
   max-width: calc(100vw - 16px);
   scrollbar-width: thin;
   overscroll-behavior: contain;
-  max-height: calc(100dvh - 38px);
+  max-height: calc(100dvh - 38px - var(--menu-gap));
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -253,7 +255,7 @@ button.danger:enabled:hover {
 .menubar-dropdown > button.is-checked {
   background: color-mix(in srgb, var(--accent-soft) 50%, transparent);
 }
-.menubar-dropdown button:enabled:is(:hover, :focus-visible) {
+.menubar-dropdown button:enabled:is(:hover, :focus-visible, [aria-expanded="true"]) {
   background: var(--accent-soft);
   outline-offset: -2px;
 }

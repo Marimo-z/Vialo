@@ -1,3 +1,7 @@
+import { commandFor, useBindings } from "../../app/keybindings"
+import { toggleCurrentSection } from "../editor/bodyTools"
+import { openExportMenu } from "../export/formats"
+import { runWindowAction } from "../../app/windowActions"
 import { isImage } from "../../shared/textFiles"
 import { navigate } from "./navigation"
 import { changeZoom } from "../../app/zoom"
@@ -40,22 +44,16 @@ type Commands = {
   reopenClosed(): Promise<void>
   closeTab(id: string): Promise<boolean>
   cycleTab(direction: number): void
-  exportActive(): Promise<void>
 }
 
 export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
-  const { saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab, exportActive } = commands
+  const { saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab } = commands
   if (event.isComposing || event.keyCode === 229) return
   const state = useWorkspace.getState()
   // This is a window capture listener, so modal controls cannot stop it
   // themselves. Let the active modal own both Escape and its input shortcuts.
   if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return
   if (state.dialog || state.aboutOpen || state.shortcutsOpen || state.settingsOpen || state.paletteOpen) return
-  if (event.key === "F1" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
-    event.preventDefault()
-    if (!event.repeat) commands.openGuide()
-    return
-  }
   if (event.key === "Escape") {
     if (document.querySelector(".menu-backdrop, .menubar-item.is-open, .toolbar-menu.is-open, .folder-panel, .line-heading-menu")) return
     if (state.findOpen) {
@@ -74,241 +72,91 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     navigate(event.key === "ArrowLeft")
     return
   }
-  if (!mod) return
+  if (!mod && !event.altKey && !event.key.startsWith("F")) return
   const key = event.key.toLowerCase()
-  if (isImage(state.tabs.find(tab => tab.id === state.activeId)?.path) && !event.altKey &&
+  if (mod && isImage(state.tabs.find(tab => tab.id === state.activeId)?.path) && !event.altKey &&
     !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
     if (["0", "+", "=", "-", "c"].includes(key)) return
     if (key === "f" && !event.shiftKey) { event.preventDefault(); return }
   }
-  if (event.altKey && !event.getModifierState?.("AltGraph") && ["+", "=", "-", "0"].includes(key)) {
+  if (mod && event.altKey && !event.getModifierState?.("AltGraph") && ["+", "=", "-", "0"].includes(key)) {
     event.preventDefault()
     event.stopPropagation()
     void changeZoom(key === "0" ? 0 : key === "-" ? -1 : 1)
     return
   }
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
-  if (key === "g" && !event.shiftKey && !event.altKey && !typing && editorBridge.current?.view) {
+  if (mod && !event.altKey && ["=", "+", "-"].includes(key)) {
     event.preventDefault()
-    if (!event.repeat) void jumpLine()
+    void setFontSize(stepFontSize(state.fontSize, key === "-" ? -1 : 1))
     return
   }
-  if (key === "l" && event.shiftKey && !event.altKey && !typing) {
-    event.preventDefault()
-    state.setPaletteOpen(true, "spaces")
-    return
-  }
-  if (key === "j" && !event.shiftKey && !event.altKey && !typing && editorBridge.current?.view?.hasFocus) {
-    event.preventDefault()
-    if (!event.repeat && !activeReadOnly(state)) window.dispatchEvent(new Event("vialo-inline-ai"))
-    return
-  }
-  if (key === "," || event.key === ",") {
-    event.preventDefault()
-    useWorkspace.getState().setSettingsOpen(true)
-    return
-  }
-  if (key === "p" && event.shiftKey) {
-    event.preventDefault()
-    useWorkspace.getState().setPaletteOpen(true, "commands")
-    return
-  }
-  if (key === "p") {
-    event.preventDefault()
-    useWorkspace.getState().setPaletteOpen(true, "files")
-    return
-  }
-  if (key === "s" && event.shiftKey) {
-    event.preventDefault()
-    void saveActiveAs()
-    return
-  }
-  if (key === "s") {
-    event.preventDefault()
-    void saveActive()
-    return
-  }
-  if (key === "n" && !event.shiftKey) {
-    event.preventDefault()
-    newUntitled()
-    return
-  }
-  if (key === "o" && event.shiftKey) {
-    event.preventDefault()
-    void openFolder()
-    return
-  }
-  if (key === "o") {
-    event.preventDefault()
-    void openFile()
-    return
-  }
-  if (key === "f" && event.shiftKey) {
-    event.preventDefault()
-    openGlobalSearch()
-    return
-  }
-  if (event.metaKey && event.altKey && (key === "f" || event.code === "KeyF")) {
-    event.preventDefault()
-    if (!isImage(state.tabs.find(tab => tab.id === state.activeId)?.path)) state.setFind(true, true)
-    return
-  }
-  if (key === "f") {
-    event.preventDefault()
-    useWorkspace.getState().setFind(true, false)
-    return
-  }
-  if (key === "h" && !event.metaKey) {
-    event.preventDefault()
-    useWorkspace.getState().setFind(true, true)
-    return
-  }
-  // On US/Chinese Windows layouts Shift+Backslash reports "|" as the key.
-  if (event.shiftKey && (event.key === "\\" || event.key === "|" || event.code === "Backslash")) {
-    event.preventDefault()
-    toggleSplitPreview()
-    return
-  }
-  if (event.key === "\\") {
-    event.preventDefault()
-    toggleSource()
-    return
-  }
-  if (key === "b" && event.shiftKey) {
-    event.preventDefault()
-    toggleSidebar()
-    return
-  }
-  if (key === "a" && event.shiftKey) {
-    event.preventDefault()
-    toggleAiPanel()
-    return
-  }
-  if (event.shiftKey && /^Digit[123]$/.test(event.code)) {
-    event.preventDefault()
-    const modes = ["files", "outline", "search"] as const
-    setSidebarMode(modes[Number(event.code.slice(-1)) - 1])
-    return
-  }
-  if (key === "t" && event.shiftKey && !event.altKey) {
-    event.preventDefault()
-    if (!event.repeat) void commands.reopenClosed()
-    return
-  }
-  if (key === "t" && event.altKey && !event.shiftKey) {
-    event.preventDefault()
-    toggleToolbar()
-    return
-  }
-  if (key === "j" && event.shiftKey) {
-    event.preventDefault()
-    toggleFocusMode()
-    return
-  }
-  if (key === "y" && event.shiftKey) {
-    event.preventDefault()
-    toggleTypewriterMode()
-    return
-  }
-  if (key === "r" && event.shiftKey) {
-    event.preventDefault()
-    toggleReadOnlyMode()
-    return
-  }
-  if (event.key === "=" || event.key === "+" || event.key === "-") {
-    event.preventDefault()
-    const current = useWorkspace.getState().fontSize
-    const next = stepFontSize(current, event.key === "-" ? -1 : 1)
-    void setFontSize(next)
-    return
-  }
-  if (event.code === "Digit0" && event.shiftKey) {
-    event.preventDefault()
-    void setFontSize(17)
-    return
-  }
-  if (key === "w") {
-    event.preventDefault()
-    const id = useWorkspace.getState().activeId
-    if (id) void closeTab(id)
-    return
-  }
-  if (key === "tab") {
+  if (mod && key === "tab") {
     event.preventDefault()
     cycleTab(event.shiftKey ? -1 : 1)
     return
   }
-  if (key === "e" && event.shiftKey) {
+  const command = commandFor(event)
+  const { map } = useBindings.getState()
+  if (!command || (typing && map[command] !== undefined)) return
+  const editor = editorBridge.current
+  const run = (fn: () => unknown) => {
     event.preventDefault()
-    void exportActive()
-    return
+    event.stopPropagation()
+    if (!event.repeat) void fn()
   }
-  if (typing) return
-  if (key === "c" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.copyAsMarkdown()
-    return
+  switch (command) {
+    case "toggleFullscreen": case "openDevtools": return run(() => runWindowAction(command))
+    case "markdownGuide": return run(commands.openGuide)
+    case "preferences": return run(() => state.setSettingsOpen(true))
+    case "commandPalette": return run(() => state.setPaletteOpen(true,"commands"))
+    case "quickOpen": return run(() => state.setPaletteOpen(true,"files"))
+    case "spacesTitle": if (!typing) run(() => state.setPaletteOpen(true,"spaces")); return
+    case "newFile": return run(newUntitled)
+    case "openFolder": return run(openFolder)
+    case "openFile": return run(openFile)
+    case "save": return run(saveActive)
+    case "saveAs": return run(saveActiveAs)
+    case "reopenClosed": return run(commands.reopenClosed)
+    case "closeCurrentTab": return run(() => state.activeId && closeTab(state.activeId))
+    case "settingsExport": return run(openExportMenu)
+    case "globalSearch": return run(openGlobalSearch)
+    case "find": case "replace": return run(() => {
+      if (!isImage(state.tabs.find(tab => tab.id === state.activeId)?.path)) state.setFind(true,command === "replace")
+    })
+    case "jumpLine": if (!typing && editor?.view) run(jumpLine); return
+    case "aiPanel": return run(toggleAiPanel)
+    case "toolbar": return run(toggleToolbar)
+    case "sidebar": return run(toggleSidebar)
+    case "filesMode": return run(() => setSidebarMode("files"))
+    case "outlineMode": return run(() => setSidebarMode("outline"))
+    case "searchMode": return run(() => setSidebarMode("search"))
+    case "toggleSource": return run(toggleSource)
+    case "splitPreview": return run(toggleSplitPreview)
+    case "focusMode": return run(toggleFocusMode)
+    case "typewriterMode": return run(toggleTypewriterMode)
+    case "readOnlyMode": return run(toggleReadOnlyMode)
+    case "resetTextSize": return run(() => setFontSize(17))
   }
-  if (activeReadOnly(useWorkspace.getState())) return
-  if (key === "v" && event.shiftKey) {
-    if (event.target instanceof HTMLElement && event.target.closest(".vp-table-wrap .is-editing")) return
-    event.preventDefault()
-    editorBridge.current?.pasteAsPlain()
-    return
-  }
-  if (key === "i" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.pickImage()
-    return
-  }
-  if (key === "t" && !event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.insertTable()
-    return
-  }
-  if (key === "k" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.insertCodeBlock()
-    return
-  }
-  if (key === "m" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.insertMathBlock()
-    return
-  }
-  if (event.shiftKey && /^Digit[789]$/.test(event.code)) {
-    event.preventDefault()
-    const action = event.code === "Digit7" ? "ordered" : event.code === "Digit8" ? "bullet" : "task"
-    editorBridge.current?.[action]()
-    return
-  }
-  if (key === "x" && event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.strike()
-    return
-  }
-  if (key === "b") {
-    event.preventDefault()
-    editorBridge.current?.bold()
-    return
-  }
-  if (key === "i") {
-    event.preventDefault()
-    editorBridge.current?.italic()
-    return
-  }
-  if (key === "k") {
-    event.preventDefault()
-    editorBridge.current?.link()
-    return
-  }
-  if (key >= "1" && key <= "6" && !event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.heading(Number(key))
-    return
-  }
-  if (key === "0" && !event.shiftKey) {
-    event.preventDefault()
-    editorBridge.current?.clearHeading()
+  if (typing || !editor || event.target instanceof HTMLElement && event.target.closest(".vp-table-wrap .is-editing")) return
+  if (command === "copyAsMarkdown") return run(() => editor.copyAsMarkdown())
+  if (activeReadOnly(state)) return
+  switch (command) {
+    case "foldSection": return run(() => editor.view && toggleCurrentSection(editor.view))
+    case "aiInline": if (editor.view?.hasFocus) run(() => window.dispatchEvent(new Event("vialo-inline-ai"))); return
+    case "pasteAsPlain": return run(() => editor.pasteAsPlain())
+    case "insertImage": return run(() => editor.pickImage())
+    case "insertTable": return run(() => editor.insertTable())
+    case "insertCodeBlock": return run(() => editor.insertCodeBlock())
+    case "insertMathBlock": return run(() => editor.insertMathBlock())
+    case "orderedList": return run(() => editor.ordered())
+    case "bulletList": return run(() => editor.bullet())
+    case "taskList": return run(() => editor.task())
+    case "strike": return run(() => editor.strike())
+    case "bold": return run(() => editor.bold())
+    case "italic": return run(() => editor.italic())
+    case "insertLink": return run(() => editor.link())
+    case "paragraph": return run(() => editor.clearHeading())
+    default: if (/^heading[1-6]$/.test(command)) run(() => editor.heading(Number(command.slice(-1))))
   }
 }

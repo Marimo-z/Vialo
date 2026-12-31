@@ -1,3 +1,6 @@
+import { commandFor, useShortcut } from "./keybindings"
+import { openExportMenu } from "../features/export/formats"
+import { runWindowAction, windowActions } from "./windowActions"
 import { workspaceShortcut, jumpShortcut, quickShortcut, commandsShortcut } from "../shared/lib/panelShortcuts"
 import { jumpLine } from "../features/workspace/workspaceKeys"
 import { pathStartsWith } from "../shared/lib/paths"
@@ -64,6 +67,7 @@ function score(query: string, text: string): number {
 }
 
 export function CommandPalette() {
+  const shortcutText = useShortcut()
   const open = useWorkspace((state) => state.paletteOpen)
   const mode = useWorkspace((state) => state.paletteMode)
   const root = useWorkspace((state) => state.root)
@@ -85,7 +89,8 @@ export function CommandPalette() {
       { id: "folder", label: t("openFolder"), shortcut: "Ctrl+Shift+O", run: () => void openFolder() },
       { id: "save", label: t("save"), shortcut: "Ctrl+S", run: () => void saveActive() },
       { id: "saveAs", label: t("saveAs"), shortcut: "Ctrl+Shift+S", run: () => void saveActiveAs() },
-      { id: "export", label: t("exportHtml"), shortcut: "Ctrl+Shift+E", run: () => void exportActive() },
+      { id: "export", label: t("settingsExport"), shortcut: "Ctrl+Shift+E", run: openExportMenu },
+      { id: "exportHtml", label: t("exportHtml"), run: () => void exportActive(false) },
       { id: "exportPdf", label: t("exportPdf"), run: exportActivePdf },
       { id: "printDocument", label: t("printDocument"), run: printActive },
       {
@@ -121,6 +126,9 @@ export function CommandPalette() {
       { id: "focus", label: t("focusMode"), shortcut: "Ctrl+Shift+J", run: toggleFocusMode },
       { id: "typewriter", label: t("typewriterMode"), shortcut: "Ctrl+Shift+Y", run: toggleTypewriterMode },
       { id: "readOnly", label: t("readOnlyMode"), shortcut: "Ctrl+Shift+R", run: toggleReadOnlyMode },
+      ...windowActions.map(({ label, shortcut }) => ({
+        id: label, label: t(label), shortcut, run: () => runWindowAction(label),
+      })),
       { id: "undo", label: t("undo"), shortcut: undoShortcut, run: () => editorBridge.current?.undo() },
       { id: "redo", label: t("redo"), shortcut: redoShortcut, run: () => editorBridge.current?.redo() },
       { id: "cut", label: t("cut"), shortcut: "Ctrl+X", run: () => editorBridge.current?.cut() },
@@ -313,13 +321,10 @@ export function CommandPalette() {
         aria-modal="true"
         className="palette"
         onKeyDown={(event) => {
-          if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "l") {
+          const command = commandFor(event.nativeEvent)
+          if (command === "spacesTitle" || command === "commandPalette" || command === "quickOpen") {
             event.preventDefault()
-            switchMode("spaces")
-          }
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
-            event.preventDefault()
-            switchMode(event.shiftKey ? "commands" : "files")
+            switchMode(command === "spacesTitle" ? "spaces" : command === "commandPalette" ? "commands" : "files")
           }
         }}
         ref={dialog}
@@ -334,7 +339,7 @@ export function CommandPalette() {
             type="button"
           >
             {t("paletteFiles")}
-            <kbd>{quickShortcut}</kbd>
+            <kbd>{shortcutText(quickShortcut)}</kbd>
           </button>
           <button
             className={mode === "commands" ? "is-on" : undefined}
@@ -343,11 +348,11 @@ export function CommandPalette() {
             type="button"
           >
             {t("paletteCommands")}
-            <kbd>{commandsShortcut}</kbd>
+            <kbd>{shortcutText(commandsShortcut)}</kbd>
           </button>
           <button type="button" className={mode === "spaces" ? "is-on" : undefined}
             aria-pressed={mode === "spaces"} onClick={() => switchMode("spaces")}>
-            {t("spacesTitle")}<kbd>{workspaceShortcut}</kbd>
+            {t("spacesTitle")}<kbd>{shortcutText(workspaceShortcut)}</kbd>
           </button>
         </div>
         <input
@@ -403,7 +408,7 @@ export function CommandPalette() {
                   <strong>{item.label}</strong>
                   {item.detail ? <small>{item.detail}</small> : null}
                 </span>
-                {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+                {item.shortcut ? <kbd>{shortcutText(item.shortcut)}</kbd> : null}
               </button>
             ))
           )}
