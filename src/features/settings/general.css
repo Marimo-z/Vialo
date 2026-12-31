@@ -1,0 +1,46 @@
+.pref-options .settings-row:not(.settings-toggle) { grid-template-columns: minmax(0,1fr) minmax(0,48%); }
+.pref-options .settings-label-text { white-space: normal; }
+.pref-options h3, .key-settings h4 { margin-block: 6px 4px; }
+.key-settings h4 { font-size: 13px; color: var(--muted); }
+.key-settings small, .pref-options small { color:var(--muted); line-height:1.6; }
+.pref-transfer { display:grid; gap:6px; justify-items:end; }
+.pref-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 14px;
+}
+.pref-config-actions .pref-transfer { min-width: 0; justify-items: start; }
+.pref-config-actions .settings-actions { justify-content: flex-start; gap: 8px; }
+.key-top, .key-collision {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-block:6px;
+}
+.key-settings .key-top h3 { margin:0; }
+.key-settings > input[type=search] { margin:8px 0; }
+.key-settings .key-line { border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent); }
+.key-settings .key-line:last-child { border:0; }
+.key-settings .key-line .settings-actions button { min-height:28px; padding:4px 8px; }
+.key-settings .key-line button:not(.key-bind) { border-color: transparent; background:transparent; color:var(--muted); }
+.key-settings .key-line button:hover { color:var(--accent); background:var(--accent-soft); }
+.key-settings .key-line .key-bind { min-width:130px; font:12px/1.5 var(--font-mono); background:var(--paper); }
+.key-settings .key-line input { width:min(188px,100%); height:32px; border-color:var(--accent); }
+.key-collision, .key-settings [role=alert] { color:var(--accent); }
+.key-collision { padding:6px 10px; border-radius:7px; background:var(--accent-soft); font-size:13px; }
+.key-collision button { color:inherit; font-weight:600; border:0; background:none; }
+:root.reduce-motion *, :root.reduce-motion *::before, :root.reduce-motion *::after {
+  animation-delay: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: .01ms !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+@media(max-width:720px) {
+  .pref-options .settings-row:not(.settings-toggle) { grid-template-columns: minmax(0,1fr); }
+}

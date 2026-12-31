@@ -95,6 +95,7 @@ pub async fn language_dialog(
     app: AppHandle,
     title: String,
     template: Option<String>,
+    kind: Option<String>,
 ) -> Result<Option<String>, String> {
     let export = template.is_some();
     let selected = await_dialog_path(move |tx| {
@@ -107,7 +108,12 @@ pub async fn language_dialog(
             let _ = tx.send(file);
         };
         if export {
-            dialog.set_file_name("vialo-language.json").save_file(done)
+            let name = match kind.as_deref() {
+                Some("settings") => "vialo-settings.json",
+                Some("bindings") => "vialo-shortcuts.json",
+                _ => "vialo-language.json",
+            };
+            dialog.set_file_name(name).save_file(done)
         } else {
             dialog.pick_file(done)
         }

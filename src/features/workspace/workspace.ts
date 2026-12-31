@@ -1,3 +1,6 @@
+import { invoke } from "@tauri-apps/api/core"
+import { useGeneral } from "../settings/general"
+import { watchPreferences } from "../settings/windowPreferences"
 import { afterExport, optionsFor } from "../export/formats"
 import { portable } from "../../shared/portable"
 import { explain, isLikelyMissing } from "./fileErrors"
@@ -157,7 +160,7 @@ let statusClearTimer = 0
 
 function setSaveStatus(message: string, clearAfterMs = 0, id = useWorkspace.getState().activeId) {
   if (id !== useWorkspace.getState().activeId) return
-  useWorkspace.getState().setStatus(message)
+  useWorkspace.getState().setStatus(!useGeneral.getState().saveFeedback && message===t("saved") ? "" : message)
   if (statusClearTimer) window.clearTimeout(statusClearTimer)
   statusClearTimer = 0
   if (clearAfterMs > 0) {
@@ -249,7 +252,7 @@ async function snapshotSpace(root: string, discarded: readonly string[] = []) {
 type Recovered = Draft & { id: string }
 async function resumeSpace(space: Space, drafts: Recovered[], cancelled = () => false) {
   const views: ReturnType<typeof captureActiveView> = {}
-  for (const tab of space.tabs) if (tab.view) views[tab.path ?? tab.id] = tab.view
+  for (const tab of space.tabs) if (useGeneral.getState().rememberCursor && tab.view) views[tab.path ?? tab.id] = tab.view
   useWorkspace.getState().setTabViews(views)
   const active = space.tabs.find(tab => tab.id === space.active) ?? space.tabs[0]
   const ordered = active ? [active, ...space.tabs.filter(tab => tab !== active)] : []
@@ -1106,6 +1109,7 @@ export async function closeTab(id: string) {
   useWorkspace.getState().setTabs(tabs)
   if (useWorkspace.getState().activeId === id) {
     await activateRemaining(tabs)
+    if (!tabs.length && useGeneral.getState().lastNew && !useWorkspace.getState().tabs.length) newUntitled()
   }
   syncWindowTitle()
   if (id !== GUIDE_ID) await checkpoints.flush(id).catch(error => toast(`${t("recoveryFailed")}: ${explain(error)}`))
@@ -1550,6 +1554,7 @@ export async function showProperties(path: string) {
   })
 }
 
+export async function exportActive(bare = useWorkspace.getState().exportBareHtml) {
   const tab = activeTab()
   if (isPlain(tab?.path ?? tab?.recoveredFrom)) return
   const doc = tab ? documents.get(tab.id) : undefined
@@ -1557,14 +1562,25 @@ export async function showProperties(path: string) {
   const title = noteTitle(tab.path ?? tab.recoveredFrom ?? null, t("untitled"))
   try {
     const markdown = doc.text
+    const id = bare ? "bare" : "html"
+    const opts = optionsFor(id)
     const [{ buildExportDocument }, { workspaceRenderOptions }] = await Promise.all([import("../export/html"), import("../export/markdown")])
     const built = await buildExportDocument({
       markdown,
       title,
+      bare, dark: opts.theme === "dark" || (opts.theme === "system" && document.documentElement.dataset.theme === "dark"), sourceMath: opts.sourceMath,
       ...workspaceRenderOptions(),
       resolveImage: async (src) => {
         const target = localImageTarget(src, false)
         if (!target) return { src }
+        if (opts.embed) {
+          const path = tab.path ?? tab.recoveredFrom
+          const dir = path ? parentDir(path) : useWorkspace.getState().root
+          const file = /^(?:[a-z]:\/|\/)/i.test(target.source) ? target.source : dir && joinUnder(dir, target.source)
+          if (!file) throw new Error(src)
+          const image = await api.readBytes(await api.exposeImage(file))
+          return { src: "data:" + image.mime + ";base64," + image.base64 + target.suffix }
+        }
         return { src, suffix: target.suffix, copy: { source: target.source, fileName: baseName(target.source) } }
       },
     })
@@ -1958,7 +1974,7 @@ export function startWorkspace() {
   editorBridge.onDoc = onDoc
   editorBridge.onImage = (file) => { void insertImage(file) }
   editorBridge.onLink = (url) => { void openLink(url) }
-  const commands = { openGuide, reopenClosed, saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab, exportActive }
+  const commands = { openGuide, reopenClosed, saveActiveAs, saveActive, newUntitled, openFolder, openFile, closeTab, cycleTab }
   const onKey = (event: KeyboardEvent) => handleWorkspaceKey(event, commands)
   window.addEventListener("keydown", onKey, true)
   cleanups.push(() => window.removeEventListener("keydown", onKey, true))
@@ -1995,12 +2011,15 @@ export function startWorkspace() {
     if (cancelled) unlisten()
     else cleanups.push(unlisten)
   })
-  void api.onCloseRequested((event) => {
-    event.preventDefault()
+  function requestClose(force = false) {
     if (switching || closing || !useWorkspace.getState().ready || useWorkspace.getState().dialog) return
     closing = true
     void (async () => {
       try {
+        if (!force && useGeneral.getState().tray && /Win/.test(navigator.platform)) {
+          await invoke("hide_to_tray", { restore:t("appRestore"), quit:t("appQuit") })
+          return
+        }
         if (await prepareToQuit()) await api.destroyWindow()
       } catch (error) {
         resumeAfterCancelledQuit()
@@ -2009,7 +2028,12 @@ export function startWorkspace() {
         closing = false
       }
     })()
-  }).then((unlisten) => {
+  }
+  cleanups.push(watchPreferences(()=>requestClose(true)))
+  void api.onCloseRequested(event=>{
+    event.preventDefault()
+    requestClose()
+  }).then(unlisten=>{
     if (cancelled) unlisten()
     else cleanups.push(unlisten)
   })
@@ -2026,7 +2050,10 @@ export function startWorkspace() {
       const spaces = "__TAURI_INTERNALS__" in window ? await api.spaces() : []
       if (cancelled) return
       useWorkspace.setState({ spaces })
-      const inactive = spaces.filter(space => settings.lastRoot && !samePath(space.root,settings.lastRoot))
+      const prefs=useGeneral.getState()
+      const startupRoot=prefs.startup==="folder" && prefs.folder && settings.recentRoots.includes(prefs.folder)
+        ? prefs.folder : settings.lastRoot
+      const inactive = spaces.filter(space => startupRoot && !samePath(space.root,startupRoot))
       drafts = api.recoverDrafts(undefined, inactive.flatMap(space => space.tabs.map(tab => tab.id)))
       void drafts.catch(() => {})
       loadPacks(packs ?? {})
@@ -2079,7 +2106,7 @@ export function startWorkspace() {
         key: settings.fileSortKey === "title" ? "title" : "name",
         reverse: !!settings.fileSortReverse,
       })
-      useWorkspace.getState().setTabViews(settings.tabViews ?? {})
+      useWorkspace.getState().setTabViews(prefs.rememberCursor ? settings.tabViews ?? {} : {})
       useWorkspace.getState().setAiPanelOpen(settings.aiPanelOpen ?? true)
       useWorkspace.getState().setAiPanelWidth(settings.aiPanelWidth || 360)
       useWorkspace.getState().setRecent(settings.recentRoots)
@@ -2088,18 +2115,20 @@ export function startWorkspace() {
       applyTypography()
       void applyCustomTheme(useWorkspace.getState().customTheme)
       syncWindowTitle()
-      if (settings.lastRoot) {
+      if (startupRoot) {
         try {
-          const root = await api.openKnownRoot(settings.lastRoot)
+          const root = await api.openKnownRoot(startupRoot)
           if (cancelled) return
           await showRoot(root,true)
           const space = spaceFor(root)
           const recovered = await drafts.catch(() => [])
           const session = space ?? emptySpace(root)
-          if (space?.tabs.length) {
+          if (prefs.startup==="blank") {
+            newUntitled()
+          } else if (space?.tabs.length) {
             await resumeSpace(space, recovered, () => cancelled)
           } else {
-            const tabs = settings.openTabs.filter(path => !isViewer(path)).map(path => ({
+            const tabs = (startupRoot===settings.lastRoot ? settings.openTabs : []).filter(path => !isViewer(path)).map(path => ({
               path, id:nextId(), view:settings.tabViews?.[path], sourceMode:false, draft:false,
             }))
             const active = tabs.find(tab => settings.activeTab && samePath(tab.path,settings.activeTab))?.id ?? null
@@ -2114,6 +2143,7 @@ export function startWorkspace() {
       if (!cancelled) toast(explain(error))
     } finally {
       if (!cancelled) await restoreDrafts(() => cancelled, drafts ?? api.recoverDrafts())
+      if (!cancelled && useGeneral.getState().startup==="blank" && !useWorkspace.getState().tabs.length) newUntitled()
       if (!cancelled) useWorkspace.getState().setReady(true)
       if (!cancelled && "__TAURI_INTERNALS__" in window) void api.retryHistory().catch(retryMigration)
       if (!cancelled) {

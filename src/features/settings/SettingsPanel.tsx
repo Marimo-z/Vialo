@@ -1,3 +1,4 @@
+import { KeySettings, GeneralOptions } from "./GeneralOptions"
 import { formatLabel, formats } from "../export/formats"
 import { ExportSettings } from "../export/ExportSettings"
 import { storePreference } from "../../shared/portable"
@@ -54,9 +55,10 @@ import {
   ToggleRow,
 } from "./SettingsFields"
 
-type Section = "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
+type Section = "keys" | "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
 
 const sectionIcons: Record<Section, string> = {
+  keys: "M2 5h20v14H2zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M8 15h8",
   file: "M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7m-7 4h5",
   editor: "M4 5h9M4 10h6M4 15h3M10 20l1-4L20 7l3 3-9 9zM18 9l3 3",
   image: "M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zM3 17l6-6 4 4 3-3 5 5M16 8a1 1 0 1 0 0 .1",
@@ -71,7 +73,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
     id: "general",
     label: "settingsGeneral",
-    terms: ["settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
+    terms: ["startSession","startMode","startFolder","lastAction","cursorRestore","windowRestore","wheelZoom","wheelSpeed","trayClose","startLogin","defaultApp","lessMotion","saveFeedback","exportFeedback","configGroup","settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
   },
   {
     id: "appearance",
@@ -108,6 +110,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
       "readOnlyMode",
     ],
   },
+  { id: "keys", label: "keySettings", terms: ["keySettings","keyboardShortcuts","keySearch"] },
   {
     id: "markdown",
     label: "settingsMarkdown",
@@ -513,11 +516,13 @@ function GeneralPane() {
     <>
       <h3>{t("settingsGeneral")}</h3>
       <LanguageSettings />
-      <ToggleRow
-        checked={autoCheckUpdates}
-        label={t("autoCheckUpdates")}
-        onChange={(value) => void setAutoCheckUpdates(value)}
-      />
+      <GeneralOptions>
+        <ToggleRow
+          checked={autoCheckUpdates}
+          label={t("autoCheckUpdates")}
+          onChange={(value) => void setAutoCheckUpdates(value)}
+        />
+      </GeneralOptions>
     </>
   )
 }
@@ -538,6 +543,7 @@ function SectionBody({ section }: { section: Section }) {
       return <AppearancePane />
     case "ai":
       return <AiPane />
+    case "keys": return <KeySettings />
     case "general":
       return <GeneralPane />
   }

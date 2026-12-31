@@ -107,7 +107,7 @@ type WorkspaceState = {
   tabViews: Record<string, { cursor: number; scrollTop: number }>
   settingsOpen: boolean
   settingsTarget?: "spellcheck"
-  settingsSection: "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
+  settingsSection: "keys" | "file" | "editor" | "image" | "markdown" | "export" | "appearance" | "general" | "ai"
   aiPanelOpen: boolean
   aiPanelWidth: number
   paletteOpen: boolean
