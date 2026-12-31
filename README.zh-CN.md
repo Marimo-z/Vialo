@@ -59,13 +59,15 @@ Windows 用户运行安装程序即可。macOS 用户打开磁盘映像，将 Vi
 | 工作区 | 固定目录、切换独立会话、恢复草稿及已删除文章的历史 |
 | 文档关联 | YAML 元数据、标签搜索、相对链接补全、按需查看引用 |
 | 全文检索 | 支持目录筛选、区分大小写和正则表达式，涵盖未保存的修改 |
-| 导出 | HTML、可搜索的 PDF 预览与导出、系统打印 |
+| 导出 | PDF、HTML、无样式 HTML、PNG、9 种 Pandoc 格式和系统打印 |
 
 ### 编辑和导出
 
 - 点击标题或段落首行左侧的标记，直接切换正文和一至六级标题。从网页或文档粘贴时，保留支持的标题、列表和表格结构，排版跟随编辑器。
 - 在「偏好设置 → 外观」选择系统字体或导入 TTF、OTF 文件。正文字体设置对所有文档生效。
-- 选择「文件 → 导出 PDF」，在预览中调整纸张大小、四边页边距、页眉页脚、字体、字号和行距。确认后选择保存位置。预览调整只影响本次导出。
+- 按 Ctrl+Shift+E 展开「文件 → 导出」，用上下键选格式，回车确认。可导出当前编辑内容，无需先保存。HTML 支持复制或内嵌本地图片。PNG 默认生成长图，超限可改为分页，多页图片保存在新建的编号图片目录中。
+- Word、ODT、RTF、EPUB、LaTeX、MediaWiki、reStructuredText、Textile 和 OPML 需要 Pandoc。可在「偏好设置 → 导出 → 通用」检测或指定本机程序。Windows x64 还可按需从 [Pandoc 官方发布页](https://github.com/jgm/pandoc/releases/tag/3.8.3) 下载并校验组件。便携版保存在 data/tools/pandoc。转换在本机进行，公式、图表与图片的支持取决于格式，分享时请一并携带生成的资源目录。
+- 选择「文件 → 导出 → PDF」，在预览中调整纸张大小、四边页边距、页眉页脚、字体、字号和行距。确认后选择保存位置。预览调整只影响本次导出。
 - 在「偏好设置 → 导出」设置 PDF 默认排版。默认跟随编辑器，关闭标题、日期和页码。要使用系统打印机，请选择「文件 → 打印」。
 
 ### 版本与冲突
@@ -127,7 +129,7 @@ npm run tauri dev
 | [src/features/](src/features/) | 按功能组织的界面、逻辑与测试 |
 | [src/shared/ui/](src/shared/ui/) | 共享界面组件 |
 | [src/features/editor/](src/features/editor/) | 编辑器与即时渲染 |
-| [src/features/export/](src/features/export/) | HTML 与 PDF 导出 |
+| [src/features/export/](src/features/export/) | 内置导出和 Pandoc 转换 |
 | [src/themes/](src/themes/) | 主题注册与样式 |
 | [src-tauri/src/](src-tauri/src/) | 文件操作、设置与系统集成 |
 | [website/](website/) | 官网 |

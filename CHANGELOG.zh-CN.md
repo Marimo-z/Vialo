@@ -6,6 +6,13 @@
 
 [返回项目说明](README.zh-CN.md) · [安装包与校验值](#downloads)
 
+<a id="v170"></a>
+## Vialo 1.7.0 · Windows x64 (未发布)
+
+- 在“视图”菜单或命令面板中切换全屏（F11）、打开开发者工具（Shift+F12）。开发者工具在独立窗口中打开。
+- Ctrl+Shift+E 打开「文件 → 导出」子菜单。新增 PNG 长图与分页图片，分开提供两种 HTML，并可为各格式保存独立设置。
+- 新增 9 种 Pandoc 导出格式，支持自动检测、手动选择和 Windows x64 按需下载。
+
 <a id="v160"></a>
 ## Vialo 1.6.0 · Windows x64
 

@@ -6,6 +6,14 @@
 
 [Back to README](README.md) · [Downloads and checksums](#downloads)
 
+<a id="v170"></a>
+## Vialo 1.7.0 · Windows x64 (Unreleased)
+
+- Use the View menu or command palette to toggle full screen (F11) or open developer tools in a separate window (Shift+F12).
+
+- Ctrl+Shift+E opens File → Export. Added long and paginated PNG, separate HTML choices and per-format preferences.
+- Added nine Pandoc formats with automatic detection, manual selection and on-demand download on Windows x64.
+
 <a id="v160"></a>
 ## Vialo 1.6.0 · Windows x64
 

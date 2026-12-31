@@ -59,13 +59,15 @@ Drag files and folders in the tree and review Markdown link updates before movin
 | Workspaces | Pin folders, switch between sessions, and recover drafts and deleted-note history |
 | Linked notes | YAML front matter, searchable tags, relative link completion, and on-demand backlinks |
 | Full-text search | Folder filters, case sensitivity, and regular expressions, including unsaved edits |
-| Export | HTML, searchable PDF with page preview, and system printing |
+| Export | PDF, styled and unstyled HTML, PNG, 9 Pandoc formats and printing |
 
 ### Editing and exporting
 
 - Click the marker beside the first line of a paragraph or heading to switch between body text and heading levels 1–6. Pasted content keeps supported headings, lists and tables while adopting editor typography.
 - In Preferences → Appearance, choose a system font or import a TTF or OTF file. Body font settings apply to all documents.
-- Choose File → Export PDF to preview pages. Adjust paper size, margins, headers, footers, fonts, text size and line spacing before choosing a destination. Preview adjustments apply only to this export.
+- Press Ctrl+Shift+E for File → Export. Use the arrow keys and Enter to export the current buffer. HTML can copy or embed local images. PNG defaults to a long image. Multiple pages are numbered and saved in a new folder.
+- Word, ODT, RTF, EPUB, LaTeX, MediaWiki, reStructuredText, Textile and OPML use Pandoc. Detect or select a local executable in Preferences → Export → General. Windows x64 can also download and verify the [official Pandoc package](https://github.com/jgm/pandoc/releases/tag/3.8.3) on demand. Portable builds store it under data/tools/pandoc. Conversion runs locally. Check equations, diagrams and images in the target format and include any generated asset folder when sharing.
+- Choose File → Export → PDF to preview pages. Adjust paper size, margins, headers, footers, fonts, text size and line spacing before choosing a destination. Preview adjustments apply only to this export.
 - Set defaults in Preferences → Export. PDFs inherit editor typography and omit titles, dates and page numbers by default. Choose File → Print for the system print dialog.
 
 ### Version history and conflicts
@@ -127,7 +129,7 @@ Run `npm run dev` for the frontend alone or `npm run tauri build` to build a des
 | [src/features/](src/features/) | Feature modules with their UI, logic and tests |
 | [src/shared/ui/](src/shared/ui/) | Shared UI components |
 | [src/features/editor/](src/features/editor/) | Editor and live rendering |
-| [src/features/export/](src/features/export/) | HTML and PDF export |
+| [src/features/export/](src/features/export/) | Built-in exports and Pandoc conversion |
 | [src/themes/](src/themes/) | Palette registry and styles |
 | [src-tauri/src/](src-tauri/src/) | File operations, settings, and native integration |
 | [website/](website/) | Website |
