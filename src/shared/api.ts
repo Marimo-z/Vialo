@@ -296,6 +296,11 @@ export const api = {
   onSpaceMove: (handler: (root:string,from:string,to:string) => void) =>
     listen<[string,string,string]>("workspace-move", event => handler(...event.payload)),
   onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),
+  toggleFullscreen: async () => {
+    const win = getCurrentWindow()
+    await win.setFullscreen(!await win.isFullscreen())
+  },
+  openDevtools: () => invoke<void>("open_devtools"),
   isAlwaysOnTop: () => getCurrentWindow().isAlwaysOnTop(),
   setAlwaysOnTop: (enabled: boolean) => getCurrentWindow().setAlwaysOnTop(enabled),
   setTitle: (title: string) => getCurrentWindow().setTitle(title),

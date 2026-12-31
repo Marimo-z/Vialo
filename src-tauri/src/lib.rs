@@ -1,3 +1,4 @@
+mod desktop_options;
 mod ai_chat;
 mod ai_config;
 mod commands;
@@ -21,6 +22,11 @@ mod watcher;
 
 use state::AppState;
 
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -40,6 +46,15 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            #[cfg(windows)]
+            if let Some(tray) = app.tray_by_id("vialo") {
+                use tauri::Manager;
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                }
+                let _ = tray.set_visible(false);
+            }
             let files = open_files::paths_from_args(argv.into_iter().skip(1));
             open_files::deliver(app, files);
         }));
@@ -69,6 +84,13 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            open_devtools,
+            #[cfg(windows)]
+            desktop_options::login_start,
+            #[cfg(windows)]
+            desktop_options::open_default_apps,
+            #[cfg(windows)]
+            desktop_options::hide_to_tray,
             portable::portable_preferences,
             fonts::system_fonts,
             update::available_update,

@@ -14,6 +14,8 @@ cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+tauri = { version = "2", features = ["tray-icon"] }
 webview2-com = "0.39"
 windows = { version = "0.62", features = ["Data_Pdf", "Storage_Streams", "Win32_Graphics_Gdi", "Win32_Globalization", "Win32_System_Com"] }
 
@@ -33,7 +35,7 @@ notify = "8"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2", features = ["protocol-asset", "devtools"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tempfile = "3"
