@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core"
 export const portable = typeof window !== "undefined" && "__VIALO_PORTABLE__" in window
 
 // Only persist editor preferences. Never copy a browser profile, cookies or AI secrets.
-const keys = ["vialo.zoom", "vialo.follow", "vialo.pdf.v1", "vialo.previewScrollSync",
+const keys = ["vialo.bindings.v1", "vialo.general.v1", "vialo.zoom", "vialo.follow", "vialo.export.v1", "vialo.pdf.v1", "vialo.previewScrollSync",
   "vialo.translation.language", "vialo.spelling.language", "vialo.spelling.personal"]
 
 let timer = 0

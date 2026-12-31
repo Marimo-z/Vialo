@@ -1,3 +1,4 @@
+import { useShortcut } from "../../app/keybindings"
 import { linkForClipboard } from "../editor/imageDrag"
 import { FileIcon } from "../../shared/ui/FileIcon"
 import { GUIDE_ID } from "../../app/guide"
@@ -37,6 +38,8 @@ function PanelIcon({ open }: { open: boolean }) {
 type TabMenu = { id: string; anchor: MenuAnchor }
 
 export function TabStrip() {
+  const shortcutText = useShortcut()
+  const tip = (label: string, key: string) => [label, shortcutText(key)].filter(Boolean).join(" · ")
   const tabs = useWorkspace((state) => state.tabs)
   const activeId = useWorkspace((state) => state.activeId)
   const dirty = useWorkspace((state) => state.dirty)
@@ -129,7 +132,7 @@ export function TabStrip() {
   return (
     <div className="tabstrip">
       <TipButton className="panel-toggle panel-toggle-left" aria-pressed={!collapsed}
-        aria-label={t("sidebar")} tip={t("sidebar") + " · " + sidebarShortcut} placement="bottom"
+        aria-label={t("sidebar")} tip={tip(t("sidebar"), sidebarShortcut)} placement="bottom"
         onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleSidebar}>
         <PanelIcon open={!collapsed} />
       </TipButton>
@@ -231,7 +234,7 @@ export function TabStrip() {
         </IconTipButton>
       </div>
       <TipButton className="panel-toggle panel-toggle-right" aria-pressed={aiPanelOpen}
-        aria-label={t("aiPanel")} tip={t("aiPanel") + " · " + aiPanelShortcut} placement="bottom"
+        aria-label={t("aiPanel")} tip={tip(t("aiPanel"), aiPanelShortcut)} placement="bottom"
         onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleAiPanel}>
         AI
       </TipButton>
