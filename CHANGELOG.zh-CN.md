@@ -14,7 +14,7 @@
 - 新增 9 种 Pandoc 导出格式，支持自动检测、手动选择和 Windows x64 按需下载。
 
 <a id="v160"></a>
-## Vialo 1.6.0 · Windows x64
+## Vialo 1.6.0 · Windows x64 / macOS Universal
 
 - 在文件树内拖动单个文件、图片或文件夹到其他目录。移动或重命名前检查 Markdown 引用，可更新、保留原引用或取消。拖图片到正文仍然插入图片。
 - 文件树和标签页可复制相对于当前 Markdown 文档的链接，标签页可关闭左侧标签。快速打开支持按设置显示图片。
@@ -28,7 +28,7 @@
 - 正文滚动条更稳定，长表格随正文滚动，宽表格仍可横向滚动。
 - 精简文件右键菜单，调整引用面板布局，统一顶栏菜单的快捷键对齐和方向键导航。
 
-macOS 版稍后补充。 [SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-SHA256SUMS.txt)
+[macOS DMG](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) · [macOS SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal-SHA256SUMS.txt) · [Windows SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-SHA256SUMS.txt)
 
 <a id="v150"></a>
 
@@ -152,6 +152,7 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.6.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) | `c1e55569025b0b2c51dcccfc79524e7e51f74fb549d330ac1865554b94af97a1` |
 | [Vialo_1.6.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) | `69c43dcaa96d272d010f17596878390ba752b3f939f454dc926aff343a7aedb6` |
 | [Vialo_1.6.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) | `ca60c9c3735b0fc8b915b4e07f438b11e10cfe25bbd57f81e89d1435a139102b` |
 | [Vialo_1.5.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) | `2633decbb173fa5a5be16e43f3564b48b8a43fc7cbc907dda88ce40388f66c53` |

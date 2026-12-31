@@ -38,7 +38,7 @@
 | Platform | Architecture | Installer |
 | --- | --- | --- |
 | Windows | x64 | [EXE](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) · [Portable ZIP](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) |
-| macOS | Apple Silicon / Intel | [DMG 1.5.0](https://github.com/Marimo-z/Vialo/releases/download/v1.5.0/Vialo_1.5.0_universal.dmg) · 1.6.0 coming later |
+| macOS | Apple Silicon / Intel | [DMG 1.6.0](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) |
 
 On Windows, run the installer. On macOS, open the disk image and drag Vialo into Applications.
 
