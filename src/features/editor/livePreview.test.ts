@@ -579,6 +579,20 @@ describe("live preview", () => {
     expect(editor.dom.textContent).toContain("$x$")
   })
 
+  it.each([1, 7])("keeps the editing line fixed when dragging from line %i across gaps", start => {
+    const editor = mount("## 标题\n\n> 引用\n\n正文\n\n结尾")
+    const { doc } = editor.state
+    const anchor = doc.line(start).to
+    editor.dispatch({ selection: { anchor }, userEvent: "select.pointer" })
+    const active = editor.dom.querySelector(".cm-line.vp-active")
+    expect(active?.textContent).toContain(start === 1 ? "标题" : "结尾")
+    for (const number of [2, 4, 6, 4, 2]) {
+      editor.dispatch({ selection: { anchor, head: doc.line(number).from }, userEvent: "select.pointer" })
+      expect(editor.dom.querySelector(".cm-line.vp-active")).toBe(active)
+      expect(editor.dom.querySelector(".cm-activeLine.vp-active")).toBeNull()
+    }
+  })
+
   it("keeps live marks hidden while dragging a range selection", () => {
     const editor = mount("# Title\n\n**bold** text\n\nmore\n")
     const from = editor.state.doc.line(1).from

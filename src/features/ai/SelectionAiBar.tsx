@@ -68,10 +68,12 @@ export function SelectionAiBar() {
       setBox({ left: edge.left, top: above ? start.top - 40 : end.bottom + 5 })
     }
     const schedule = () => {
+      if (dragging.current) return
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(place)
     }
     const startDrag = () => {
+      cancelAnimationFrame(frame)
       dragging.current = true
       setBox(null)
     }
@@ -95,6 +97,7 @@ export function SelectionAiBar() {
     view.contentDOM.addEventListener("blur", schedule)
     window.addEventListener("pointerup", finishDrag)
     window.addEventListener("pointercancel", finishDrag)
+    window.addEventListener("blur", finishDrag)
     window.addEventListener("resize", schedule)
     window.addEventListener("keydown", dismiss)
     return () => {
@@ -106,6 +109,7 @@ export function SelectionAiBar() {
       view.contentDOM.removeEventListener("blur", schedule)
       window.removeEventListener("pointerup", finishDrag)
       window.removeEventListener("pointercancel", finishDrag)
+      window.removeEventListener("blur", finishDrag)
       window.removeEventListener("resize", schedule)
       window.removeEventListener("keydown", dismiss)
     }

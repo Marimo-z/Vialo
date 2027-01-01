@@ -1446,9 +1446,10 @@
 .cm-content > .vp-heading-gap {
   line-height: max(var(--heading-before, 0px), var(--heading-after, 0px));
 }
-/* Active editing lines need a full caret, including new lines after headings and quotes. */
-.cm-editor.is-live .cm-content > .cm-line:is(.cm-activeLine, :first-child, :last-child):has(> br:only-child):not(.vp-fence-marker, .vp-code-line, .vp-html-source, .vp-fm, .vp-quote),
-.cm-editor.is-live .cm-content > .cm-line.cm-activeLine:is(.vp-after-heading,.vp-before-heading,.vp-html-gap) {
+/* Reserve caret height at the fixed anchor. CodeMirror's active line follows
+   the moving selection head and would resize every gap crossed during a drag. */
+.cm-editor.is-live .cm-content > .cm-line:is(.vp-active, :first-child, :last-child):has(> br:only-child):not(.vp-fence-marker, .vp-code-line, .vp-html-source, .vp-fm, .vp-quote),
+.cm-editor.is-live .cm-content > .cm-line.vp-active:is(.vp-after-heading,.vp-before-heading,.vp-html-gap) {
   line-height: var(--editor-line-height);
   font-size: inherit;
 }
