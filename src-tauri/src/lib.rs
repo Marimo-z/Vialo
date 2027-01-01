@@ -44,6 +44,12 @@ pub fn run() {
     #[cfg(windows)]
     let webview_dir = cache.as_ref().map(|c| c.path.join("WebView"));
     let mut builder = tauri::Builder::default();
+    #[cfg(windows)]
+    {
+        builder = builder
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .manage(update::Pending::default());
+    }
 
     #[cfg(desktop)]
     {
@@ -96,6 +102,10 @@ pub fn run() {
             portable::portable_preferences,
             fonts::system_fonts,
             update::available_update,
+            #[cfg(windows)]
+            update::download_update,
+            #[cfg(windows)]
+            update::finish_update,
             recovery::checkpoint_draft,
             recovery::recover_drafts,
             spelling::spell_languages,

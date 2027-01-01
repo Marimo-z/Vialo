@@ -207,6 +207,7 @@ function activeTab() {
 }
 
 let switching = false
+let closing = false
 export function spaceFor(root: string) {
   return useWorkspace.getState().spaces.find(item => samePath(item.root, root))
 }
@@ -1862,6 +1863,20 @@ async function saveBeforeExit(id: string): Promise<boolean> {
   }
 }
 
+export async function installPreparedUpdate() {
+  if (switching || relocating || closing || !useWorkspace.getState().ready) throw Error(t("spaceBusy"))
+  closing = true
+  try {
+    if (!(await prepareToQuit())) return
+    await api.finishUpdate(true)
+  } catch (error) {
+    resumeAfterCancelledQuit()
+    throw error
+  } finally {
+    closing = false
+  }
+}
+
 export async function prepareToQuit(): Promise<boolean> {
   const pending = flushCell()
   if (pending) await pending
@@ -1961,7 +1976,6 @@ async function restoreDrafts(cancelled: () => boolean, drafts: ReturnType<typeof
 
 export function startWorkspace() {
   let cancelled = false
-  let closing = false
   const cleanups: Array<() => void> = [trackNavigation()]
   cleanups.push(documents.onContentChange(id => { if (id !== GUIDE_ID) checkpoints.changed(id) }))
 

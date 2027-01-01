@@ -18,10 +18,16 @@ foreach ($file in $files.Values) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
 }
 [System.IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
-$zip = [System.IO.Compression.ZipFile]::Open($destination, [System.IO.Compression.ZipArchiveMode]::Create)
+$temporary = "$destination.$([guid]::NewGuid()).tmp"
 try {
-    foreach ($item in $files.GetEnumerator()) {
-        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $item.Value, $item.Key) | Out-Null
-    }
-} finally { $zip.Dispose() }
+    $zip = [System.IO.Compression.ZipFile]::Open($temporary, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($item in $files.GetEnumerator()) {
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $item.Value, $item.Key) | Out-Null
+        }
+    } finally { $zip.Dispose() }
+    Move-Item -LiteralPath $temporary -Destination $destination -Force
+} finally {
+    if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
+}
 Get-FileHash -LiteralPath $destination -Algorithm SHA256

@@ -9,6 +9,7 @@
 <a id="v170"></a>
 ## Vialo 1.7.0 · Windows x64
 
+- The Windows x64 installer now supports in-app updates. After the download and signature check, confirm installation to update and restart Vialo. GitHub downloads remain available. If you installed the original 1.7.0 build, run the revised installer manually once.
 - Use the View menu or command palette to toggle full screen (F11) or open developer tools in a separate window (Shift+F12).
 - Ctrl+Shift+E opens File → Export. Added long and paginated PNG, separate HTML choices and per-format preferences.
 - Added nine Pandoc formats with automatic detection, manual selection and on-demand download on Windows x64.
@@ -157,8 +158,8 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
-| [Vialo_1.7.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) | `1e33f015784be6051533571ead3ac374dcbe349b98f9e980832ccbcf50c9f020` |
-| [Vialo_1.7.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) | `f2daf91f5a7a2fc27fef633b9ea6b66a71e7822b6d2b2b8b977e6312050e4870` |
+| [Vialo_1.7.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) | `50d3af414bd073872cd6cce3aa5b523c82c14b5678c0b274efe7252e9cdc049b` |
+| [Vialo_1.7.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) | `10e88014d8df984ed638788d0f38dc525f529dfe0d8b41b0f54a02cf8e1fe053` |
 | [Vialo_1.6.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) | `c1e55569025b0b2c51dcccfc79524e7e51f74fb549d330ac1865554b94af97a1` |
 | [Vialo_1.6.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) | `69c43dcaa96d272d010f17596878390ba752b3f939f454dc926aff343a7aedb6` |
 | [Vialo_1.6.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) | `ca60c9c3735b0fc8b915b4e07f438b11e10cfe25bbd57f81e89d1435a139102b` |

@@ -39,9 +39,128 @@ pub async fn available_update(app: tauri::AppHandle) -> Result<Option<String>, S
     newer_tag(location, current)
 }
 
+#[cfg(windows)]
+#[derive(Default)]
+pub struct Pending(std::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>);
+
+#[cfg(windows)]
+#[tauri::command]
+pub async fn download_update(
+    app: tauri::AppHandle,
+    tag: String,
+    progress: tauri::ipc::Channel<u32>,
+    pending: tauri::State<'_, Pending>,
+) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    if crate::portable::enabled() || !cfg!(target_arch = "x86_64") {
+        return Err("unsupported".into());
+    }
+    let current = &app.package_info().version;
+    newer_tag(&format!("{RELEASES}/tag/{tag}"), current)?.ok_or("invalid version")?;
+    let version = tag.trim_start_matches('v');
+    let base = format!("{RELEASES}/download/{tag}");
+    let endpoint = format!("{base}/latest.json")
+        .parse()
+        .map_err(|_| "invalid endpoint")?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![endpoint])
+        .map_err(|e| e.to_string())?
+        .timeout(Duration::from_secs(120))
+        // The updater's metadata timeout does not cover stalled installer downloads.
+        .configure_client(|client| {
+            client
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(45))
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("no update")?;
+    if update.version != version
+        || update.download_url.as_str() != format!("{base}/Vialo_{version}_x64-setup.exe")
+    {
+        return Err("unexpected update target".into());
+    }
+    let mut received = 0u64;
+    let mut last = 0;
+    // The plugin returns bytes only after verifying the embedded public key.
+    let bytes = update
+        .download(
+            |chunk, total| {
+                received += chunk as u64;
+                if let Some(total) = total.filter(|size| *size > 0) {
+                    let percent = (received * 100 / total).min(99) as u32;
+                    if percent > last {
+                        last = percent;
+                        let _ = progress.send(percent);
+                    }
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    *pending.0.lock().map_err(|_| "update lock")? = Some((update, bytes));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn finish_update(pending: tauri::State<'_, Pending>, install: bool) -> Result<(), String> {
+    let staged = pending.0.lock().map_err(|_| "update lock")?.take();
+    if install {
+        let (update, bytes) = staged.ok_or("missing update")?;
+        update.install(bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the signed Windows release artifacts"]
+    fn signed_windows_installer() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use minisign_verify::{PublicKey, Signature};
+        let dir = std::path::Path::new("target/release/bundle/nsis");
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        // NSIS passive mode still prompts for the language on multilingual builds.
+        assert_eq!(
+            config["plugins"]["updater"]["windows"]["installMode"],
+            "quiet"
+        );
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("latest.json")).unwrap()).unwrap();
+        let version = env!("CARGO_PKG_VERSION");
+        assert_eq!(manifest["version"], version);
+        let name = format!("Vialo_{version}_x64-setup.exe");
+        let platform = &manifest["platforms"]["windows-x86_64"];
+        assert_eq!(
+            platform["url"],
+            format!("{RELEASES}/download/v{version}/{name}")
+        );
+        let decode = |s: &serde_json::Value| {
+            String::from_utf8(STANDARD.decode(s.as_str().unwrap()).unwrap()).unwrap()
+        };
+        let key = PublicKey::decode(&decode(&config["plugins"]["updater"]["pubkey"])).unwrap();
+        let sig = Signature::decode(&decode(&platform["signature"])).unwrap();
+        let mut bytes = std::fs::read(dir.join(name)).unwrap();
+        key.verify(&bytes, &sig, true).unwrap();
+        assert!(sig
+            .trusted_comment()
+            .split('\t')
+            .any(|s| s == format!("version:{version}")));
+        bytes[0] ^= 1;
+        assert!(key.verify(&bytes, &sig, true).is_err());
+    }
 
     #[test]
     fn only_offers_newer_stable_releases() {

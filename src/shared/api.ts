@@ -1,6 +1,6 @@
 import { systemEncoding, type TextEncoding, type Priority } from "./textFiles"
 import type { ThemePalettes } from "../themes"
-import { convertFileSrc, invoke } from "@tauri-apps/api/core"
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import { getCurrentWindow } from "@tauri-apps/api/window"
 import { openUrl } from "@tauri-apps/plugin-opener"
@@ -218,6 +218,12 @@ export type ExportResult = { path: string; revealFailed: boolean }
 
 export const api = {
   availableUpdate: () => invoke<string | null>("available_update"),
+  downloadUpdate: (tag: string, onProgress: (percent: number) => void) => {
+    const progress = new Channel<number>()
+    progress.onmessage = onProgress
+    return invoke<void>("download_update", { tag, progress })
+  },
+  finishUpdate: (install: boolean) => invoke<void>("finish_update", { install }),
   languageFiles: () => invoke<Record<string, string>>("language_files"),
   languageDialog: (title: string, template?: string) =>
     invoke<string | null>("language_dialog", { title, template }),

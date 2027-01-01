@@ -3,6 +3,13 @@
   "productName": "Vialo",
   "version": "1.7.0",
   "identifier": "app.vialo.desktop",
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUxNURBMzBDRUU4RkIxMjAKUldRZ3NZL3VES05kVWZuMk5ETnVvd3p0ZWlsa256bitkVzVMVU8wcTUveHZ5V3VpL1dmemVDVkIK",
+      "windows": { "installMode": "quiet" }
+    }
+  },
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",

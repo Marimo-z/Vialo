@@ -9,6 +9,7 @@
 <a id="v170"></a>
 ## Vialo 1.7.0 · Windows x64
 
+- Windows x64 安装版新增应用内更新。下载并验证签名后，确认安装即可自动升级并重启。仍可前往 GitHub 手动下载。已安装原版 1.7.0 的用户需手动覆盖安装本次修订版。
 - 在“视图”菜单或命令面板中切换全屏（F11）、打开开发者工具（Shift+F12）。开发者工具在独立窗口中打开。
 - Ctrl+Shift+E 打开「文件 → 导出」子菜单。新增 PNG 长图与分页图片，分开提供两种 HTML，并可为各格式保存独立设置。
 - 新增 9 种 Pandoc 导出格式，支持自动检测、手动选择和 Windows x64 按需下载。
@@ -160,8 +161,8 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
-| [Vialo_1.7.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) | `1e33f015784be6051533571ead3ac374dcbe349b98f9e980832ccbcf50c9f020` |
-| [Vialo_1.7.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) | `f2daf91f5a7a2fc27fef633b9ea6b66a71e7822b6d2b2b8b977e6312050e4870` |
+| [Vialo_1.7.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) | `50d3af414bd073872cd6cce3aa5b523c82c14b5678c0b274efe7252e9cdc049b` |
+| [Vialo_1.7.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) | `10e88014d8df984ed638788d0f38dc525f529dfe0d8b41b0f54a02cf8e1fe053` |
 | [Vialo_1.6.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) | `c1e55569025b0b2c51dcccfc79524e7e51f74fb549d330ac1865554b94af97a1` |
 | [Vialo_1.6.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-setup.exe) | `69c43dcaa96d272d010f17596878390ba752b3f939f454dc926aff343a7aedb6` |
 | [Vialo_1.6.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_x64-portable.zip) | `ca60c9c3735b0fc8b915b4e07f438b11e10cfe25bbd57f81e89d1435a139102b` |
