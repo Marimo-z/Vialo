@@ -37,7 +37,7 @@
 
 | 平台 | 版本 | 下载 |
 | --- | --- | --- |
-| Windows x64 | 1.7.0 | [安装版（EXE）](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) · [便携版（免安装 ZIP）](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) |
+| Windows x64 | 1.8.0 | [安装版（EXE）](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-setup.exe) · [便携版（免安装 ZIP）](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-portable.zip) |
 | macOS · Apple Silicon / Intel | 1.6.0 | [通用版（DMG）](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) |
 
 [SHA-256 校验值](CHANGELOG.zh-CN.md#downloads) · [全部版本](https://github.com/Marimo-z/Vialo/releases)
@@ -49,7 +49,7 @@
 > [!IMPORTANT]
 > 此 macOS 安装包未经 Apple 公证。若 macOS 阻止打开，请先核对[安装包校验值](CHANGELOG.zh-CN.md#downloads)。确认来源可信后，在「系统设置 → 隐私与安全性」中找到 Vialo，选择「仍要打开」。
 
-**版本更新**　自 Windows x64 安装版 1.7.0 修订版起，检测到更高版本时可选择「直接升级」或「前往 GitHub」。安装包下载并通过签名验证后，确认安装即可自动升级并重启。原版 1.7.0 用户需手动覆盖安装本次修订版。Windows 便携版和 macOS 版仍通过 [GitHub Releases](https://github.com/Marimo-z/Vialo/releases) 手动更新。
+**版本更新**　自 Windows x64 安装版 1.7.0 修订版起，检测到更高版本时可选择「直接升级」或「前往 GitHub」。安装包下载并通过签名验证后，确认安装即可自动升级并重启。若使用原版 1.7.0，可直接下载 1.8.0 安装包覆盖安装。Windows 便携版和 macOS 版仍通过 [GitHub Releases](https://github.com/Marimo-z/Vialo/releases) 手动更新。
 
 ### Windows 便携版（免安装）
 
@@ -85,6 +85,15 @@ WebView2 缓存和离线运行组件会占用系统临时目录。程序异常�
 | 技术文档 | 支持任务列表、代码语法高亮、KaTeX 数学公式和 Mermaid 图表。 |
 
 点击段落或标题首行左侧的标记，可在正文与一至六级标题之间切换。默认快捷键为 `Ctrl+G`（跳转到指定行）、`Ctrl+Shift+L`（切换工作区）和 `Ctrl+Shift+E`（导出）。
+
+### 分屏写作（Windows 1.8.0）
+
+打开草稿，把参考文档从文件树拖到正文左半边。松手后，点击左侧窗格的锁形按钮，就可以在右边写作、在左边翻阅资料。拖到标签栏则在该窗格打开文件。
+
+- 按 `Ctrl+Alt+L` 选择布局，最多四个窗格。拖动分隔线调整大小，双击恢复均分。
+- 按 `F6` 或 `Shift+F6` 切换窗格，按 `Ctrl+Alt+M` 最大化或还原当前窗格。
+- 在空窗格的「已打开」中选取同一篇文档，可同时查看不同段落。各视图共享修改和撤销历史。关闭或移走最后一个标签时，窗格自动收起。
+- 在「偏好设置 → 通用」中可关闭工作区布局记忆。
 
 ### 版本历史与文件冲突
 

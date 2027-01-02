@@ -37,7 +37,7 @@
 
 | Platform | Version | Download |
 | --- | --- | --- |
-| Windows x64 | 1.7.0 | [Installer (.exe)](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) · [Portable (.zip)](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) |
+| Windows x64 | 1.8.0 | [Installer (.exe)](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-setup.exe) · [Portable (.zip)](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-portable.zip) |
 | macOS · Apple Silicon / Intel | 1.6.0 | [Universal disk image (.dmg)](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) |
 
 [SHA-256 checksums](CHANGELOG.md#downloads) · [All releases](https://github.com/Marimo-z/Vialo/releases)
@@ -49,7 +49,7 @@
 > [!IMPORTANT]
 > Apple has not notarized this build. If macOS blocks it, verify the [installer checksum](CHANGELOG.md#downloads) first. If you trust the source, find Vialo under **System Settings → Privacy & Security** and choose **Open Anyway**.
 
-**Updates** — The revised Windows x64 installer for 1.7.0 lets you choose **Update now** or **Open GitHub** when a newer version is available. After the download and signature check, confirm installation to update and restart Vialo. Users of the original 1.7.0 build need to run the revised installer manually once. For Windows portable and macOS, download updates from [GitHub Releases](https://github.com/Marimo-z/Vialo/releases).
+**Updates** — The revised Windows x64 installer for 1.7.0 lets you choose **Update now** or **Open GitHub** when a newer version is available. After the download and signature check, confirm installation to update and restart Vialo. If you have the original 1.7.0 build, run the 1.8.0 installer manually once. For Windows portable and macOS, download updates from [GitHub Releases](https://github.com/Marimo-z/Vialo/releases).
 
 ### Windows portable edition
 
@@ -85,6 +85,15 @@ See the [portable edition guide](scripts/windows-portable/README.txt) for detail
 | Technical writing | Create task lists, syntax-highlighted code blocks, KaTeX equations, and Mermaid diagrams. |
 
 Click the marker beside a paragraph or heading to switch between body text and heading levels 1–6. Default shortcuts include `Ctrl+G` to go to a line, `Ctrl+Shift+L` to switch workspaces, and `Ctrl+Shift+E` to export.
+
+### Write side by side (Windows 1.8.0)
+
+Open a draft and drag a reference file from the file tree onto the left half of the document. Click the lock in the left pane to keep the reference read-only while you write on the right. Drop a file on a tab bar to open it in that pane.
+
+- Press `Ctrl+Alt+L` to choose a layout with up to four panes. Drag a divider to resize panes or double-click it to reset the split.
+- Use `F6` or `Shift+F6` to switch panes and `Ctrl+Alt+M` to maximize or restore the active pane.
+- Choose an open document in an empty pane to read two sections at once. Both views share edits and undo history. Closing or moving the last tab removes its pane.
+- To stop restoring layouts per workspace, change the setting in Preferences → General.
 
 ### Version history and file conflicts
 

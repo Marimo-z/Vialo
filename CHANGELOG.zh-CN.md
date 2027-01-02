@@ -6,6 +6,16 @@
 
 [返回项目说明](README.zh-CN.md) · [安装包与校验值](#downloads)
 
+<a id="v180"></a>
+## Vialo 1.8.0 · Windows x64
+
+- 在同一窗口并排查看和编辑最多四个窗格。每个窗格都有独立标签组，可单独锁定。工作区默认记住布局。
+- 将文件或标签拖到正文即可分屏，拖到标签栏可在该窗格打开。多处打开同一篇文档时，内容与撤销历史同步，滚动位置独立。
+- 编辑工具栏集中显示侧栏、布局和 AI 控件。只读时保留布局，隐藏工具栏时控件移至标签栏。
+- 改进网页表格粘贴、快捷键设置与悬停提示，增加全屏按钮。修复表格内相对路径图片的显示，并支持随主题切换图片。
+
+[Windows SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-SHA256SUMS.txt)
+
 <a id="v170"></a>
 ## Vialo 1.7.0 · Windows x64
 
@@ -64,6 +74,7 @@
 
 | 版本 | 首发日期 (UTC) | 主要变化 |
 | --- | --- | --- |
+| [1.8.0](#v180) | 2027-01-02 | 多文档分屏、独立锁定、拖放打开与表格改进 |
 | [1.7.0](#v170) | 2027-01-01 | 导出选项、快捷键设置、表格粘贴和拖选修复 |
 | [1.6.0](#v160) | 2026-12-30 | 独立工作区、文件拖动与链接更新、U 盘便携模式 |
 | [1.5.0](#v150) | 2026-12-29 | PDF 分页预览、自定义字体、结构化粘贴与代码编辑 |
@@ -161,6 +172,8 @@ Windows 和 macOS 安装包均基于 [`1b29b79`](https://github.com/Marimo-z/Via
 
 | 安装包 | SHA-256 |
 | --- | --- |
+| [Vialo_1.8.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-setup.exe) | `051c3ab30a9842004af2a8238011301135b1d954fa6b7324cdb37c6558981e4a` |
+| [Vialo_1.8.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-portable.zip) | `585c4fdd6fda0ec4161699680f150a3e8534a09091b983b1b08a4ea68e23e8d4` |
 | [Vialo_1.7.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) | `50d3af414bd073872cd6cce3aa5b523c82c14b5678c0b274efe7252e9cdc049b` |
 | [Vialo_1.7.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) | `10e88014d8df984ed638788d0f38dc525f529dfe0d8b41b0f54a02cf8e1fe053` |
 | [Vialo_1.6.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) | `c1e55569025b0b2c51dcccfc79524e7e51f74fb549d330ac1865554b94af97a1` |

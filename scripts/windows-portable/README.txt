@@ -1,4 +1,4 @@
-Vialo Portable · Windows x64 · 1.7.0
+Vialo Portable · Windows x64 · 1.8.0
 
 简体中文
 

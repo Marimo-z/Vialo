@@ -6,6 +6,16 @@
 
 [Back to README](README.md) · [Downloads and checksums](#downloads)
 
+<a id="v180"></a>
+## Vialo 1.8.0 · Windows x64
+
+- Edit documents side by side in up to four panes. Each pane has its own tabs and read-only toggle. Vialo remembers the layout for each workspace by default.
+- Drop a file or tab onto a document to split the view, or onto the tab bar to open it there. Views of the same document share edits and undo history while scrolling independently.
+- Sidebar, layout and AI controls stay in place in read-only mode and move to the tab bar when the toolbar is hidden.
+- Improved pasting tables from web pages, shortcut settings and tooltips. Added a full-screen button and fixed relative image paths and theme-aware images in Markdown tables.
+
+[Windows SHA-256](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-SHA256SUMS.txt)
+
 <a id="v170"></a>
 ## Vialo 1.7.0 · Windows x64
 
@@ -63,6 +73,7 @@
 
 | Release | Published (UTC) | Highlights |
 | --- | --- | --- |
+| [1.8.0](#v180) | 2027-01-02 | Multi-pane editing, independent locks, drag to split and table improvements |
 | [1.7.0](#v170) | 2027-01-01 | Export options, custom shortcuts, table paste and selection fixes |
 | [1.6.0](#v160) | 2026-12-30 | Independent workspaces, drag-and-drop moves, link updates and USB mode |
 | [1.5.0](#v150) | 2026-12-29 | PDF preview, custom fonts, structured paste and code editing |
@@ -158,6 +169,8 @@ These checksums refer to the current GitHub assets. Mac builds are ad-hoc signed
 
 | Installer | SHA-256 |
 | --- | --- |
+| [Vialo_1.8.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-setup.exe) | `051c3ab30a9842004af2a8238011301135b1d954fa6b7324cdb37c6558981e4a` |
+| [Vialo_1.8.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.8.0/Vialo_1.8.0_x64-portable.zip) | `585c4fdd6fda0ec4161699680f150a3e8534a09091b983b1b08a4ea68e23e8d4` |
 | [Vialo_1.7.0_x64-setup.exe](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-setup.exe) | `50d3af414bd073872cd6cce3aa5b523c82c14b5678c0b274efe7252e9cdc049b` |
 | [Vialo_1.7.0_x64-portable.zip](https://github.com/Marimo-z/Vialo/releases/download/v1.7.0/Vialo_1.7.0_x64-portable.zip) | `10e88014d8df984ed638788d0f38dc525f529dfe0d8b41b0f54a02cf8e1fe053` |
 | [Vialo_1.6.0_universal.dmg](https://github.com/Marimo-z/Vialo/releases/download/v1.6.0/Vialo_1.6.0_universal.dmg) | `c1e55569025b0b2c51dcccfc79524e7e51f74fb549d330ac1865554b94af97a1` |
