@@ -116,23 +116,34 @@ function button(key: Parameters<typeof t>[0]) {
     .find((item) => item.textContent === t(key))!
 }
 
-it("keeps both panel controls in the tab strip when the toolbar or editor disappears", () => {
-  const left = host.querySelector<HTMLButtonElement>(".tabstrip .panel-toggle-left")!
-  const right = host.querySelector<HTMLButtonElement>(".tabstrip .panel-toggle-right")!
+it("keeps one set of global controls across toolbar, read-only, focus and welcome states", () => {
+  const controls = (parent: string) => {
+    expect(host.querySelectorAll(".panel-toggle")).toHaveLength(3)
+    expect(host.querySelectorAll(parent+" .panel-toggle")).toHaveLength(3)
+    return host.querySelector<HTMLButtonElement>(parent+" .panel-toggle-left")!
+  }
+  flushSync(() => useWorkspace.setState({ toolbarVisible: true }))
+  const left = controls(".workspace-toolbar")
   expect(left.getAttribute("aria-pressed")).toBe("true")
-  expect(right.getAttribute("aria-pressed")).toBe("false")
+  expect(host.querySelector(".workspace-toolbar .panel-toggle-right")?.getAttribute("aria-pressed")).toBe("false")
   flushSync(() => left.click())
   expect(host.querySelector(".sidebar")).toBeNull()
-  flushSync(() => useWorkspace.setState({ toolbarVisible: false, readOnlyMode: true }))
-  expect(host.querySelector(".panel-toggle-left")).toBe(left)
-  expect(host.querySelector(".panel-toggle-right")).toBe(right)
-  flushSync(() => useWorkspace.setState({ tabs: [], activeId: null, toolbarVisible: true, readOnlyMode: false }))
+  flushSync(() => useWorkspace.setState({ readOnlyMode:true }))
+  controls(".workspace-toolbar")
+  expect(host.querySelector(".workspace-readonly")?.textContent).toBe(t("readOnlyMode"))
+  expect(host.querySelector(".workspace-format[inert]")).not.toBeNull()
+  flushSync(() => useWorkspace.setState({ toolbarVisible: false }))
+  controls(".tabstrip")
+  expect(host.querySelector(".workspace-toolbar")).toBeNull()
+  flushSync(() => useWorkspace.setState({focusMode:true}))
+  expect(host.querySelector(".panel-toggle")).toBeNull()
+  flushSync(() => useWorkspace.setState({ focusMode:false, tabs: [], activeId: null, toolbarVisible: true, readOnlyMode: false }))
   expect(host.querySelector(".format-toolbar")).toBeNull()
-  expect(host.querySelector(".panel-toggle-right")).toBe(right)
+  const restored = controls(".workspace-toolbar")
   flushSync(() => useWorkspace.setState({ compactPanels: true, aiPanelOpen: true }))
-  flushSync(() => left.click())
+  flushSync(() => restored.click())
   expect(useWorkspace.getState().aiPanelOpen).toBe(false)
-  expect(left.getAttribute("aria-pressed")).toBe("true")
+  expect(restored.getAttribute("aria-pressed")).toBe("true")
 })
 
 it("switches Markdown, TXT and log modes and uses distinct document glyphs", () => {

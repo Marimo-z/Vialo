@@ -122,6 +122,7 @@ export function CommandPalette() {
         run: () => useWorkspace.getState().setSettingsOpen(true, "ai"),
       },
       { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", run: toggleSource },
+      { id:"paneLayout",label:t("paneLayout"),shortcut:"Ctrl+Alt+L",run:()=>window.dispatchEvent(new Event("vialo-layout")) },
       { id: "split", label: t("splitPreview"), shortcut: "Ctrl+Shift+\\", run: toggleSplitPreview },
       { id: "focus", label: t("focusMode"), shortcut: "Ctrl+Shift+J", run: toggleFocusMode },
       { id: "typewriter", label: t("typewriterMode"), shortcut: "Ctrl+Shift+Y", run: toggleTypewriterMode },

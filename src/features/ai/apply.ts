@@ -1,3 +1,4 @@
+import { currentGroup } from "../workspace/panes"
 import { isolateHistory } from "@codemirror/commands"
 import { Transaction } from "@codemirror/state"
 import { documents } from "../../shared/docs"
@@ -7,6 +8,7 @@ import { activeReadOnly, useWorkspace } from "../workspace/store"
 export type AiTextRange = { from: number; to: number }
 
 export type AiSource = {
+  paneToken?: number
   id: string
   generation: number
   text: string
@@ -39,7 +41,7 @@ export function editorSnapshot(range?: AiTextRange): AiSnapshot {
     selection: target ? document.slice(target.from, target.to) : "",
     document,
     cursor,
-    source: { ...origin, text: document, range: target, insertAt: cursor },
+    source: { ...origin, paneToken:currentGroup().slots.find(v=>v.id===origin.id)?.token, text: document, range: target, insertAt: cursor },
   }
 }
 
@@ -48,7 +50,7 @@ export function sourceStatus(source: AiSource | undefined) {
   if (!source || !documents.get(source.id)) return "stale"
   if ((state.docGen[source.id] ?? 0) !== source.generation ||
       documents.get(source.id)?.text !== source.text) return "stale"
-  if (state.activeId !== source.id) return "other"
+  if (state.activeId !== source.id || (source.paneToken!==undefined && !currentGroup().slots.some(v=>v.token===source.paneToken))) return "other"
   if (activeReadOnly(state)) return "readonly"
   return "ready"
 }

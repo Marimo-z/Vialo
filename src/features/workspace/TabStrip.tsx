@@ -1,3 +1,6 @@
+import { dockAt, previewDock, landed, animateTabs } from "./dock"
+import { PaneButton, PaneActions, splitTab, movePaneTab } from "./PaneControls"
+import { usePanes } from "./panes"
 import { useShortcut } from "../../app/keybindings"
 import { linkForClipboard } from "../editor/imageDrag"
 import { FileIcon } from "../../shared/ui/FileIcon"
@@ -35,22 +38,69 @@ function PanelIcon({ open }: { open: boolean }) {
   )
 }
 
+export function SidebarButton() {
+  const collapsed=useWorkspace(sidebarHidden)
+  const shortcut=useShortcut()
+  return <TipButton className="panel-toggle panel-toggle-left" aria-pressed={!collapsed}
+        aria-label={t("sidebar")} tip={[t("sidebar"),shortcut(sidebarShortcut)].filter(Boolean).join(" · ")} placement="bottom"
+        onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleSidebar}>
+        <PanelIcon open={!collapsed} />
+      </TipButton>
+}
+
+export function WorkspaceActions() {
+  const aiPanelOpen=useWorkspace(s=>s.aiPanelOpen)
+  const shortcut=useShortcut()
+  return <div className="workspace-actions"><PaneButton/><TipButton className="panel-toggle panel-toggle-right" aria-pressed={aiPanelOpen}
+        aria-label={t("aiPanel")} tip={[t("aiPanel"),shortcut(aiPanelShortcut)].filter(Boolean).join(" · ")} placement="bottom"
+        onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleAiPanel}>
+        AI
+      </TipButton></div>
+}
+
 type TabMenu = { id: string; anchor: MenuAnchor }
 
-export function TabStrip() {
-  const shortcutText = useShortcut()
-  const tip = (label: string, key: string) => [label, shortcutText(key)].filter(Boolean).join(" · ")
-  const tabs = useWorkspace((state) => state.tabs)
-  const activeId = useWorkspace((state) => state.activeId)
+export function TabStrip({pane=0}:{pane?:number}={}) {
+  const board=usePanes(),group=board.groups[pane]
+  const multi=board.groups.length>1
+  const fallback = useWorkspace(s => !s.toolbarVisible && !s.focusMode)
+  const all = useWorkspace((state) => state.tabs)
+  const tabs=multi?group.slots.flatMap(v=>all.filter(t=>t.id===v.id)):all
+  const selected=useWorkspace(s=>s.activeId)
+  const activeId=multi?group.current:selected
   const dirty = useWorkspace((state) => state.dirty)
   const collapsed = useWorkspace(sidebarHidden)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const [menu, setMenu] = useState<TabMenu | null>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
   const rail = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: string; pointer: number; x: number; moved: boolean } | null>(null)
+  const drag = useRef<{ id: string; pointer: number; x: number; y:number; moved: boolean } | null>(null)
   const suppressClick = useRef(false)
 
+  const solo=useWorkspace(s=>s.splitPreview)||board.max||board.compact
+  const first=solo?pane===board.index:pane===0
+  const topRight = board.stacked ? (board.layout === "left" ? 0 : 2)
+    : board.layout === "single" || board.layout === "rows" ? 0 : 1
+  const last = pane === (solo ? board.index : topRight)
+  const ghost = useRef<HTMLDivElement | null>(null)
+  function clearHighlight() {
+    previewDock()
+    ghost.current?.remove()
+    ghost.current=null
+  }
+  useEffect(()=>{
+    const reset=()=>{
+      if(!drag.current)return
+      const pointer=drag.current.pointer
+      drag.current=null
+      if(rail.current?.hasPointerCapture(pointer))rail.current.releasePointerCapture(pointer)
+      clearHighlight()
+    }
+    const cancel=(e:KeyboardEvent)=>{if(e.key==="Escape")reset()}
+    window.addEventListener("keydown",cancel,true)
+    window.addEventListener("blur",reset)
+    return ()=>{window.removeEventListener("keydown",cancel,true);window.removeEventListener("blur",reset);reset()}
+  },[])
   function moveTab(id: string, x: number) {
     const node = rail.current
     if (!node) return
@@ -131,11 +181,7 @@ export function TabStrip() {
 
   return (
     <div className="tabstrip">
-      <TipButton className="panel-toggle panel-toggle-left" aria-pressed={!collapsed}
-        aria-label={t("sidebar")} tip={tip(t("sidebar"), sidebarShortcut)} placement="bottom"
-        onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleSidebar}>
-        <PanelIcon open={!collapsed} />
-      </TipButton>
+      {fallback && first && <SidebarButton />}
       <div className={`tabs-shell${edges.left ? " has-left" : ""}${edges.right ? " has-right" : ""}`}>
         {edges.left ? (
           <button
@@ -156,20 +202,51 @@ export function TabStrip() {
             suppressClick.current = false
             if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element)) return
             const id = event.target.closest(".tab-name")?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId
-            if (id) drag.current = { id, pointer: event.pointerId, x: event.clientX, moved: false }
+            if (id) {
+              // The first move may already be outside this rail. Capture on the
+              // button so a normal click still reaches its original target.
+              event.target.closest(".tab-name")?.setPointerCapture(event.pointerId)
+              drag.current = { id, pointer: event.pointerId, x: event.clientX,y:event.clientY, moved: false }
+            }
           }}
           onPointerMove={event => {
             const start = drag.current
             if (!start || start.pointer !== event.pointerId || !(event.buttons & 1)) return
-            if (!start.moved && Math.abs(start.x - event.clientX) < 5) return
-            if (!start.moved) event.currentTarget.setPointerCapture(event.pointerId)
+            if (!start.moved && Math.hypot(start.x-event.clientX,start.y-event.clientY) < 5) return
             start.moved = true
             suppressClick.current = true
-            moveTab(start.id, event.clientX)
+            if(!ghost.current){
+              const label=document.createElement("div")
+              label.className="image-drag-label pane-tab-ghost"
+              label.textContent=Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-tab-id]")).find(t=>t.dataset.tabId===start.id)?.querySelector(".tab-name")?.textContent??""
+              document.body.append(label)
+              ghost.current=label
+            }
+            ghost.current.style.transform="translate3d("+(event.clientX+12)+"px,"+(event.clientY+12)+"px,0)"
+            const target=dockAt(event.clientX,event.clientY,start.id)
+            ghost.current.classList.toggle("can-drop",!!target && !target.blocked)
+            previewDock(target)
           }}
-          onPointerUp={() => { drag.current = null }}
-          onPointerCancel={() => { drag.current = null }}
-          onLostPointerCapture={() => { drag.current = null }}
+          onPointerUp={event=>{
+            const start=drag.current
+            if(start?.pointer!==event.pointerId)return
+            drag.current=null
+            if(!start.moved)return
+            const target=dockAt(event.clientX,event.clientY,start.id)
+            clearHighlight()
+            if(target?.blocked)return
+            if(target) {landed();animateTabs(target.rail)}
+            if(target?.edge)splitTab(start.id,["top","bottom"].includes(target.edge),["left","top"].includes(target.edge),target.index)
+            else if(target) {
+              const to=target.index
+              if(!multi)moveTab(start.id,event.clientX)
+              else {
+                movePaneTab(pane,to,start.id,target.before)
+              }
+            }
+          }}
+          onPointerCancel={() => { drag.current = null;clearHighlight() }}
+          onLostPointerCapture={() => { drag.current = null;clearHighlight() }}
           onClickCapture={event => {
             if (suppressClick.current && event.detail > 0) event.stopPropagation()
           }}
@@ -232,12 +309,9 @@ export function TabStrip() {
         <IconTipButton onClick={newUntitled} placement="bottom" tip={t("newFile")}>
           <IconPlus />
         </IconTipButton>
+        {multi && <PaneActions index={pane} />}
       </div>
-      <TipButton className="panel-toggle panel-toggle-right" aria-pressed={aiPanelOpen}
-        aria-label={t("aiPanel")} tip={tip(t("aiPanel"), aiPanelShortcut)} placement="bottom"
-        onMouseDown={event => { if (event.button === 0) event.preventDefault() }} onClick={toggleAiPanel}>
-        AI
-      </TipButton>
+      {fallback && last && <WorkspaceActions />}
 
       {menu ? (
         <FloatingMenu anchor={menu.anchor} minWidth={176} onClose={() => setMenu(null)} prefer="below">
@@ -257,6 +331,7 @@ export function TabStrip() {
               void copyPath(menuPath)
             }} type="button">{t("copyPath")}</button>
           )}
+          {board.groups.length<4&&<button onClick={()=>{setMenu(null);splitTab(menu.id)}}>{t("paneSplit")}</button>}
           {relative && <button type="button" onClick={() => {
             setMenu(null)
             void copyPath(relative)

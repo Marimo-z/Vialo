@@ -403,6 +403,7 @@ export function MenuBar() {
           checked: aiPanelOpen,
           action: toggleAiPanel,
         },
+        { id: "paneLayout", label:t("paneLayout"), shortcut:"Ctrl+Alt+L", action:()=>window.dispatchEvent(new Event("vialo-layout")) },
         { id: "source", label: t("toggleSource"), shortcut: "Ctrl+\\", checked: sourceMode && !splitPreview, action: toggleSource },
         {
           id: "split",

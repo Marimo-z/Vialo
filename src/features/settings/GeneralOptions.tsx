@@ -168,6 +168,7 @@ export function GeneralOptions({children}:{children:ReactNode}) {
       <SelectRow label={t("lastAction")} value={Number(g.lastNew)} options={[{id:0,label:t("lastEmpty")},{id:1,label:t("startNew")}]}
         onChange={value=>changeGeneral({lastNew:!!value})}/>
       {toggle("rememberCursor","cursorRestore")}
+      {toggle("restorePanes","paneRestore")}
     </div>
     <div className="settings-group pref-options">
       <h3>{t("systemGroup")}</h3>

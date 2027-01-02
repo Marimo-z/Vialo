@@ -77,7 +77,7 @@
   align-items: center;
   padding-inline: 2px;
 }
-.tabstrip .panel-toggle {
+:is(.tabstrip,.workspace-toolbar) .panel-toggle {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -95,12 +95,12 @@
 .panel-toggle svg { width: 16px; height: 16px; }
 .panel-toggle-right { min-width: 30px; }
 .panel-toggle-left { margin-inline-end: 2px; }
-.tabstrip .panel-toggle:hover,
-.tabstrip .panel-toggle[aria-pressed=true] {
+:is(.tabstrip,.workspace-toolbar) .panel-toggle:hover,
+:is(.tabstrip,.workspace-toolbar) .panel-toggle[aria-pressed=true] {
   background: var(--accent-soft);
   color: var(--ink);
 }
-.tabstrip .panel-toggle[aria-pressed=true]:hover {
+:is(.tabstrip,.workspace-toolbar) .panel-toggle[aria-pressed=true]:hover {
   background: color-mix(in srgb, var(--accent) 18%, var(--paper));
 }
 .format-toolbar {

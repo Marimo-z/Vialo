@@ -1,3 +1,4 @@
+import {dockAt,previewDock,type Dock} from "../workspace/dock"
 import type { PointerEvent as ReactPointerEvent } from "react"
 import { t } from "../../shared/i18n"
 import { baseName, parentDir, pathStartsWith, samePath } from "../../shared/lib/paths"
@@ -24,7 +25,7 @@ export function linkForClipboard(note: string | null | undefined, file: string, 
 
 // Native file drops are handled by Tauri. Internal drags use pointer capture
 // so WebView2 and WKWebView do not need HTML5 file dragging enabled.
-export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: (path: string, dir: string) => void) {
+export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: (path: string, dir: string) => void, open?: (file:string,dock:Dock)=>void) {
   if (event.button !== 0 || !event.isPrimary) return
   const button = (event.target as Element).closest<HTMLButtonElement>(".tree-main")
   const file = button?.dataset.path ?? ""
@@ -53,6 +54,7 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: 
   function clearFeedback() {
     cancelAnimationFrame(frame)
     highlight?.classList.remove("is-drop-target")
+    if(ghost)previewDock()
     ghost?.remove()
   }
   function cleanup() {
@@ -69,6 +71,13 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: 
     const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
     if (pos != null) return { tab, view, pos }
   }
+  function pane(e: PointerEvent) {
+    if(!open||button?.dataset.directory==="true"||useWorkspace.getState().root!==root)return
+    const dock=dockAt(e.clientX,e.clientY)
+    // Preserve inline image insertion in the active editor. Its tab rail opens a preview.
+    if(image && !dock?.rail && target(e))return
+    return dock
+  }
   function showDestination(e: PointerEvent) {
     if (!ghost || cancelled || !tree.isConnected) return
     const dest = folder(e)
@@ -77,8 +86,10 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: 
       highlight = dest?.row
       highlight?.classList.add("is-drop-target")
     }
+    const dock=dest?undefined:pane(e)
+    previewDock(dock)
     ghost.classList.toggle("is-moving", !!dest)
-    ghost.classList.toggle("can-drop", !!dest || !!target(e))
+    ghost.classList.toggle("can-drop", !!dest || (!!dock && !dock.blocked) || !!target(e))
     const rect = tree.getBoundingClientRect()
     if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return
     const delta = e.clientY < rect.top + 24 ? -8 : e.clientY > rect.bottom - 24 ? 8 : 0
@@ -114,6 +125,8 @@ export function startImageDrag(event: ReactPointerEvent<HTMLDivElement>, move?: 
     if (cancelled || !button.isConnected) return
     const dest = folder(e)
     if (dest) { move?.(file, dest.path); return }
+    const dock=pane(e)
+    if(dock){if(!dock.blocked)open?.(file,dock);return}
     const drop = target(e)
     if (!drop) return
     const { view, tab, pos } = drop

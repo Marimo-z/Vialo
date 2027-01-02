@@ -1,3 +1,5 @@
+import { focusGroup, showInGroup, handles, watchBoard, restoreBoard, saveBoard, savedBoard, usePanes, currentGroup, closeMirror } from "./panes"
+import { histories } from "../editor/mirror"
 import { invoke } from "@tauri-apps/api/core"
 import { useGeneral } from "../settings/general"
 import { watchPreferences } from "../settings/windowPreferences"
@@ -247,11 +249,13 @@ async function snapshotSpace(root: string, discarded: readonly string[] = []) {
   const expanded = Object.keys(state.expanded).filter(path => state.expanded[path] && !samePath(path,root) && pathStartsWith(path, root))
   const scroll = (state.sidebarMode === "files" && state.filesView === "tree"
     ? document.querySelector<HTMLElement>("#sidebar-panel .tree-wrap")?.scrollTop : undefined) ?? spaceFor(root)?.scroll ?? 0
+  saveBoard()
   await saveSpace({ ...(spaceFor(root) ?? emptySpace(root)), active: state.activeId, tabs, expanded, scroll })
 }
 
 type Recovered = Draft & { id: string }
 async function resumeSpace(space: Space, drafts: Recovered[], cancelled = () => false) {
+  const board=savedBoard(space.root)
   const views: ReturnType<typeof captureActiveView> = {}
   for (const tab of space.tabs) if (useGeneral.getState().rememberCursor && tab.view) views[tab.path ?? tab.id] = tab.view
   useWorkspace.getState().setTabViews(views)
@@ -264,7 +268,7 @@ async function resumeSpace(space: Space, drafts: Recovered[], cancelled = () => 
     const draft = recovered.get(tab.id)
     const path = tab.path
     // A deferred tab has no buffer. Never manufacture an empty editable file.
-    if (path && !isImage(path) && !draft && useWorkspace.getState().activeId) {
+    if (path && !isImage(path) && !draft && useWorkspace.getState().activeId && !board?.groups.some(g=>g.current===tab.id)) {
       deferred.push({ id: tab.id, path, sourceMode: tab.sourceMode, lineEnding: defaultEnding(), deferred: true })
       continue
     }
@@ -307,6 +311,7 @@ async function resumeSpace(space: Space, drafts: Recovered[], cancelled = () => 
   const order = new Map(space.tabs.map((tab,index) => [tab.id,index]))
   state.setTabs([...state.tabs,...deferred].sort((a,b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1)))
   state.setActive(state.tabs.find(tab => tab.id === space.active)?.id ?? state.activeId)
+  if(board) restoreBoard(board)
   syncWindowTitle()
 }
 
@@ -644,7 +649,7 @@ export async function openFile() {
 }
 
 /** Open a file handed over by the OS (Open With / double-click). */
-export async function openDroppedItems() {
+export async function openDroppedItems(destination?: () => number | undefined) {
   try {
     const target = activeTab()?.id
     const { folder, notes, skipped, images = [] } = await api.takeDrop()
@@ -654,20 +659,21 @@ export async function openDroppedItems() {
     }
     if (folder) await showRoot(folder)
     if (skipped) toast(t("dropSkipped"))
-    for (const path of notes) await openExternalPath(path)
+    // A multi-file drop creates one pane and opens siblings as tabs in it.
+    for (const path of notes) await openExternalPath(path, folder ? undefined : destination)
   } catch (error) {
     toast(errorMessage(error) === "multiple-folders" ? t("dropOneFolder") : explain(error))
   }
 }
 
-export async function openExternalPath(path: string) {
+export async function openExternalPath(path: string, destination?: () => number | undefined) {
   if (isImage(path)) return openPath(path)
   try {
     const opened = await api.openExternalNote(path, useWorkspace.getState().root)
     if (!await confirmText(opened)) return
     if (!await checkOtherDraft(opened.path)) return
     if (!isViewer(opened.path) && !useWorkspace.getState().root) await showRoot(opened.root)
-    openTabFromNote(opened.path, opened, true)
+    openAtDestination(opened.path,opened,destination)
   } catch (error) {
     toast(explain(error))
   }
@@ -694,22 +700,34 @@ async function openExternalPaths(paths: string[]) {
   }
 }
 
-export async function openPath(path: string) {
+function openAtDestination(path:string, note:NoteFile, destination?:()=>number|undefined) {
+  if (!destination) return openTabFromNote(path,note,true)
+  const index=destination()
+  if(index===undefined)return
+  focusGroup(index)
+  const id=openTabFromNote(path,note,false)
+  showInGroup(index,id)
+  syncWindowTitle()
+}
+
+export async function openPath(path: string, destination?: () => number | undefined) {
   const existing = useWorkspace.getState().tabs.find((tab) => tab.path && samePath(tab.path, path))
   if (existing) {
-    await activateTab(existing.id)
+    if(destination && existing.deferred && !await loadPaneTab(existing.id,()=>true))return
+    const index=destination?.()
+    if(!destination || index!==undefined)await activateTab(existing.id,index)
     return
   }
   try {
     if (isImage(path)) {
       await flushCell()
-      openTabFromNote(path, { text: "", lineEnding: "lf" }, true)
+      openAtDestination(path,{ text: "", lineEnding: "lf" },destination)
       return
     }
     if (!await checkOtherDraft(path)) return
     const note = await api.readNote(path)
     if (!await confirmText(note)) return
-    openTabFromNote(path, note, true)
+    openAtDestination(path,note,destination)
   } catch (error) {
     toast(explain(error))
   }
@@ -944,7 +962,7 @@ export async function changeEncoding(target: TextEncoding, reopen: boolean) {
         documents.replace(id, note.text, note.lineEnding, true)
         const state = useWorkspace.getState()
         state.setTabs(state.tabs.map(item => item.id === id ? { ...item, encoding: target, lineEnding: note.lineEnding } : item))
-        editorBridge.current?.forget(id)
+        forgetViews(id)
         state.bumpDoc(id)
         invalidateIndex([path])
       } else {
@@ -1072,11 +1090,17 @@ async function confirmCloseDirty(id: string): Promise<boolean> {
   }
 }
 
+function forgetViews(id: string) {
+  histories.delete(id)
+  for (const handle of handles.values()) handle.forget(id)
+  if (!handles.size) editorBridge.current?.forget(id)
+}
+
 function dropTab(id: string) {
   pausedSaves.delete(id)
   clearSaveTimer(id)
   documents.remove(id)
-  editorBridge.current?.forget(id)
+  forgetViews(id)
 }
 
 // Only keep paths, never discarded text or untitled drafts.
@@ -1098,6 +1122,11 @@ export async function reopenClosed() {
 }
 
 export async function closeTab(id: string) {
+  if (closeMirror(id)) {
+    if(!currentGroup().current && currentGroup().slots.length) await activateRemaining(groupTabs())
+    syncWindowTitle()
+    return true
+  }
   if (!(await confirmCloseDirty(id))) {
     resumeAutoSave(id)
     return false
@@ -1129,18 +1158,23 @@ async function closeGroup(ids: string[]) {
   }
 }
 
+function groupTabs() {
+  const {tabs}=useWorkspace.getState()
+  return usePanes.getState().groups.length===1?tabs:currentGroup().slots.flatMap(s=>tabs.filter(t=>t.id===s.id))
+}
+
 export async function closeOtherTabs(id: string) {
-  await closeGroup(useWorkspace.getState().tabs.filter(tab => tab.id !== id).map(tab => tab.id))
+  await closeGroup(groupTabs().filter(tab => tab.id !== id).map(tab => tab.id))
 }
 
 export async function closeTabsToLeft(id: string) {
-  const { tabs } = useWorkspace.getState()
+  const tabs=groupTabs()
   const index = tabs.findIndex(tab => tab.id === id)
   if (index > 0) await closeGroup(tabs.slice(0, index).map(tab => tab.id))
 }
 
 export async function closeTabsToRight(id: string) {
-  const { tabs } = useWorkspace.getState()
+  const tabs=groupTabs()
   const index = tabs.findIndex(tab => tab.id === id)
   if (index >= 0) await closeGroup(tabs.slice(index + 1).map(tab => tab.id))
 }
@@ -1148,11 +1182,11 @@ export async function closeTabsToRight(id: string) {
 export async function closeSavedTabs() {
   const pending = flushCell()
   if (pending) await pending
-  await closeGroup(useWorkspace.getState().tabs.filter(tab => !documents.isDirty(tab.id)).map(tab => tab.id))
+  await closeGroup(groupTabs().filter(tab => !documents.isDirty(tab.id)).map(tab => tab.id))
 }
 
 export async function closeAllTabs() {
-  await closeGroup(useWorkspace.getState().tabs.map(tab => tab.id))
+  await closeGroup(groupTabs().map(tab => tab.id))
 }
 
 function materialize(id:string, path:string, note:NoteFile) {
@@ -1164,33 +1198,48 @@ function materialize(id:string, path:string, note:NoteFile) {
 
 async function activateRemaining(tabs: ReturnType<typeof useWorkspace.getState>["tabs"]) {
   const state = useWorkspace.getState()
+  if(usePanes.getState().groups.length>1)tabs=groupTabs()
   state.setActive(null)
   const next = [...tabs].reverse().find(tab => !tab.deferred) ?? tabs.at(-1)
   if (next) await activateTab(next.id)
 }
 
+// A drag can expose a restored tab in a background pane. Load it without
+// activating that pane or cancelling an unrelated foreground activation.
+export async function loadPaneTab(id:string, valid:()=>boolean) {
+  const state=useWorkspace.getState()
+  const tab=state.tabs.find(t=>t.id===id)
+  if(!tab || !valid())return false
+  if(!tab.deferred)return true
+  if(!tab.path)return false
+  const current=()=>valid() && state.root===useWorkspace.getState().root && useWorkspace.getState().tabs.includes(tab)
+  try {
+    if(!await checkOtherDraft(tab.path) || !current())return false
+    const note=await api.readNote(tab.path)
+    if(!current() || !await confirmText(note) || !current())return false
+    materialize(id,tab.path,note)
+    return true
+  } catch(error) {
+    if(current())toast(explain(error))
+    return false
+  }
+}
+
 let activation = 0
-export async function activateTab(id: string) {
+export async function activateTab(id: string, destination?:number) {
   const request = ++activation
   const pending = flushCell()
   if (pending) await pending
   const state = useWorkspace.getState()
   const tab = state.tabs.find(t => t.id === id)
-  if (!tab || state.activeId === id || request !== activation) return
-  if (tab.deferred && tab.path) {
-    const current = () => request === activation && state.root === useWorkspace.getState().root &&
-      useWorkspace.getState().activeId === state.activeId && useWorkspace.getState().tabs.includes(tab)
-    try {
-      if (!await checkOtherDraft(tab.path) || !current()) return
-      const note = await api.readNote(tab.path)
-      if (!current() || !await confirmText(note) || !current()) return
-      materialize(id,tab.path,note)
-    } catch (error) {
-      if (current()) toast(explain(error))
-      return
-    }
-  }
-  state.setActive(id)
+  if (!tab || (state.activeId === id && destination===undefined) || request !== activation) return
+  const target=destination===undefined?currentGroup():usePanes.getState().groups[destination]
+  const origin=currentGroup()
+  const current=()=>request===activation && currentGroup()===origin && useWorkspace.getState().activeId===state.activeId &&
+    (destination===undefined || usePanes.getState().groups[destination]===target)
+  if(tab.deferred && (!await loadPaneTab(id,current) || !current()))return
+  if(destination===undefined)state.setActive(id)
+  else showInGroup(destination,id)
   syncWindowTitle()
 }
 
@@ -1207,9 +1256,10 @@ export function browseImage(id: string, path: string) {
 export function cycleTab(direction: number) {
   const state = useWorkspace.getState()
   if (!state.tabs.length || !state.activeId) return
-  const index = state.tabs.findIndex((tab) => tab.id === state.activeId)
-  const next = (index + direction + state.tabs.length) % state.tabs.length
-  void activateTab(state.tabs[next].id)
+  const list=usePanes.getState().groups.length>1?currentGroup().slots:state.tabs
+  if(!list.length)return
+  const index=list.findIndex(t=>t.id===state.activeId)
+  void activateTab(list[(index+direction+list.length)%list.length].id)
 }
 
 export async function createEntry(parent: string, isDir: boolean, txt = false) {
@@ -1807,7 +1857,7 @@ export async function onFilesChanged(paths: string[]) {
     documents.replace(tab.id, note.text, note.lineEnding, true)
     useWorkspace.getState().setDirty(tab.id, false)
     useWorkspace.getState().setTabs(useWorkspace.getState().tabs.map((item) => item.id === tab.id ? { ...item, lineEnding: note.lineEnding } : item))
-    editorBridge.current?.forget(tab.id)
+    forgetViews(tab.id)
     useWorkspace.getState().bumpDoc(tab.id)
   }
 }
@@ -1878,6 +1928,7 @@ export async function installPreparedUpdate() {
 }
 
 export async function prepareToQuit(): Promise<boolean> {
+  saveBoard()
   const pending = flushCell()
   if (pending) await pending
   let ready = false
@@ -1976,7 +2027,7 @@ async function restoreDrafts(cancelled: () => boolean, drafts: ReturnType<typeof
 
 export function startWorkspace() {
   let cancelled = false
-  const cleanups: Array<() => void> = [trackNavigation()]
+  const cleanups: Array<() => void> = [trackNavigation(),watchBoard()]
   cleanups.push(documents.onContentChange(id => { if (id !== GUIDE_ID) checkpoints.changed(id) }))
 
   configureSessionPersist(() => {

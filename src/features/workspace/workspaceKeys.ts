@@ -1,3 +1,4 @@
+import {usePanes,focusGroup,layoutTo} from "./panes"
 import { commandFor, useBindings } from "../../app/keybindings"
 import { toggleCurrentSection } from "../editor/bodyTools"
 import { openExportMenu } from "../export/formats"
@@ -106,6 +107,18 @@ export function handleWorkspaceKey(event: KeyboardEvent, commands: Commands) {
     if (!event.repeat) void fn()
   }
   switch (command) {
+    case "paneSplit": return run(()=>{
+      const n=usePanes.getState().groups.length
+      if(n<4)layoutTo(n===1?"columns":n===2?"left":"grid")
+    })
+    case "paneEqual": return run(()=>usePanes.setState({x:50,y:50}))
+    case "paneMerge": return run(()=>layoutTo("single"))
+    case "paneLayout": return run(()=>window.dispatchEvent(new Event("vialo-layout")))
+    case "paneNext": case "panePrev": case "paneMax": {
+      const b=usePanes.getState(), n=b.groups.length
+      if(n>1&&!state.splitPreview)run(()=>command==="paneMax"?usePanes.setState({max:!b.max}):focusGroup((b.index+(command==="paneNext"?1:n-1))%n,true))
+      return
+    }
     case "toggleFullscreen": case "openDevtools": return run(() => runWindowAction(command))
     case "markdownGuide": return run(commands.openGuide)
     case "preferences": return run(() => state.setSettingsOpen(true))

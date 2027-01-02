@@ -1,3 +1,7 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview"
+import { dockAt, previewDock, type Dock } from "../features/workspace/dock"
+import { Board, dropDestination, PaneButton, Picker, recordRecent } from "../features/workspace/PaneControls"
+import { usePanes, focusGroup } from "../features/workspace/panes"
 import { previewPath } from "../shared/lib/imageSrc"
 import { FloatingMenu } from "../shared/ui/FloatingMenu"
 import { anchorFromPoint, type MenuAnchor } from "../shared/lib/placeMenu"
@@ -19,7 +23,7 @@ import { AboutDialog } from "./AboutDialog"
 import { ShortcutsHelp } from "./ShortcutsHelp"
 import { Sidebar } from "../features/sidebar/Sidebar"
 import { StatusBar } from "../features/editor/StatusBar"
-import { TabStrip } from "../features/workspace/TabStrip"
+import { TabStrip, SidebarButton, WorkspaceActions } from "../features/workspace/TabStrip"
 import { Welcome } from "../features/workspace/Welcome"
 import { PanelResizer } from "../shared/ui/PanelResizer"
 import type { AnchoredHeading } from "../features/editor/outline"
@@ -47,13 +51,16 @@ export function App() {
   const collapsed = useWorkspace(sidebarHidden)
   const aiPanelOpen = useWorkspace((state) => state.aiPanelOpen)
   const focusMode = useWorkspace((state) => state.focusMode)
+  const toolbarVisible = useWorkspace(s => s.toolbarVisible)
   const readOnlyMode = useWorkspace(activeReadOnly)
   const width = useWorkspace((state) => state.sidebarWidth)
   const aiWidth = useWorkspace((state) => state.aiPanelWidth)
   const active = useWorkspace((state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null)
   const sourcePath = active?.path ?? active?.recoveredFrom
-  const noteDir = sourcePath ? parentDir(sourcePath) : ""
-  const generation = useWorkspace((state) => (active ? state.docGen[active.id] ?? 0 : 0))
+  const board=usePanes()
+  const tabs=useWorkspace(s=>s.tabs)
+  const generations=useWorkspace(s=>s.docGen)
+  useEffect(()=>{if(active?.path)recordRecent(useWorkspace.getState().root,active.path)},[active?.path])
   const theme = useWorkspace((state) => state.theme)
   const locale = useWorkspace((state) => state.locale)
   const localeEpoch = useWorkspace((state) => state.localeEpoch)
@@ -78,16 +85,43 @@ export function App() {
   useEffect(() => {
     if (!ready || !isTauri()) return
     let active = true
+    let dock: Dock | undefined
+    let tracking = false
+    let released = false
+    const blocked = () => {
+      const { dialog, settingsOpen } = useWorkspace.getState()
+      return Boolean(dialog || settingsOpen)
+    }
+    // Webview coordinates are physical pixels. Only the native workspace event
+    // authorizes reading the pending paths, never the preview itself.
+    const positions = getCurrentWebview().onDragDropEvent(({payload}) => {
+      if (!active) return
+      if (payload.type === "enter") {
+        released = false
+        tracking = payload.paths.some(path => /\.(md|markdown|txt|json|ya?ml|ini|log)$/i.test(path))
+      }
+      if (released || !tracking || payload.type === "leave" || blocked()) return
+      dock = dockAt(payload.position.x / window.devicePixelRatio, payload.position.y / window.devicePixelRatio)
+      setDragging(!dock)
+      previewDock(dock)
+    }).catch(error => console.error("Drop preview", error))
     const subscription = api.onWorkspaceDrop((phase) => {
       if (!active) return
-      const { dialog, settingsOpen } = useWorkspace.getState()
-      const blocked = Boolean(dialog || settingsOpen)
-      setDragging(!blocked && phase === "enter")
-      if (!blocked && phase === "drop") void openDroppedItems()
+      if (phase === "enter") {
+        setDragging(!blocked() && !dock)
+        return
+      }
+      released = true
+      setDragging(false)
+      previewDock()
+      if (!blocked() && phase === "drop") void openDroppedItems(dock ? dropDestination(dock) : undefined)
+      dock = undefined
     }).catch((error) => console.error("Workspace drop listener", error))
     return () => {
       active = false
-      void subscription.then((unlisten) => unlisten?.())
+      previewDock()
+      void positions.then(unlisten => unlisten?.())
+      void subscription.then(unlisten => unlisten?.())
     }
   }, [ready])
   useEffect(() => { setOutlineJump(null) }, [active?.id, splitPreview])
@@ -175,35 +209,64 @@ export function App() {
           {photoMenu && <FloatingMenu anchor={photoMenu.anchor} onClose={() => setPhotoMenu(null)}>
             <button onClick={() => { setPhotoMenu(null); void openPath(photoMenu.path) }}>{t("imagePreview")}</button>
           </FloatingMenu>}
-          <TabStrip />
-          {active?.id === GUIDE_ID && (
+          {focusMode ? <PaneButton hidden /> : toolbarVisible && (
+            <div className="workspace-toolbar">
+              <SidebarButton />
+              <div className="workspace-tools">
+                {active && (!readOnlyMode || !plain) && (
+                  <div className="workspace-format" inert={readOnlyMode} key={readOnlyMode ? "locked" : "edit"}>
+                    <FormatToolbar plain={plain} />
+                  </div>
+                )}
+                {active && readOnlyMode && (
+                  <span className="workspace-readonly">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <rect x="5" y="10" width="14" height="11" rx="2" />
+                      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                    </svg>
+                    {t("readOnlyMode")}
+                  </span>
+                )}
+              </div>
+              <WorkspaceActions />
+            </div>
+          )}
+          {board.groups.length===1 && <TabStrip />}
+          {toolbarVisible && !focusMode && active?.id === GUIDE_ID && (
             <div className="format-toolbar" role="group" aria-label={t("markdownGuide")}>
               <button type="button" onClick={() => setSidebarMode("outline")}>{t("outline")}</button>
               <button type="button" onClick={createPractice}>{t("guidePractice")}</button>
             </div>
           )}
-          {active && !readOnlyMode && <FormatToolbar plain={plain} />}
           {active && !plain && !readOnlyMode && <FrontmatterBar key={active?.id} />}
           {!image && <FindBar />}
-          {active ? (
-            <div style={image ? { display: "none" } : undefined} className={splitPreview ? "editor-split" : "editor-main"}>
-              <Suspense fallback={null}>
-                <EditorPane
-                  generation={generation}
-                  id={active.id}
-                  noteDir={noteDir}
-                  sourceMode={active.sourceMode || splitPreview}
-                />
-              </Suspense>
-              <Suspense fallback={null}>
-                {splitPreview && <PreviewPane id={active.id} noteDir={noteDir} outlineJump={outlineJump} />}
-                {!image && showBackToTop && <BackToTop id={active.id} split={splitPreview} />}
-              </Suspense>
-            </div>
-          ) : <Welcome />}
-          {image && active && sourcePath ? <Suspense fallback={null}>
-            <ImagePreview key={JSON.stringify([active.id, sourcePath])} id={active.id} path={sourcePath} />
-          </Suspense> : <StatusBar />}
+          <Board>{board.groups.map((g,i)=>{
+            const selected=board.index===i
+            const tab=board.groups.length===1?active:tabs.find(t=>t.id===g.current&&!t.deferred)
+            const path=tab?.path??tab?.recoveredFrom
+            const picture=isImage(path)
+            const preview=selected&&splitPreview
+            const activatePane = (event: React.SyntheticEvent) => {
+              if (event.target instanceof Element && !event.target.closest(".panel-toggle,.layout-popup,.menu-backdrop")) focusGroup(i)
+            }
+            return <section key={i} data-pane={i} data-active={selected} className="pane-cell"
+              onPointerDownCapture={activatePane} onFocusCapture={activatePane}>
+              {board.groups.length>1&&<TabStrip pane={i}/>}
+              {tab && !picture ? <div className={preview?"editor-split":"editor-main"}>
+                <Suspense fallback={null}>
+                  <EditorPane pane={i} locked={board.groups.length>1?g.locked:undefined} generation={generations[tab.id]??0} id={tab.id}
+                    noteDir={path?parentDir(path):""}
+                    sourceMode={preview||(selected?tab.sourceMode:!!g.slots.find(v=>v.id===tab.id)?.source)}/>
+                </Suspense>
+                <Suspense fallback={null}>
+                  {preview&&<PreviewPane id={tab.id} noteDir={path?parentDir(path):""} outlineJump={outlineJump}/>}
+                  {selected&&showBackToTop&&<BackToTop id={tab.id} split={preview}/>}
+                </Suspense>
+              </div> : tab&&path ? <Suspense fallback={null}><ImagePreview key={path} id={tab.id} path={path}/></Suspense>
+                : board.groups.length>1?<Picker index={i}/>:<Welcome/>}
+            </section>
+          })}</Board>
+          {!image&&<StatusBar/>}
         </div>
         {aiPanelOpen && <Suspense fallback={null}><AiPanel width={panels.right} maxWidth={panels.rightMax} /></Suspense>}
       </div>

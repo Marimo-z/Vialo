@@ -1,3 +1,5 @@
+import { copies, mirrorChange, mirrored, replicate, historyExtension, syncHistory } from "./mirror"
+import { handles, usePanes } from "../workspace/panes"
 import { isPlain, isViewer } from "../../shared/textFiles"
 import { moveLineDown, moveLineUp, redo, selectAll, undo } from "@codemirror/commands"
 import type { EditorState, StateEffect } from "@codemirror/state"
@@ -59,7 +61,7 @@ type OpenSpec = {
   viewState?: EditorViewState | null
 }
 
-function createHandle(parent: HTMLElement): EditorHandle {
+function createHandle(parent: HTMLElement, pane:number): EditorHandle {
   const states = new Map<string, EditorState>()
   const generations = new Map<string, number>()
   const scrolls = new Map<string, number>()
@@ -77,6 +79,9 @@ function createHandle(parent: HTMLElement): EditorHandle {
   const listener = EditorView.updateListener.of((update) => {
     if (!currentId) return
     states.set(currentId, update.state)
+    if (update.transactions.some(tr=>tr.annotation(mirrored))) return
+    if (update.docChanged) replicate(currentId,generations.get(currentId)!,update.changes,update.state)
+    if (!update.docChanged && editorBridge.current?.view!==update.view) return
     const line = update.state.doc.lineAt(update.state.selection.main.head).number
     // Selection-only moves only need the line; skip allocating the full document string.
     const text = update.docChanged ? update.state.doc.toString() : ""
@@ -85,6 +90,12 @@ function createHandle(parent: HTMLElement): EditorHandle {
   })
   const view = new EditorView({ parent, state: createState("", editorExtensions(listener)) })
 
+  const copy: Parameters<typeof copies.add>[0] = (id,generation,changes,source) => {
+    const state=states.get(id)
+    if(!state || state===source || generations.get(id)!==generation)return
+    states.set(id,mirrorChange(state,changes,source,currentId===id?view:undefined))
+  }
+  copies.add(copy)
   function rememberScroll(id: string) {
     scrolls.set(id, view.scrollDOM.scrollTop)
     snapshots.set(id, view.scrollSnapshot())
@@ -113,10 +124,12 @@ function createHandle(parent: HTMLElement): EditorHandle {
       let state = states.get(spec.id)
       if (!state) {
         const extensions = editorExtensions(listener, spec.text, plain, spec.noteDir)
+        extensions.push(historyExtension(spec.id,spec.generation))
         if (spec.id === GUIDE_ID) extensions.push(guideExamples(spec.text))
         state = createState(spec.text, extensions)
         states.set(spec.id, state)
       }
+      state=syncHistory(state,spec.id,spec.generation)
       currentId = spec.id
       sourceMode = spec.sourceMode
       noteDir = spec.noteDir
@@ -153,7 +166,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       // its jump only after switching documents and restoring that tab's view.
       if (pendingJump?.id === spec.id) this.scrollToDocument(spec.id, pendingJump.pos, pendingJump.scrollTop)
       pendingJump = null
-      if (restoreFocus) view.focus()
+      if (restoreFocus && usePanes.getState().index===pane) view.focus()
     },
     insert(text) {
       if (view.state.readOnly || useWorkspace.getState().readOnlyMode) return
@@ -235,7 +248,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       if (view.state.readOnly) return
       const target = view.state.doc
       pickImageFile((file) => {
-        if (!view.state.readOnly && target === view.state.doc) editorBridge.onImage(file)
+        if (editorBridge.current?.view===view && !view.state.readOnly && target === view.state.doc) editorBridge.onImage(file)
       })
     },
     insertTable() {
@@ -331,17 +344,20 @@ function createHandle(parent: HTMLElement): EditorHandle {
       snapshots.delete(id)
     },
     destroy() {
+      copies.delete(copy)
       view.destroy()
     },
   }
 }
 
 export function EditorPane({
+  pane=0, locked,
   id,
   sourceMode,
   noteDir,
   generation,
 }: {
+  pane?:number; locked?:boolean
   id: string
   sourceMode: boolean
   noteDir: string
@@ -350,12 +366,16 @@ export function EditorPane({
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<EditorHandle | null>(null)
   const typewriter = useWorkspace((state) => state.typewriterMode)
-  const readOnly = useWorkspace(activeReadOnly)
+  const selected = usePanes(s=>s.index===pane)
+  const globalLock=useWorkspace(activeReadOnly)
+  const slot=usePanes(s=>s.groups[pane]?.slots.find(v=>v.id===id))
+  const position=slot?.position
   const documentPath = useWorkspace(state => {
     const tab = state.tabs.find(item => item.id === id)
     return tab?.path ?? tab?.recoveredFrom
   })
   const plain = isPlain(documentPath)
+  const readOnly = locked===undefined ? globalLock : locked || id===GUIDE_ID || isViewer(documentPath)
   const inlineMath = useWorkspace((state) => state.inlineMath)
   const blockMath = useWorkspace((state) => state.blockMath)
   const mermaidDiagrams = useWorkspace((state) => state.mermaidDiagrams)
@@ -368,22 +388,27 @@ export function EditorPane({
 
   useLayoutEffect(() => {
     if (!host.current) return
-    const next = createHandle(host.current)
+    const next = createHandle(host.current,pane)
     handle.current = next
-    editorBridge.current = next
+    handles.set(pane,next)
+    if(usePanes.getState().index===pane) editorBridge.current = next
     return () => {
+      handles.delete(pane)
       next.destroy()
       if (editorBridge.current === next) editorBridge.current = null
     }
   }, [])
 
   useLayoutEffect(() => {
+    if(selected) editorBridge.current=handle.current
     const doc = documents.get(id)
     if (!doc) return
     const path = useWorkspace.getState().tabs.find((tab) => tab.id === id)?.path ?? null
-    const key = `${id}:${generation}`
+    const key = `${id}:${generation}:${slot?.token}`
+    const replaced=restoredKey.current?.startsWith(`${id}:${generation}:`) && restoredKey.current!==key
+    if(replaced)handle.current?.forget(id)
     const shouldRestore = restoredKey.current !== key
-    const viewState = id === GUIDE_ID ? guidePosition(id) : shouldRestore ? useWorkspace.getState().tabViews[path ?? id] ?? null : null
+    const viewState = id === GUIDE_ID ? guidePosition(id) : shouldRestore ? position ?? useWorkspace.getState().tabViews[path ?? id] ?? null : null
     handle.current?.open({
       plain,
       id,
@@ -400,7 +425,7 @@ export function EditorPane({
     })
     restoredKey.current = key
   }, [
-    plain,
+    slot?.token, selected, plain,
     generation,
     id,
     noteDir,

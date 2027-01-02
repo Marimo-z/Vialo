@@ -2,7 +2,7 @@ import { create } from "zustand"
 import { storePreference } from "../../shared/portable"
 
 export const defaults = {
-  startup: "resume", folder: "", lastNew: false, rememberCursor: true, windowBounds: false,
+  restorePanes:true, startup: "resume", folder: "", lastNew: false, rememberCursor: true, windowBounds: false,
   wheelZoom: false, speed: 100, saveFeedback: true, exportFeedback: true, reduceMotion: false, tray: false,
 }
 type General = typeof defaults

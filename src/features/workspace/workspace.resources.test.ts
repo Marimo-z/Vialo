@@ -5,7 +5,9 @@ import { documents } from "../../shared/docs"
 import { t } from "../../shared/i18n"
 import { exportActivePdf } from "../export/pdfAction"
 import { useWorkspace } from "./store"
-import { cycleLineEnding, exportActive, openTabFromNote, saveActive, saveActiveAs } from "./workspace"
+import { histories } from "../editor/mirror"
+import { handles } from "./panes"
+import { closeTab, cycleLineEnding, exportActive, openTabFromNote, saveActive, saveActiveAs } from "./workspace"
 
 vi.mock("../../shared/api", async importOriginal => {
   const actual = await importOriginal<typeof import("../../shared/api")>()
@@ -21,6 +23,23 @@ beforeEach(() => {
 afterEach(() => {
   for (const { id } of useWorkspace.getState().tabs) documents.remove(id)
   vi.restoreAllMocks()
+})
+
+it("releases shared history and cached copies after closing the last view", async () => {
+  const id = openTabFromNote("C:/old/last.md", { text: "note", lineEnding: "lf" })
+  const first = vi.fn(), second = vi.fn()
+  handles.set(0, { forget: first } as unknown as import("../editor/bridge").EditorHandle)
+  handles.set(1, { forget: second } as unknown as import("../editor/bridge").EditorHandle)
+  histories.set(id, { generation: 0, value: null as never })
+  try {
+    await closeTab(id)
+    expect(histories.has(id)).toBe(false)
+    expect(first).toHaveBeenCalledWith(id)
+    expect(second).toHaveBeenCalledWith(id)
+  } finally {
+    handles.clear()
+    histories.delete(id)
+  }
 })
 
 it("passes the source encoding on TXT writes and blocks viewer writes", async () => {

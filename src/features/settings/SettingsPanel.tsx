@@ -73,7 +73,7 @@ const SECTIONS: { id: Section; label: Key; terms: Key[] }[] = [
   {
     id: "general",
     label: "settingsGeneral",
-    terms: ["startSession","startMode","startFolder","lastAction","cursorRestore","windowRestore","wheelZoom","wheelSpeed","trayClose","startLogin","defaultApp","lessMotion","saveFeedback","exportFeedback","configGroup","settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
+    terms: ["startSession","startMode","startFolder","lastAction","cursorRestore","paneRestore","windowRestore","wheelZoom","wheelSpeed","trayClose","startLogin","defaultApp","lessMotion","saveFeedback","exportFeedback","configGroup","settingsGeneral", "systemLanguage", "menuLanguage", "localeSystem", "packImport", "packExport", "packReload", "autoCheckUpdates"],
   },
   {
     id: "appearance",

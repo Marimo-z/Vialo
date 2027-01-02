@@ -1,3 +1,4 @@
+import { usePanes } from "./panes"
 import { flushPortablePreferences } from "../../shared/portable"
 import { isViewer } from "../../shared/textFiles"
 import { api, type SessionPatch } from "../../shared/api"
@@ -34,7 +35,7 @@ export function buildSessionPatch(
     toolbarVisible: state.toolbarVisible,
     focusMode: state.focusMode,
     typewriterMode: state.typewriterMode,
-    readOnlyMode: state.readOnlyMode,
+    readOnlyMode: usePanes.getState().groups.length===1 && state.readOnlyMode,
     autoSave: state.autoSave,
     autoSaveDelayMs: state.autoSaveDelayMs,
     fontSize: state.fontSize,
@@ -56,7 +57,7 @@ export function buildSessionPatch(
     autoPair: state.autoPair,
     smartPaste: state.smartPaste,
     showBackToTop: state.showBackToTop,
-    splitPreview: state.splitPreview,
+    splitPreview: usePanes.getState().groups.length===1 && state.splitPreview,
     customTheme: state.customTheme,
     autoCheckUpdates: state.autoCheckUpdates,
     sidebarMode: state.sidebarMode,

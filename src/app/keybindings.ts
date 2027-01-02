@@ -83,6 +83,13 @@ export const GROUPS: ShortcutGroup[] = [
     title: "menuView",
     rows: [
       ...windowActions,
+      {label:"paneSplit",shortcut:""},
+      {label:"paneEqual",shortcut:""},
+      {label:"paneMerge",shortcut:""},
+      {label:"paneLayout",shortcut:"Ctrl+Alt+L"},
+      {label:"paneNext",shortcut:"F6"},
+      {label:"panePrev",shortcut:"Shift+F6"},
+      {label:"paneMax",shortcut:"Ctrl+Alt+M"},
       { label: "zoomIn", shortcut: "Ctrl+Alt++" },
       { label: "zoomOut", shortcut: "Ctrl+Alt+-" },
       { label: "zoomReset", shortcut: "Ctrl+Alt+0" },
@@ -124,6 +131,11 @@ export function validateBindings(input: unknown): Bindings {
     if (!commands.some(c=>c.label===id) || typeof key !== "string" || !allowed(key)) throw Error("binding")
     map[id as Key] = key
   }
+  // Existing user assignments take precedence over newly introduced defaults.
+  for(const row of commands) {
+    if(row.shortcut && row.label.startsWith("pane") && map[row.label]===undefined && Object.values(map).includes(row.shortcut))
+      map[row.label]=""
+  }
   const keys = commands.map(row=>binding(row,map)).filter(Boolean)
   if (new Set(keys).size !== keys.length) throw Error("duplicate")
   return map
@@ -144,7 +156,8 @@ export function commandFor(event: KeyboardEvent) {
 }
 export function useShortcut() {
   const map = useBindings(s=>s.map)
-  return (shortcut:string) => {
+  return (shortcut:string,id?:Key) => {
+    if(!shortcut)return id?map[id]??"":""
     const arrow = shortcut.endsWith("  ›")
     const row = commands.find(r=>r.shortcut === (arrow ? shortcut.slice(0,-3) : shortcut))
     const value = row ? map[row.label] ?? row.shortcut : shortcut

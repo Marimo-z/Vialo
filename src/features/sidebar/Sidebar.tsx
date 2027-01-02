@@ -1,3 +1,5 @@
+import { dockFile, splitPath } from "../workspace/PaneControls"
+import { usePanes } from "../workspace/panes"
 import { storePreference } from "../../shared/portable"
 import { linkForClipboard, startImageDrag } from "../editor/imageDrag"
 import { isImage, isPlain } from "../../shared/textFiles"
@@ -592,7 +594,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
       ) : (
         <div
           className="tree-wrap"
-          onPointerDown={event => startImageDrag(event, moveEntry)}
+          onPointerDown={event => startImageDrag(event, moveEntry, dockFile)}
           ref={wrap}
           onKeyDown={navigateFiles}
           onContextMenu={(event) => {
@@ -756,6 +758,7 @@ export function Sidebar({ onJump, width }: { onJump: (heading: AnchoredHeading) 
           ) : (
             <>
               <button type="button" onClick={() => { setMenu(null); void openPath(menu.path) }}>{t("openItem")}</button>
+              {usePanes.getState().groups.length<4&&<button type="button" onClick={()=>{setMenu(null);void splitPath(menu.path)}}>{t("paneSplit")}</button>}
               {!isPlain(menu.path) && (
                 <button type="button" onClick={() => { setReference(menu.path); setMenu(null) }}>{t("viewLinks")}</button>
               )}

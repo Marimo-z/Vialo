@@ -42,7 +42,7 @@ export function ShortcutsHelp() {
                 {group.rows.map((row) => (
                   <li key={row.label}>
                     <span>{t(row.label)}</span>
-                    <kbd>{shortcut(row.shortcut) || "—"}</kbd>
+                    <kbd>{shortcut(row.shortcut,row.label) || "—"}</kbd>
                   </li>
                 ))}
               </ul>
