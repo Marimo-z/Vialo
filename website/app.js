@@ -218,6 +218,7 @@ const stage = document.querySelector(".gallery-stage")
 const gallery = document.querySelector(".product")
 const english = root.lang === "en"
 const slides = [
+  ["panes", "多文档分屏", "Side-by-side editing"],
   ["split-view", "分栏预览", "Split view"],
   ["ai-assistant", "AI 辅助", "AI assistant"],
   ["ai-translation", "AI 翻译", "AI translation"],
