@@ -112,7 +112,7 @@ function createHandle(parent: HTMLElement): EditorHandle {
       const hadState = states.has(spec.id)
       let state = states.get(spec.id)
       if (!state) {
-        const extensions = editorExtensions(listener, spec.text, plain)
+        const extensions = editorExtensions(listener, spec.text, plain, spec.noteDir)
         if (spec.id === GUIDE_ID) extensions.push(guideExamples(spec.text))
         state = createState(spec.text, extensions)
         states.set(spec.id, state)

@@ -32,6 +32,7 @@ import { htmlEditField } from "./htmlEdit"
 import { positionForTableCell, tableAction, tableEditField } from "./tableOps"
 import {
   defaultPreviewOptions,
+  imageDirectoryFacet,
   livePreview,
   previewOptionsFacet,
   resolveImageAsyncFacet,
@@ -82,6 +83,7 @@ export function imageAsyncResolver(noteDir: string) {
 
 export function imageExtensions(noteDir: string): Extension[] {
   return [
+    imageDirectoryFacet.of(noteDir),
     resolveImageFacet.of(imageResolver(noteDir)),
     resolveImageAsyncFacet.of(imageAsyncResolver(noteDir)),
   ]
@@ -175,7 +177,7 @@ export function proseLanguage(text: string): Extension[] {
   })])]
 }
 
-export function editorExtensions(onUpdate: Extension, initialText = "", plain = false): Extension[] {
+export function editorExtensions(onUpdate: Extension, initialText = "", plain = false, noteDir = ""): Extension[] {
   if (plain) return [
     stableScrollbar, onUpdate, history(), findHighlight(), EditorView.lineWrapping, highlightActiveLine(),
     EditorView.editorAttributes.of({ class: "is-plain" }),
@@ -202,7 +204,7 @@ export function editorExtensions(onUpdate: Extension, initialText = "", plain = 
     stableScrollbar,
     liveCompartment.of([livePreview(),bodyTools]),
     EditorView.scrollMargins.of(view => ({ bottom: Math.min(80, view.scrollDOM.clientHeight * .15) })),
-    imageCompartment.of(imageExtensions("")),
+    imageCompartment.of(imageExtensions(noteDir)),
     gutterCompartment.of([]),
     appearanceCompartment.of(EditorView.editorAttributes.of({ class: "is-live" })),
     typewriterCompartment.of([]),

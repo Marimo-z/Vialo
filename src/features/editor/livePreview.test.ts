@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { resolveCodeLanguage } from "./codeHighlight"
 import { editorBridge } from "./bridge"
+import { api } from "../../shared/api"
 import { htmlEditField } from "./htmlEdit"
 import { deleteTable, setCellValue, positionForTableCell, findTableAt, parseTableSource, serializeTable, tableEditField } from "./tableOps"
 import { commitPendingTable, previewOptionsFacet } from "./livePreview"
@@ -18,14 +19,14 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-function mount(doc: string) {
+function mount(doc: string, noteDir = "") {
   const parent = document.createElement("div")
   document.body.append(parent)
   view = new EditorView({
     parent,
     state: EditorState.create({
       doc,
-      extensions: editorExtensions(EditorView.updateListener.of(() => undefined)),
+      extensions: editorExtensions(EditorView.updateListener.of(() => undefined), doc, false, noteDir),
     }),
   })
   return view
@@ -36,6 +37,36 @@ function press(editor: EditorView, key: string) {
 }
 
 describe("live preview", () => {
+  it("uses the initial document directory before requesting table images", async () => {
+    const src = vi.spyOn(api, "imageSrc").mockImplementation(path => path.replaceAll("\\", "/"))
+    try {
+      const editor = mount("| A | B |\n|---|---|\n| ![test](site/first.png) | ok |", "C:/first-open")
+      const image = editor.dom.querySelector("td img")!
+      await vi.waitFor(() => expect(image.getAttribute("src")).toBe("C:/first-open/site/first.png"))
+      expect(src.mock.calls.every(([path]) => path.replaceAll("\\", "/").startsWith("C:/first-open/"))).toBe(true)
+    } finally {
+      src.mockRestore()
+    }
+  })
+
+  it("resolves every table image when the note directory arrives without a click", async () => {
+    const src = vi.spyOn(api, "imageSrc").mockImplementation(path => "asset://localhost/" + path.replaceAll("\\", "/"))
+    try {
+      const cells = ["atlas", "bar", "menu", "favorites", "home"]
+      const row = cells.map(name => `<picture><img src="site/${name}.png" width="175"></picture>`)
+      const doc = "| A | B | C | D | E |\n|---|---|---|---|---|\n| " + row.join(" | ") + " |"
+      const editor = mount(doc)
+      const urls = () => Array.from(editor.dom.querySelectorAll(".vp-table-wrap td img"), img => img.getAttribute("src"))
+      for (const dir of ["C:/table-first", "C:/table-moved"]) {
+        editor.dispatch({ effects: modeEffects(false, dir) })
+        await vi.waitFor(() => expect(urls()).toEqual(cells.map(name => "asset://localhost/" + dir + "/site/" + name + ".png")))
+      }
+      expect(editor.state.doc.toString()).toBe(doc)
+    } finally {
+      src.mockRestore()
+    }
+  })
+
   it("renders themed table pictures and falls back without rewriting the source", async () => {
     const raw = '<picture><source media="(prefers-color-scheme: dark)" srcset="site/dark.png"><img alt="图鉴" src="site/light.png" width="175" onerror="bad()"></picture>'
     const doc = "| 图鉴 | 图片 |\n| :---: | --- |\n| " + raw + " | ![icon](icon.png) |\n\nend"

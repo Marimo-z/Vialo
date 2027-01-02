@@ -32,6 +32,10 @@ import {
   tableEditField,
 } from "./tableOps"
 
+export const imageDirectoryFacet = Facet.define<string, string>({
+  combine: values => values[values.length - 1] ?? "",
+})
+
 export const resolveImageFacet = Facet.define<(url: string) => string, (url: string) => string>({
   combine: (values) => (values.length ? values[values.length - 1] : (url) => url),
 })
@@ -638,6 +642,16 @@ export function commitPendingTable(view: EditorView) {
 
 const tableThemes = new WeakMap<HTMLElement, MutationObserver>()
 
+function refreshTableImages(wrap: HTMLElement, view: EditorView, parsed: NonNullable<ReturnType<typeof parseTableSource>>, themedOnly = false) {
+  for (const cell of wrap.querySelectorAll<HTMLTableCellElement>("td:not(.is-editing), th:not(.is-editing)")) {
+    if (!cell.querySelector("img")) continue
+    const row = Number(cell.dataset.row)
+    const col = Number(cell.dataset.col)
+    const raw = (row ? parsed.rows[row - 1] : parsed.header)?.[col] ?? ""
+    if (!themedOnly || /<picture\b/i.test(raw)) renderInactiveCell(cell, raw, view)
+  }
+}
+
 class TableWidget extends WidgetType {
   destroy(dom: HTMLElement) {
     tableThemes.get(dom)?.disconnect()
@@ -648,6 +662,7 @@ class TableWidget extends WidgetType {
     readonly from: number,
     readonly editing: { row: number; col: number } | null = null,
     readonly readOnly = false,
+    readonly imageDirectory = "",
   ) {
     super()
   }
@@ -662,6 +677,7 @@ class TableWidget extends WidgetType {
       other.from === this.from &&
       other.editing?.row === this.editing?.row &&
       other.editing?.col === this.editing?.col &&
+      other.imageDirectory === this.imageDirectory &&
       other.readOnly === this.readOnly
     )
   }
@@ -669,6 +685,11 @@ class TableWidget extends WidgetType {
   updateDOM(dom: HTMLElement, view: EditorView, previous: this) {
     // Event handlers close over the parsed cells and edit permissions.
     if (previous.from !== this.from || previous.source !== this.source || previous.readOnly !== this.readOnly) return false
+    if (previous.imageDirectory !== this.imageDirectory) {
+      const parsed = parseTableSource(this.source)
+      if (parsed) refreshTableImages(dom, view, parsed)
+      return true
+    }
     const focusCell = syncTableEditing(dom, view, this)
     if (focusCell) queueMicrotask(() => {
       if (focusCell.isConnected) focusTableCell(focusCell)
@@ -715,14 +736,7 @@ class TableWidget extends WidgetType {
     if (body.childNodes.length) table.appendChild(body)
     wrap.appendChild(table)
     if (/<picture\b/i.test(this.source)) {
-      const observer = new MutationObserver(() => {
-        for (const cell of table.querySelectorAll<HTMLTableCellElement>("td:not(.is-editing), th:not(.is-editing)")) {
-          const row = Number(cell.dataset.row)
-          const col = Number(cell.dataset.col)
-          const raw = (row ? parsed.rows[row - 1] : parsed.header)?.[col] ?? ""
-          if (/<picture\b/i.test(raw)) renderInactiveCell(cell, raw, view)
-        }
-      })
+      const observer = new MutationObserver(() => refreshTableImages(table, view, parsed, true))
       observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] })
       tableThemes.set(wrap, observer)
     }
@@ -1626,6 +1640,7 @@ function build(state: EditorState): DecorationSet {
               node.from,
               null,
               readingOnly,
+              state.facet(imageDirectoryFacet),
             ),
             block: true,
           }),
@@ -1691,7 +1706,7 @@ function build(state: EditorState): DecorationSet {
 // need new instances when a preceding plain paragraph changes length.
 function shiftWidget(w: WidgetType, d: number): WidgetType {
   if (w instanceof TaskWidget) return new TaskWidget(w.checked, w.from + d, w.readOnly)
-  if (w instanceof TableWidget) return new TableWidget(w.source, w.from + d, w.editing, w.readOnly)
+  if (w instanceof TableWidget) return new TableWidget(w.source, w.from + d, w.editing, w.readOnly, w.imageDirectory)
   if (w instanceof MathWidget) return new MathWidget(w.tex, w.display, w.from + d, w.to + d)
   if (w instanceof MermaidWidget) return new MermaidWidget(w.source, w.from + d, w.to + d)
   if (w instanceof FrontWidget) return new FrontWidget(w.text, w.from + d, w.to + d)
