@@ -36,6 +36,39 @@ function press(editor: EditorView, key: string) {
 }
 
 describe("live preview", () => {
+  it("renders themed table pictures and falls back without rewriting the source", async () => {
+    const raw = '<picture><source media="(prefers-color-scheme: dark)" srcset="site/dark.png"><img alt="图鉴" src="site/light.png" width="175" onerror="bad()"></picture>'
+    const doc = "| 图鉴 | 图片 |\n| :---: | --- |\n| " + raw + " | ![icon](icon.png) |\n\nend"
+    const root = document.documentElement
+    const previous = root.dataset.theme
+    try {
+      root.dataset.theme = "light"
+      const editor = mount(doc)
+      const image = () => editor.dom.querySelector<HTMLImageElement>(".vp-table-wrap td img")!
+      await vi.waitFor(() => expect(image()?.getAttribute("src")).toContain("light.png"))
+      expect(image().alt).toBe("图鉴")
+      expect(image().width).toBe(175)
+      expect(image().hasAttribute("onerror")).toBe(false)
+      expect(editor.dom.querySelectorAll(".vp-table-wrap td img")).toHaveLength(2)
+      root.dataset.theme = "dark"
+      await vi.waitFor(() => expect(image().getAttribute("src")).toContain("dark.png"))
+      image().dispatchEvent(new Event("error"))
+      await vi.waitFor(() => expect(image().getAttribute("src")).toContain("light.png"))
+      editor.dispatch({ selection: { anchor: doc.indexOf("<picture>") } })
+      press(editor, "Enter")
+      const editing = editor.dom.querySelector("td.is-editing")!
+      expect(editing.textContent).toBe(raw)
+      root.dataset.theme = "light"
+      await Promise.resolve()
+      expect(editing.textContent).toBe(raw)
+      editing.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      await vi.waitFor(() => expect(image()?.getAttribute("src")).toContain("light.png"))
+      expect(editor.state.doc.toString()).toBe(doc)
+    } finally {
+      if (previous === undefined) delete root.dataset.theme
+      else root.dataset.theme = previous
+    }
+  })
   it.each(["正文", "## 标题", "> 引用", "- [ ] task", "---", "~~~js\nfoo\n~~~", "| A |\n| --- |\n| x |"])(
     "moves to one reusable trailing line after %s", doc => {
       const editor = mount(doc)

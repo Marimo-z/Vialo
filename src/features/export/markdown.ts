@@ -1,4 +1,5 @@
 import { tableCellSize } from "../editor/tableLayout"
+import { enableInlineImages } from "../editor/inlineImages"
 import { ALERT_LABELS, alertSvg, isAlertKind, parseAlertKind } from "../editor/alerts"
 import { katexToHtml } from "../editor/katex"
 import { embedMermaid } from "../editor/diagrams"
@@ -10,6 +11,7 @@ import { useWorkspace } from "../workspace/store"
 
 const markdown = createOutlineParser()
 markdown.set({ html: true })
+enableInlineImages(markdown)
 markdown.renderer.rules.html_block = (tokens, index) => sanitizePreviewHtml(tokens[index].content)
 markdown.renderer.rules.html_inline = (tokens, index) => sanitizePreviewHtml(tokens[index].content)
 

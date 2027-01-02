@@ -2079,6 +2079,12 @@ button.vp-fm-tag:hover, button.vp-fm-tag:focus-visible { color: var(--accent); t
   background: color-mix(in srgb, var(--ink) 4%, var(--paper));
 }
 .vp-table-wrap td { white-space: pre-wrap; }
+:is(.vp-table-wrap, .preview-article table) :is(th, td) img {
+  max-width: min(100%, 28em);
+  height: auto;
+  vertical-align: middle;
+  border-radius: 5px;
+}
 .cm-content .is-block-selected { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cm-content .is-block-selected img { opacity: .78; }
 .vp-table-wrap.is-readonly { user-select: text; }

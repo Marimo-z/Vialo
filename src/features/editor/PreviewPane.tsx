@@ -48,6 +48,15 @@ export function PreviewPane({ id, noteDir, outlineJump }: { id: string; noteDir:
   const articleRef = useRef<HTMLElement>(null)
   const paneRef = useRef<HTMLDivElement>(null)
   const paused = usePreviewScroll(id, html, syncScroll, paneRef, articleRef)
+  const [imageTheme, setImageTheme] = useState(() => document.documentElement.dataset.theme)
+  const hasPictures = /<picture\b/i.test(text)
+  useEffect(() => {
+    if (!hasPictures) return
+    const observer = new MutationObserver(() => setImageTheme(document.documentElement.dataset.theme))
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] })
+    setImageTheme(document.documentElement.dataset.theme)
+    return () => observer.disconnect()
+  }, [hasPictures])
 
   useEffect(() => {
     let cancelled = false
@@ -61,7 +70,7 @@ export function PreviewPane({ id, noteDir, outlineJump }: { id: string; noteDir:
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [id, text, noteDir, localeEpoch, inlineMath, blockMath, mermaidDiagrams])
+  }, [id, text, noteDir, localeEpoch, inlineMath, blockMath, mermaidDiagrams, imageTheme])
 
   useEffect(() => {
     if (articleRef.current) enhanceMermaid(articleRef.current)
@@ -111,7 +120,15 @@ export function PreviewPane({ id, noteDir, outlineJump }: { id: string; noteDir:
         </nav> : null}
         <IconTipButton className={`preview-sync-toggle${syncScroll ? " is-on" : ""}`} aria-pressed={syncScroll} tip={t("previewScrollSync")} onClick={() => setSync(!syncScroll)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10l-3-3m3 3-3 3M17 17H7l3 3m-3-3 3-3" /></svg></IconTipButton>
       </div>
-      <article className="preview-article" ref={articleRef} dangerouslySetInnerHTML={markup} onClick={(event) => {
+      <article className="preview-article" ref={articleRef} dangerouslySetInnerHTML={markup} onErrorCapture={event => {
+        const img = event.target
+        if (!(img instanceof HTMLImageElement) || !img.dataset.imageFallback) return
+        const path = img.dataset.imageFallback
+        delete img.dataset.imageFallback
+        void resolveDisplayImageSrc(noteDir, path).then(url => {
+          if (img.isConnected) img.src = url
+        })
+      }} onClick={(event) => {
         const href = event.target instanceof Element ? event.target.closest("a")?.getAttribute("href") : null
         if (!href) return
         event.preventDefault()

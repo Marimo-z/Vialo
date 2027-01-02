@@ -4,6 +4,16 @@ import { buildExportDocument } from "./html"
 import { renderMarkdown, renderPreview, stripFrontMatter } from "./markdown"
 
 describe("renderMarkdown", () => {
+  it("renders a single themed thumbnail in preview tables without sizing the column as prose", () => {
+    const article = document.createElement("article")
+    const source = '| 图鉴 | 示例 |\n| :---: | --- |\n| <picture><source media="(prefers-color-scheme: light)" srcset="light.png"><img src="default.png" width="175"></picture> | `<img src="code.png">` |'
+    article.innerHTML = renderPreview(source).html
+    expect(article.querySelectorAll("td img")).toHaveLength(1)
+    expect(article.querySelector("td img")?.getAttribute("src")).toBe("light.png")
+    expect(article.querySelector("td")?.dataset.cellSize).toBeUndefined()
+    expect(article.querySelector("td code")?.textContent).toBe('<img src="code.png">')
+  })
+
   it("sizes preview cells by content even when the units column moves", () => {
     const source = "| 指标 | 单位 | 现在怎么算 |\n|---|---|---|\n| 业务收入 | 万元 | 重点业务合同拆分金额合计 |"
     const article = document.createElement("article")

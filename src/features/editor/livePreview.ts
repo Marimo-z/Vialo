@@ -548,10 +548,40 @@ function dispatchTableStable(
   })
 }
 
-function renderInactiveCell(cell: HTMLTableCellElement, source: string) {
+function renderInactiveCell(cell: HTMLTableCellElement, source: string, view: EditorView) {
   cell.removeAttribute("contenteditable")
   cell.classList.remove("is-editing")
-  cell.innerHTML = renderTableCellHtml(source)
+  const html = renderTableCellHtml(source)
+  if (!html.includes("<img ")) {
+    cell.innerHTML = html
+    return
+  }
+  // Keep relative URLs inert until the workspace grants access to the image.
+  const template = document.createElement("template")
+  template.innerHTML = html
+  const resolve = view.state.facet(resolveImageAsyncFacet)
+  const sync = view.state.facet(resolveImageFacet)
+  for (const image of template.content.querySelectorAll("img")) {
+    const raw = image.getAttribute("src") ?? ""
+    image.removeAttribute("src")
+    image.draggable = false
+    if (!raw) continue
+    reserveImage(view, image, sync(raw) || raw)
+    const load = (path: string) => {
+      void resolve(path).catch(() => "").then(url => {
+        if (cell.contains(image)) image.src = url || sync(path) || path
+      })
+    }
+    image.onload = () => view.requestMeasure()
+    image.onerror = () => {
+      const fallback = image.dataset.imageFallback
+      delete image.dataset.imageFallback
+      if (fallback) load(fallback)
+      else view.requestMeasure()
+    }
+    load(raw)
+  }
+  cell.replaceChildren(template.content)
 }
 
 function syncTableEditing(
@@ -580,7 +610,7 @@ function syncTableEditing(
         focusCell = element
       }
     } else if (wasEditing || element.classList.contains("is-editing")) {
-      renderInactiveCell(element, raw)
+      renderInactiveCell(element, raw, view)
     }
   }
   return focusCell
@@ -606,7 +636,13 @@ export function commitPendingTable(view: EditorView) {
   commit?.()
 }
 
+const tableThemes = new WeakMap<HTMLElement, MutationObserver>()
+
 class TableWidget extends WidgetType {
+  destroy(dom: HTMLElement) {
+    tableThemes.get(dom)?.disconnect()
+    tableThemes.delete(dom)
+  }
   constructor(
     readonly source: string,
     readonly from: number,
@@ -668,7 +704,7 @@ class TableWidget extends WidgetType {
         element.dataset.col = String(colIndex)
         const align = parsed.aligns[colIndex] ?? "none"
         if (align !== "none") element.style.textAlign = align
-        element.innerHTML = renderTableCellHtml(cell)
+        renderInactiveCell(element, cell, view)
         row.appendChild(element)
       })
       section.appendChild(row)
@@ -678,6 +714,18 @@ class TableWidget extends WidgetType {
     table.appendChild(head)
     if (body.childNodes.length) table.appendChild(body)
     wrap.appendChild(table)
+    if (/<picture\b/i.test(this.source)) {
+      const observer = new MutationObserver(() => {
+        for (const cell of table.querySelectorAll<HTMLTableCellElement>("td:not(.is-editing), th:not(.is-editing)")) {
+          const row = Number(cell.dataset.row)
+          const col = Number(cell.dataset.col)
+          const raw = (row ? parsed.rows[row - 1] : parsed.header)?.[col] ?? ""
+          if (/<picture\b/i.test(raw)) renderInactiveCell(cell, raw, view)
+        }
+      })
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] })
+      tableThemes.set(wrap, observer)
+    }
 
     const readCell = (cell: HTMLTableCellElement) => {
       const row = Number(cell.dataset.row ?? "0")
@@ -696,7 +744,7 @@ class TableWidget extends WidgetType {
       const { row, col } = readCell(cell)
       const text = (cell.innerText ?? cell.textContent ?? "").replace(/\u00a0/g, " ").replace(/\r?\n/g, "<br>")
       const original = row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? ""
-      renderInactiveCell(cell, original)
+      renderInactiveCell(cell, original, view)
       const append = !!next && next.row > parsed.rows.length
       if (!append && text.trim() === original.trim().replace(/<br\s*\/?>/gi, "<br>")) {
         if (next) selectCell(next.row, next.col, true)
@@ -793,7 +841,7 @@ class TableWidget extends WidgetType {
         return
       }
       const { row, col } = readCell(event.target)
-      renderInactiveCell(event.target, row ? parsed.rows[row - 1]?.[col] ?? "" : parsed.header[col] ?? "")
+      renderInactiveCell(event.target, row ? parsed.rows[row - 1]?.[col] ?? "" : parsed.header[col] ?? "", view)
       dispatchTableStable(view, { effects: tableEditEffect.of(null) })
       pasteCells(view, this.from, row, col, values)
     })
@@ -848,7 +896,7 @@ class TableWidget extends WidgetType {
       }
       if (event.key === "Escape") {
         event.preventDefault()
-        renderInactiveCell(target, row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? "")
+        renderInactiveCell(target, row === 0 ? parsed.header[col] ?? "" : parsed.rows[row - 1]?.[col] ?? "", view)
         dispatchTableStable(view, { effects: tableEditEffect.of(null) })
         view.focus()
       }

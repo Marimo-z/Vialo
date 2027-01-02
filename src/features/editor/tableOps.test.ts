@@ -72,6 +72,9 @@ describe("table ops", () => {
   })
 
   it("renders inline markdown inside table cells", () => {
+    expect(renderTableCellHtml('`<img src="demo.png">`')).toContain("<code>&lt;img")
+    expect(renderTableCellHtml('<img src="javascript:alert(1)">')).not.toContain("<img")
+    expect(renderTableCellHtml('<img src="ok.png" onload="bad()">')).toBe('<img src="ok.png" alt="">')
     expect(renderTableCellHtml("**加粗** 和 *斜体* 与 `code`")).toBe(
       "<strong>加粗</strong> 和 <em>斜体</em> 与 <code>code</code>",
     )

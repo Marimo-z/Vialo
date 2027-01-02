@@ -1,4 +1,5 @@
 import { enableCjkStrong } from "./cjkStrong"
+import { enableInlineImages } from "./inlineImages"
 import { unformattedProse } from "./incrementalProse"
 import { ensureSyntaxTree, syntaxTree, language } from "@codemirror/language"
 import { GFM, parser } from "@lezer/markdown"
@@ -9,8 +10,9 @@ import MarkdownIt from "markdown-it"
 
 const cellMarkdown = new MarkdownIt({ html: false, linkify: true, breaks: false })
 enableCjkStrong(cellMarkdown)
+enableInlineImages(cellMarkdown)
 
-// Only allow explicit breaks. Markdown code spans and escaped tags stay literal.
+// Markdown code spans and escaped tags stay literal.
 cellMarkdown.inline.ruler.before("html_inline", "cell_break", (state, silent) => {
   if (state.src[state.pos] !== "<") return false
   const tag = /^<br\s*\/?>/i.exec(state.src.slice(state.pos))
