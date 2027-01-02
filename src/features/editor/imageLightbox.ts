@@ -22,7 +22,7 @@ export function openImageLightbox(source: HTMLImageElement) {
   function button(name: string, action: () => void, text?: string) {
     const item = document.createElement("button")
     item.type = "button"
-    item.title = name
+    item.dataset.tip = name
     item.setAttribute("aria-label", name)
     item.append(text ?? toolIcon(name))
     item.onclick = action

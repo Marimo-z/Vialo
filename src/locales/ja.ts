@@ -410,6 +410,8 @@ export const ja = {
   expLoss: "画像・数式・図を確認してください。",
   expNotFound: "Pandoc が見つかりません",
   toggleFullscreen: "フルスクリーンの切り替え",
+  enterFullscreen: "フルスクリーンにする",
+  exitFullscreen: "フルスクリーンを解除",
   openDevtools: "開発者ツール",
   zoomIn: "拡大",
   zoomOut: "縮小",

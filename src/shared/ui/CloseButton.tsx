@@ -4,7 +4,7 @@ import { IconClose } from "./icons"
 
 export function CloseButton({ className = "", ...props }: ComponentPropsWithoutRef<"button">) {
   return (
-    <button type="button" aria-label={t("close")} className={"dialog-close " + className} {...props}>
+    <button type="button" data-tip={t("close")} aria-label={t("close")} className={"dialog-close " + className} {...props}>
       <IconClose width={16} height={16} />
     </button>
   )

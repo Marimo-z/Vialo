@@ -130,7 +130,7 @@ function Preview({ title, initial, update, reveal, close }: Props) {
   return <dialog className="pdf-dialog" ref={dialog} aria-labelledby="pdf-heading"
     onCancel={e => { e.preventDefault(); if (!saving) close() }}>
     <header>
-      <strong id="pdf-heading">{t("pdfPreview")}</strong><span title={title}>{title}</span>
+      <strong id="pdf-heading">{t("pdfPreview")}</strong><span data-tip={title}>{title}</span>
       <div className="pdf-zoom">
         <button disabled={zoom <= 50} onClick={() => setZoom(zoom - 25)}>−</button>
         <button onClick={() => setZoom(100)}>{zoom}%</button>
@@ -178,7 +178,7 @@ function Preview({ title, initial, update, reveal, close }: Props) {
       <button className="ghost" onClick={() => { fail(""); set({ ...initial }) }}>{t("pdfReset")}</button>
     </aside>
     <footer>
-      {error ? <><span role="alert" title={error}>{error}</span><button className="secondary" onClick={() => change({})}>{t("pdfRetry")}</button></>
+      {error ? <><span role="alert" data-tip={error}>{error}</span><button className="secondary" onClick={() => change({})}>{t("pdfRetry")}</button></>
         : <span role="status">{busy ? t("pdfPreparing") : job.count + " " + t("pdfPages")}</span>}
       <button className="ghost" disabled={saving} onClick={() => close()}>{t("cancel")}</button>
       <button className="primary" disabled={busy || !!error || saving} onClick={save}>{t("exportPdf")}</button>

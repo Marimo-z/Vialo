@@ -352,9 +352,9 @@ function Difference({ changes, index, setIndex }: {
       <del>− {t("historySnapshotOnly")}</del>
       <ins>+ {t("historyCurrentOnly")}</ins>
       {count > 1 && <span>
-        <button aria-label={t("historyPrevious")} onClick={() => setIndex((active + count - 1) % count)}>↑</button>
+        <button data-tip={t("historyPrevious")} aria-label={t("historyPrevious")} onClick={() => setIndex((active + count - 1) % count)}>↑</button>
         <span aria-live="polite">{active + 1} / {count}</span>
-        <button aria-label={t("historyNext")} onClick={() => setIndex((active + 1) % count)}>↓</button>
+        <button data-tip={t("historyNext")} aria-label={t("historyNext")} onClick={() => setIndex((active + 1) % count)}>↓</button>
       </span>}
     </div>
     <pre tabIndex={0} ref={preview}>{changes.map(({ before, after }, i) => before === after ? before :

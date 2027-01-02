@@ -102,7 +102,7 @@ function pipes(line: string) {
   return result
 }
 
-function splitRow(line: string): string[] {
+export function splitRow(line: string): string[] {
   const text = line.trim()
   const cols = pipes(text)
   let start = 0

@@ -417,7 +417,7 @@ export function Picker({ index }: { index: number }) {
                 <button
                   className="pane-result"
                   data-chosen={cursor === i}
-                  title={item.path}
+                  data-tip={item.path}
                   onClick={() => void item.run()}
                 >
                   <FileIcon path={item.path} />

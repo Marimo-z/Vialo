@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { t, type Key } from "../../shared/i18n"
 import { portable } from "../../shared/portable"
 import { api } from "../../shared/api"
+import { IconClose, IconRefresh } from "../../shared/ui/icons"
 import { LINKS } from "../workspace/links"
 import { useWorkspace } from "../workspace/store"
 import { checkForUpdates } from "../../app/update"
@@ -55,7 +56,7 @@ export function KeySettings() {
   const [pending,propose] = useState<string|null>(null)
   const [error,report] = useState("")
   const [reset,confirmReset] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const recorder = useRef<HTMLButtonElement>(null)
   const conflict = pending && commands.find(c=>c.label!==editing && binding(c,map)===pending)
   function stop() { edit(null);propose(null);report("");confirmReset(false) }
   function save(next:Bindings) {
@@ -75,14 +76,29 @@ export function KeySettings() {
   }
   useEffect(()=>{
     if (!editing) return
-    input.current?.focus()
+    const button = recorder.current
+    const line = button?.closest(".key-line")
+    button?.focus({preventScroll:true})
+    const outside = (event:Event) => {
+      if (event.target instanceof Node && !line?.contains(event.target)) stop()
+    }
     const record = (e:KeyboardEvent) => {
       if (e.isComposing || e.keyCode===229) return
-      if (e.key==="Escape") { e.preventDefault();e.stopImmediatePropagation();stop();return }
-      if (e.target !== input.current || e.key==="Tab") return
+      if (e.key==="Escape") {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        button?.focus({preventScroll:true})
+        stop()
+        return
+      }
+      if (e.target !== button || e.key==="Tab") return
       e.preventDefault()
       e.stopImmediatePropagation()
       if (e.repeat || ["Control","Alt","Shift","Meta"].includes(e.key)) return
+      if ((e.key==="Delete" || e.key==="Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        assign(editing,"")
+        return
+      }
       const key = stroke(e)
       propose(null)
       if (!key || !allowed(key)) { report(t("keyInvalid"));return }
@@ -90,7 +106,15 @@ export function KeySettings() {
       assign(editing,key)
     }
     window.addEventListener("keydown",record,true)
-    return ()=>window.removeEventListener("keydown",record,true)
+    document.addEventListener("pointerdown",outside,true)
+    document.addEventListener("focusin",outside,true)
+    window.addEventListener("blur",stop)
+    return ()=>{
+      window.removeEventListener("keydown",record,true)
+      document.removeEventListener("pointerdown",outside,true)
+      document.removeEventListener("focusin",outside,true)
+      window.removeEventListener("blur",stop)
+    }
   },[editing,map])
   const term = query.toLowerCase().replaceAll(" ","")
   const visible = commands.filter(c=>{
@@ -117,19 +141,37 @@ export function KeySettings() {
         <h4>{t(group.title)}</h4>
         {rows.map(row=>{
           const id=row.label, key=binding(row,map)
+          const active = editing===id
+          const changed = map[id]!==undefined
+          const actionLabel = active ? t("cancel") : changed ? t("pdfReset") : t("keyClear")
+          const actionTip = active ? actionLabel+" · Esc" : changed
+            ? actionLabel+" · "+(binding(row,{}) || t("keyNone")) : actionLabel
           return <div className="key-line" key={id}>
-            <div className="key-top">
+            <div className="key-row">
               <span className="settings-label">{t(id)}</span>
-              <div className="settings-actions">
-                {map[id]!==undefined && <button onClick={()=>assign(id,binding(row,{}))}>{t("pdfReset")}</button>}
-                {editing===id ? <input ref={input} readOnly value={pending??""} placeholder={t("keyPress")} aria-label={t("keyPress")} /> :
-                  <button aria-label={t(id)+" · "+(key||t("keyNone"))} className="key-bind" onClick={()=>{stop();edit(id)}}>{key||t("keyNone")}</button>}
-                {editing===id && <button onClick={stop}>{t("cancel")}</button>}
-                {key && <button title={t("keyClear")} aria-label={t("keyClear")+" "+t(id)} onClick={()=>assign(id,"")}>×</button>}
-              </div>
+              <button ref={active ? recorder : undefined} className="key-bind"
+                aria-label={t(id)+" · "+(active ? t("keyPress") : key||t("keyNone"))}
+                aria-pressed={active} data-unbound={!key && !active || undefined}
+                data-tip={active ? t("cancel")+" · Esc\n"+t("keyClear")+" · Delete / Backspace" : t("keyHint")}
+                onClick={()=>{stop();if(!active) edit(id)}}>
+                {active ? pending || t("keyPress") : key || t("keyNone")}
+              </button>
+              {(active || changed || key) && <button key={actionLabel} type="button"
+                className={"key-action "+(active ? "key-cancel" : changed ? "key-restore" : "key-clear")}
+                data-tip={actionTip} aria-label={actionLabel+" "+t(id)}
+                onClick={event=>{
+                  event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(".key-bind")?.focus({preventScroll:true})
+                  if (active) stop()
+                  else assign(id,changed ? binding(row,{}) : "")
+                }}>
+                {active ? <IconClose /> : changed ? <IconRefresh /> :
+                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 3h7.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6L1.5 8Z M8 6l4 4m0-4-4 4"/>
+                  </svg>}
+              </button>}
             </div>
             {editing===id && conflict && <div className="key-collision" role="alert">
-              {t("keyTaken")}「{t(conflict.label)}」
+              <span>{t("keyTaken")}「{t(conflict.label)}」</span>
               <button onClick={()=>assign(id,pending!,true)}>{t("keyReplace")}</button>
             </div>}
             {editing===id && error && <small role="alert">{error}</small>}

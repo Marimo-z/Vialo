@@ -50,8 +50,8 @@ export function EncodingMenu({ encoding = "utf8", readOnly }: { encoding?: TextE
           event.currentTarget.querySelectorAll("button")[next ? 0 : 1]?.focus()
         }}>
           {canRead && !readOnly ? <>
-            <button type="button" aria-pressed={reading} title={t("reopenEncoding")} onClick={() => setReopen(true)}>{t("encodingReopen")}</button>
-            <button type="button" aria-pressed={!reading} title={t("convertEncoding")} onClick={() => setReopen(false)}>{t("encodingConvert")}</button>
+            <button type="button" aria-pressed={reading} data-tip={t("reopenEncoding")} onClick={() => setReopen(true)}>{t("encodingReopen")}</button>
+            <button type="button" aria-pressed={!reading} data-tip={t("convertEncoding")} onClick={() => setReopen(false)}>{t("encodingConvert")}</button>
           </> : <span>{t(reading ? "reopenEncoding" : "convertEncoding")}</span>}
         </div>
         {blocked && <div className="encoding-warning" role="status">{t("saveFirst")}</div>}

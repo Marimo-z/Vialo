@@ -1,6 +1,6 @@
 import type { EditorState } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
-import { findTableAt, nestedTableInsert, parseTableSource, pasteCells, serializeTable, sheetRows } from "./tableOps"
+import { findTableAt, nestedTableInsert, parseTableSource, pasteCells, serializeTable, sheetRows, splitRow } from "./tableOps"
 import { inCode } from "./writing"
 
 export function isUrl(text: string): boolean {
@@ -44,22 +44,38 @@ export function clipboardText(data: DataTransfer) {
   return data.getData("text/markdown") || data.getData("text/tab-separated-values") || data.getData("text/plain")
 }
 
-function pipeTable(text: string) {
+function pipeTable(text: string, inferSeparator = false) {
   if (!text.includes("|") || !/[\r\n]/.test(text)) return null
-  const lines = text.replace(/\r\n?/g, "\n").trim().split("\n")
+  const lines = text.replace(/\r\n?/g, "\n").trim().split("\n").map(line => line.trim()).filter(Boolean)
   // parseTableSource also accepts container prefixes and trailing prose. Only
   // treat a standalone table as a grid, so surrounding text is never discarded.
   if (!lines.every(line => line.includes("|") && !/^\s*>/.test(line))) return null
-  const source = lines.map(line => line.trim()).join("\n")
+  if (lines.length < 2) return null
+  // Never merge separate grids (including two adjacent HTML tables).
+  if (lines.some((line, index) => index > 1 && /^[|:\s-]+$/.test(line) && line.includes("---"))) return null
+  // Some web copy buttons omit the delimiter row. Require a rectangular grid
+  // with explicit outer pipes so ordinary prose and shell pipelines stay literal.
+  if (inferSeparator && !/^[|:\s-]+$/.test(lines[1]) && lines.every(line => line.startsWith("|") && line.endsWith("|"))) {
+    const width = splitRow(lines[0]).length
+    if (width < 2 || width > 256 || !lines.every(line => splitRow(line).length === width)) return null
+    lines.splice(1, 0, "|" + " --- |".repeat(width))
+  }
+  const source = lines.join("\n")
   const parsed = parseTableSource(source)
   return parsed && { source, values: [parsed.header, ...parsed.rows] }
 }
 
+const tableMarkup = /<(?:table|tr)\b|\brole\s*=\s*["']?(?:table|grid|row)\b|display\s*:\s*table\b/i
+
 export function clipboardTable(text: string, html: string, sheetHint = false) {
-  const markdown = pipeTable(text)
+  const hasTable = tableMarkup.test(html)
+  const markdown = pipeTable(text, !hasTable)
   if (markdown) return markdown
-  const hasTable = /<table\b/i.test(html)
+  // Browser paragraph breaks can add empty lines between TSV rows. Leave
+  // quoted spreadsheet cells alone, since blank lines there are meaningful.
   const rows = sheetRows(text, sheetHint && !hasTable)
+    ?? (text.includes("\t") && !text.includes('"') && /\n *\r?\n/.test(text)
+      ? sheetRows(text.replace(/\r?\n(?: *\r?\n)+/g, "\n")) : null)
   // Excel's UnicodeText can represent a literal pair of quotes exactly like
   // TSV field delimiters. HTML preserves the distinction and literal markup.
   if (hasTable) {
@@ -158,9 +174,45 @@ export function applySmartPaste(view: EditorView, text: string, html: string, sh
 // Parse clipboard markup in an inert template. Copy only text and a small
 // set of writing structures, never the original HTML or its attributes.
 export function webPaste(html: string): string | null {
-  if (!/<(?:h[1-6]|ul|ol|a|b|i|strong|em|pre|table|p\b[^>]*(?:Mso(?:Heading|List)\w*|mso-outline-level)|span\b[^>]*font-weight)\b/i.test(html)) return null
+  if (!tableMarkup.test(html) && !/<(?:h[1-6]|ul|ol|a|b|i|strong|em|pre|p\b[^>]*(?:Mso(?:Heading|List)\w*|mso-outline-level)|span\b[^>]*font-weight)\b/i.test(html)) return null
   const template = document.createElement("template")
-  template.innerHTML = html
+  // A selection can start inside a table and contain only tbody/tr fragments.
+  template.innerHTML = /<tr\b/i.test(html) && !/<table\b/i.test(html) ? "<table>" + html + "</table>" : html
+  const display = (el: Element) => (el as HTMLElement).style?.display
+  const role = (el: Element) => el.getAttribute("role")
+  const row = (el: Element) => role(el) === "row" || display(el) === "table-row"
+  // Chromium often drops the outer grid when copying a selection. Group
+  // adjacent semantic rows without consuming surrounding paragraphs.
+  function children(parent: ParentNode): string {
+    const parts: string[] = []
+    let rows: string[][] = []
+    function flush() {
+      if (!rows.length) return
+      parts.push(renderRows(rows))
+      rows = []
+    }
+    for (const child of parent.childNodes) {
+      if (child instanceof Element && row(child)) {
+        const cells = Array.from(child.children).filter(cell =>
+          /^(?:cell|gridcell|columnheader|rowheader)$/.test(role(cell) ?? "") || display(cell) === "table-cell")
+        if (cells.length) {
+          rows.push(cells.map(cellText))
+          continue
+        }
+      }
+      if (rows.length && (child.nodeType === Node.COMMENT_NODE || (child.nodeType === Node.TEXT_NODE && !child.textContent?.trim()))) continue
+      flush()
+      parts.push(convert(child))
+    }
+    flush()
+    return parts.join("")
+  }
+  function cellText(cell: Element) {
+    return children(cell).trim().replace(/[ \t]*\n+[ \t]*/g, "<br>").replace(/\|/g, "\\|")
+  }
+  function renderRows(rows: string[][]) {
+    return "\n\n" + serializeTable(rows[0], [], rows.slice(1)) + "\n\n"
+  }
   function convert(node: Node): string {
     if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\s+/g, " ").replace(/([\\*_[\]<>])/g, "\\$1")
     if (!(node instanceof Element)) return ""
@@ -168,10 +220,8 @@ export function webPaste(html: string): string | null {
     if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "IFRAME", "SVG", "FORM", "OBJECT", "HEAD"].includes(tag)) return ""
     if (tag === "IMG") return node.getAttribute("alt")?.replace(/([\\*_[\]<>])/g, "\\$1") ?? ""
     if (tag === "TABLE") {
-      const rows = Array.from((node as HTMLTableElement).rows, row =>
-        Array.from(row.cells, cell => convert(cell).trim().replace(/[ \t]*\n+[ \t]*/g, "<br>").replace(/\|/g, "\\|")))
-      if (!rows.length || !rows.some(row => row.length)) return ""
-      return "\n\n" + serializeTable(rows[0], [], rows.slice(1)) + "\n\n"
+      const rows = Array.from((node as HTMLTableElement).rows, tr => Array.from(tr.cells, cellText))
+      return rows.some(cells => cells.length) ? renderRows(rows) : ""
     }
     if (tag === "BR") return "  \n"
     if (tag === "PRE") {
@@ -179,7 +229,7 @@ export function webPaste(html: string): string | null {
       const fence = "`".repeat(Math.max(3, ...(body.match(/`+/g) ?? []).map(run => run.length + 1)))
       return "\n\n" + fence + "\n" + body + "\n" + fence + "\n\n"
     }
-    const body = Array.from(node.childNodes, convert).join("")
+    const body = children(node)
     const content = body.trim()
     if (!content) return ""
     if (/^H[1-6]$/.test(tag)) return "\n\n" + "#".repeat(Number(tag[1])) + " " + content + "\n\n"
@@ -205,5 +255,5 @@ export function webPaste(html: string): string | null {
     }
     return body
   }
-  return Array.from(template.content.childNodes, convert).join("").replace(/\n(?:[ \t]*\n)+/g, "\n\n").trim() || null
+  return children(template.content).replace(/\n(?:[ \t]*\n)+/g, "\n\n").trim() || null
 }

@@ -72,25 +72,25 @@ export function ExportSettings({ general, pdf }: { general: ReactNode; pdf: Reac
   const file = (key: "cover" | "reference", label: Key) => <div className="settings-row">
     <span className="settings-label">{t(label)}</span>
     <div className="settings-actions export-file">
-      <button title={o[key]} aria-label={t(label) + " · " + (o[key] || t("expChoose"))} onClick={async () => {
+      <button data-tip={o[key]} aria-label={t(label) + " · " + (o[key] || t("expChoose"))} onClick={async () => {
         const path = await open({ filters: [{ name: t(label), extensions: key === "cover" ? ["png","jpg","jpeg"] : [section] }] })
         if (path) change({ [key]: path })
       }}>{o[key].split(/[\\/]/).pop() || t("expChoose")}</button>
-      {o[key] && <button aria-label={t("expReset")} onClick={() => change({ [key]: "" })}><IconClose /></button>}
+      {o[key] && <button data-tip={t("expReset")} aria-label={t("expReset")} onClick={() => change({ [key]: "" })}><IconClose /></button>}
     </div>
   </div>
   const sections: Section[] = ["general", ...formats]
   return <div className="export-settings">
     <div className="export-grid">
       <nav aria-label={t("settingsExport")}>{sections.map(id => <button key={id} type="button"
-        title={formatLabel(id)} aria-pressed={section === id} onClick={() => select(id)}>{formatLabel(id)}</button>)}</nav>
+        data-tip={formatLabel(id)} aria-pressed={section === id} onClick={() => select(id)}>{formatLabel(id)}</button>)}</nav>
       <div className="export-heading">
         <h3>{formatLabel(section)}</h3>
         <Select className="export-picker" aria-label={t("settingsExport")} value={section}
           onChange={e => select(e.target.value as Section)}>
           {sections.map(id => <option key={id} value={id}>{formatLabel(id)}</option>)}
         </Select>
-        {section !== "general" && <button type="button" onClick={() => change()} title={t("expReset")}>
+        {section !== "general" && <button type="button" onClick={() => change()} data-tip={t("expReset")}>
           <IconRefresh />{t("pdfReset")}
         </button>}
       </div>

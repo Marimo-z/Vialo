@@ -82,6 +82,9 @@ function ZoomControls() {
 
 export function MenuBar() {
   const shortcutText = useShortcut()
+  const fullscreen = useFullscreen()
+  const fullscreenLabel = t(fullscreen ? "exitFullscreen" : "enterFullscreen")
+  const fullscreenKey = shortcutText("F11")
   const [open, setOpen] = useState<MenuId | null>(null)
   const root = useRef<HTMLElement>(null)
   const [sub, setSub] = useState(false)
@@ -434,7 +437,8 @@ export function MenuBar() {
           action: toggleReadOnlyMode,
         },
         ...windowActions.map(({ label, shortcut }) => ({
-          id: label, label: t(label), shortcut, action: () => runWindowAction(label),
+          id: label, label: t(label), shortcut, checked: label === "toggleFullscreen" && fullscreen,
+          action: () => runWindowAction(label),
         })),
         {
           id: "preferences",
@@ -595,9 +599,53 @@ export function MenuBar() {
           </div>
         ))}
       </nav>
+      <IconTipButton style={{ marginInlineStart: "auto", color: fullscreen ? "var(--accent)" : undefined }}
+        aria-pressed={fullscreen} aria-label={fullscreenLabel} placement="bottom"
+        tip={fullscreenKey ? fullscreenLabel + " · " + fullscreenKey : fullscreenLabel}
+        onClick={() => void runWindowAction("toggleFullscreen")}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d={fullscreen
+            ? "M2 5.5h3.5V2M10.5 2v3.5H14M14 10.5h-3.5V14M5.5 14v-3.5H2"
+            : "M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5"} />
+        </svg>
+      </IconTipButton>
       <PinWindow />
     </header>
   )
+}
+
+function useFullscreen() {
+  const [fullscreen, setFullscreen] = useState(false)
+  useEffect(() => {
+    let request = 0
+    let timer: number
+    async function read() {
+      const current = ++request
+      try {
+        const value = await api.isFullscreen()
+        if (current === request) setFullscreen(value)
+      } catch {
+        // Browser previews have no native window.
+      }
+    }
+    // Native transitions may finish after the toggle command resolves.
+    function resize() {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(read, 100)
+    }
+    void read()
+    window.addEventListener("vialo:fullscreen", read)
+    window.addEventListener("focus", read)
+    window.addEventListener("resize", resize)
+    return () => {
+      request++
+      window.clearTimeout(timer)
+      window.removeEventListener("vialo:fullscreen", read)
+      window.removeEventListener("focus", read)
+      window.removeEventListener("resize", resize)
+    }
+  }, [])
+  return fullscreen
 }
 
 function PinWindow() {
@@ -632,7 +680,7 @@ function PinWindow() {
   }
 
   return (
-    <IconTipButton style={{ marginInlineStart: "auto", color: pinned ? "var(--accent)" : undefined, background: "transparent" }} aria-pressed={pinned}
+    <IconTipButton style={{ color: pinned ? "var(--accent)" : undefined, background: "transparent" }} aria-pressed={pinned}
       disabled={pending} onClick={toggle} placement="bottom" tip={t(pinned ? "unpinWindow" : "pinWindow")}>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
         <g transform="rotate(35 8 8)">

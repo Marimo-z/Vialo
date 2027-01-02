@@ -12,7 +12,8 @@ function zoom(el: Element) {
   dialog.className = "bt-zoom"
   const close = document.createElement("button")
   close.textContent = "×"
-  close.title = t("close")
+  close.dataset.tip = t("close")
+  close.setAttribute("aria-label", t("close"))
   const copy = el.cloneNode(true) as HTMLElement
   dialog.append(close, copy)
   dialog.onclick = (e) => {

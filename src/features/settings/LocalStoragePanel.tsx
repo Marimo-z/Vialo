@@ -92,7 +92,7 @@ function StorageDetails() {
       {parked.length > 0 && <details>
         <summary>{t("historyRestore")} · {parked.length}</summary>
         {parked.map(tab => <div className="stored-item" key={tab.id}>
-          <button title={tab.path ?? tab.root} onClick={() => run(async () => {
+          <button data-tip={tab.path ?? tab.root} onClick={() => run(async () => {
             const [draft] = await api.recoverDrafts([tab.id])
             if (!draft) throw Error(t("recoveryFailed"))
             setPreview({path:tab.path ?? draft.sourcePath ?? undefined,text:draft.text})
@@ -103,7 +103,7 @@ function StorageDetails() {
         {matches.slice(0,limit).map(v => <div className="stored-item" key={v.time}>
           <input type="checkbox" disabled={!!v.named} aria-label={v.path} checked={selected.includes(v.time)}
             onChange={e => setSelected(e.target.checked ? [...selected,v.time] : selected.filter(time=>time!==v.time))}/>
-          <button title={v.path} onClick={()=>run(async()=>setPreview({path:v.path,text:await api.storedText(v.time)}))}>
+          <button data-tip={v.path} onClick={()=>run(async()=>setPreview({path:v.path,text:await api.storedText(v.time)}))}>
             {baseName(v.path)} · {v.named?.title ?? t("historySnapshots")} · {size(v.size)}
             <small>{new Date(v.time).toLocaleString()} {v.archived ? " · " + t("delete") + " " + new Date(v.archived).toLocaleString() : ""}</small>
           </button>
@@ -122,7 +122,7 @@ function StorageDetails() {
         {[...new Set([...offline,...legacy,...report.missing.filter(path => !offline.some(dir => pathStartsWith(path,dir)))])].map(path=><div key={path} className="stored-item">
           {(offline.includes(path)||legacy.includes(path)) && <input type="checkbox" aria-label={path} checked={lost.includes(path)}
             onChange={e => setLost(e.target.checked ? [...lost,path] : lost.filter(p=>p!==path))} />}
-          <button title={path} onClick={()=>run(()=>locate(path,offline.includes(path)))}>{path} · {offline.includes(path)?t("locateSpace"):t("missingLink")}</button>
+          <button data-tip={path} onClick={()=>run(()=>locate(path,offline.includes(path)))}>{path} · {offline.includes(path)?t("locateSpace"):t("missingLink")}</button>
         </div>)}
         {!!lost.length && <button onClick={()=>ask(t("removeRecords")+"\n"+lost.join("\n"),async()=>{
           await api.offlineSpaces(lost.filter(p=>offline.includes(p)))

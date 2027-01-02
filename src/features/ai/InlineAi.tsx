@@ -89,7 +89,7 @@ function InlinePrompt({ target, close }: { target: Target; close: () => void }) 
     <header className="ai-inline-header">
       <strong>{t("aiInline")}</strong>
       <span>{t(replace ? "aiContextSelection" : contextMode === "none" ? "aiContextNone" : "aiParagraph")}</span>
-      <button type="button" onClick={dismiss} aria-label={t("close")}><IconClose width={15} height={15} /></button>
+      <button type="button" onClick={dismiss} data-tip={t("close")} aria-label={t("close")}><IconClose width={15} height={15} /></button>
     </header>
     <div className="ai-inline-body">
       {!sent && contextMode !== "none" && <details><summary>{t("aiShowContext")}</summary><pre>{replace ? snapshot.selection : paragraph.text}</pre></details>}

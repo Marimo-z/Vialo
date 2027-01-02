@@ -51,7 +51,7 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
     <div className="fm-chips" onClick={() => input.current?.focus()}>
       {tags.map((tag, i) => <span className="fm-chip" key={tag}>
         <span data-tip-overflow="" data-tip={tag}>{tag}</span>
-        <button type="button" aria-label={t("delete") + " " + tag}
+        <button type="button" data-tip={t("delete") + " " + tag} aria-label={t("delete") + " " + tag}
           onMouseDown={event => event.preventDefault()} onClick={() => remove(i)}><IconClose width={13} height={13} /></button>
       </span>)}
       <input id="fm-tags" ref={input} className="fm-tags" autoComplete="off" value={draft}
@@ -94,7 +94,7 @@ function TagInput({ value, change }: { value: string; change: (value: string) =>
         id={"fm-option-" + i} key={name} data-tip-overflow="" data-tip={name} aria-selected={cursor === i}
         onClick={() => add(name)}>#{name}</button>)}
     </div>}
-    <button className="fm-end" type="button" aria-label={t("fmTagsPlaceholder")}
+    <button className="fm-end" type="button" data-tip={t("fmTagsPlaceholder")} aria-label={t("fmTagsPlaceholder")}
       onMouseDown={event => event.preventDefault()}
       onClick={() => { add(draft); input.current?.focus() }}>
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -161,7 +161,7 @@ export function FrontmatterBar() {
           <input ref={picker} type="date" tabIndex={-1} aria-hidden="true"
             value={isCalendarDate(parsed.date) ? parsed.date : ""}
             onChange={event => { setDraft(undefined); update("date", event.currentTarget.value) }} />
-          <button className="fm-end" type="button" aria-label={t("fmDate")}
+          <button className="fm-end" type="button" data-tip={t("fmDate")} aria-label={t("fmDate")}
             onClick={() => {
               const el = picker.current
               if (el?.showPicker) el.showPicker()

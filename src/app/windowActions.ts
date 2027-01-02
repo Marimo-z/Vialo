@@ -10,6 +10,7 @@ export const windowActions = [
 export async function runWindowAction(action: typeof windowActions[number]["label"]) {
   try {
     await api[action]()
+    if (action === "toggleFullscreen") window.dispatchEvent(new Event("vialo:fullscreen"))
   } catch {
     useWorkspace.getState().setToast(t("commandFailed"))
   }

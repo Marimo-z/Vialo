@@ -410,6 +410,8 @@ export const zhTW = {
   expLoss: "請檢查圖片、公式與圖表是否完整。",
   expNotFound: "未偵測到 Pandoc",
   toggleFullscreen: "切換全螢幕",
+  enterFullscreen: "進入全螢幕",
+  exitFullscreen: "退出全螢幕",
   openDevtools: "開發者工具",
   zoomIn: "放大介面",
   zoomOut: "縮小介面",

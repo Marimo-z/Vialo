@@ -20,7 +20,7 @@ export function BackToTop({ id, split }: { id: string; split: boolean }) {
 
   if (!visible) return null
   return (
-    <button className="preview-top" type="button" aria-label={t("backToTop")}
+    <button className="preview-top" type="button" data-tip={t("backToTop")} aria-label={t("backToTop")}
       onClick={() => {
         for (const pane of panes.current) pane.scrollTop = 0
       }}>

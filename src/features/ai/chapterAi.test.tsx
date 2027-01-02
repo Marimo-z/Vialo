@@ -508,7 +508,7 @@ it("retains the global query and distinguishes search errors from no hits", asyn
 
 it("keeps the window pin accessible with no open files and reflects native failures", async () => {
   const toggle = vi.spyOn(api, "setAlwaysOnTop").mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error())
-  const pin = host.querySelector<HTMLButtonElement>(".menubar .icon-button")!
+  const pin = host.querySelector<HTMLButtonElement>(`.menubar .icon-button[aria-label="${t("pinWindow")}"]`)!
   await vi.waitFor(() => expect(pin.disabled).toBe(false))
   expect(getComputedStyle(pin).backgroundColor).toBe("rgba(0, 0, 0, 0)")
   pin.click()

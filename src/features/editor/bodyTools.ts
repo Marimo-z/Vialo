@@ -344,7 +344,7 @@ class BodyTools {
     const box = document.createElement("div")
     box.className = "bt-link"
     const text = document.createElement("span")
-    text.textContent = text.title = address
+    text.textContent = text.dataset.tip = address
     box.append(text)
     const items: Item[] = [
       [label("open"), () => editorBridge.onLink(address)],

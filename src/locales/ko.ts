@@ -410,6 +410,8 @@ export const ko = {
   expLoss: "이미지, 수식, 다이어그램을 확인하세요.",
   expNotFound: "Pandoc을 찾을 수 없음",
   toggleFullscreen: "전체 화면 전환",
+  enterFullscreen: "전체 화면으로 전환",
+  exitFullscreen: "전체 화면 종료",
   openDevtools: "개발자 도구",
   zoomIn: "확대",
   zoomOut: "축소",

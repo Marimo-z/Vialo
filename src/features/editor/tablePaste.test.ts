@@ -10,6 +10,8 @@ let view: EditorView
 const md = "名称 | 数量\n:-- | --:\n甲 | 2"
 const html = "<table><tr><td>名称</td><td>数量</td></tr><tr><td>甲</td><td>2</td></tr></table>"
 const tsv = "名称\t数量\r\n甲\t2\r\n"
+const webRows = '<div role="row"><div role="columnheader">名称</div><div role="columnheader">数量</div></div>\n' +
+  '<div role="row"><div role="cell">甲</div><div role="cell">2</div></div>'
 
 function mount(doc = "", anchor = doc.length, head = anchor) {
   view = new EditorView({ parent: document.body, doc, extensions: editorExtensions([]) })
@@ -63,6 +65,38 @@ it.each([
   paste(formats, true)
   expect(image).not.toHaveBeenCalled()
   expect(cells()).toEqual(["名称", "数量", "甲", "2"])
+})
+
+it.each([
+  { "text/plain": "名称\n数量\n甲\n2", "text/html": webRows },
+  { "text/html": '<div role="grid">' + webRows + '</div>' },
+  { "text/html": webRows.replaceAll('role="row"', 'style="display:table-row"')
+    .replace(/role="(?:cell|columnheader)"/g, 'style="display: table-cell"') },
+  { "text/html": html.slice(7, -8) },
+  { "text/plain": "| 名称 | 数量 |\r\n| 甲 | 2 |", "text/html": "<pre>source</pre>" },
+  { "text/plain": "| 名称 | 数量 |\n\n| --- | --- |\n\n| 甲 | 2 |" },
+  { "text/plain": "名称\t数量\r\n\r\n甲\t2" },
+])("recovers a web selection without relying on the full table wrapper %j", formats => {
+  mount("正文")
+  paste(formats)
+  expect(cells()).toEqual(["名称", "数量", "甲", "2"])
+  undo(view)
+  expect(view.state.sliceDoc()).toBe("正文")
+})
+
+it("preserves surrounding paragraphs and keeps separate grids separate", () => {
+  mount()
+  paste({ "text/html": "<p>表一</p>" + webRows + "<p>表二</p>" + webRows })
+  expect(view.dom.querySelectorAll("table")).toHaveLength(2)
+  expect(view.state.sliceDoc()).toMatch(/^表一\n\n\|.*\n.*\n.*\n\n表二\n\n\|/)
+})
+
+it("does not infer a grid for ordinary pipes or inconsistent widths", () => {
+  mount()
+  paste({ "text/plain": "a | b\nc | d" })
+  expect(cells()).toEqual([])
+  paste({ "text/plain": "| a | b |\n| c | d | e |" })
+  expect(cells()).toEqual([])
 })
 
 it("pastes one Excel row and preserves empty cells", () => {

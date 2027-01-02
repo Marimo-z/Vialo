@@ -133,7 +133,7 @@ export function WorkspaceItems({ root, saved, close, recent = [] }: {
     {recent.length > 0 && <div className="menu-label">{t("recentFolders")}</div>}
     {recent.map(recentRow)}
     {!!saved.length && <button type="button" aria-expanded={legacy} onClick={() => showLegacy(!legacy)}>{t("oldFavorites")} ({saved.length})</button>}
-    {legacy && saved.map(path => <button type="button" key={path} title={path} onClick={() => { close(); void openPath(path) }}>{baseName(path)}</button>)}
+    {legacy && saved.map(path => <button type="button" key={path} data-tip={path} onClick={() => { close(); void openPath(path) }}>{baseName(path)}</button>)}
   </>
 }
 
@@ -150,12 +150,12 @@ export function Backlinks({root,path,close}:{root:string;path:string;close:()=>v
     return () => { stale = true }
   },[root,path])
   return <section className="space-links" onKeyDown={e => { if (e.key === "Escape") close() }}>
-    <div className="space-row"><strong title={path}>{t("backlinkList")} · {baseName(path)}</strong>
+    <div className="space-row"><strong data-tip={path}>{t("backlinkList")} · {baseName(path)}</strong>
       <TipButton tip={t("close")} type="button" aria-label={t("close")} onClick={close}>
         <PanelIcon name="close" />
       </TipButton></div>
     {failed && <div role="status">{t("indexFailed")}</div>}
     {!rows && !failed ? "…" : rows?.length === 0 ? t("emptyBacklinks") : rows?.map(file =>
-      <button key={file} title={file} onClick={() => openBacklink(file,path)}>{baseName(file)}</button>)}
+      <button key={file} data-tip={file} onClick={() => openBacklink(file,path)}>{baseName(file)}</button>)}
   </section>
 }

@@ -152,14 +152,14 @@ export default function ImagePreview({ id, path }: { id: string; path: string })
   const ext = path.split(".").pop()!.toUpperCase()
   return <section className="image-preview" aria-label={baseName(path)}>
     <div className="format-toolbar image-tools">
-      <button type="button" disabled={!ready} aria-label={t("imageZoomOut")} title={t("imageZoomOut")} onClick={() => zoom(0.8)}>−</button>
+      <button type="button" disabled={!ready} aria-label={t("imageZoomOut")} data-tip={t("imageZoomOut")} onClick={() => zoom(0.8)}>−</button>
       <output>{ready ? percent : "—"}</output>
-      <button type="button" disabled={!ready} aria-label={t("imageZoomIn")} title={t("imageZoomIn")} onClick={() => zoom(1.25)}>+</button>
+      <button type="button" disabled={!ready} aria-label={t("imageZoomIn")} data-tip={t("imageZoomIn")} onClick={() => zoom(1.25)}>+</button>
       <button type="button" disabled={!ready} aria-pressed={pos.zoom === null} onClick={() => setPos(fit)}>{t("imageFit")}</button>
-      <button type="button" disabled={!ready} title={t("imageSize")} aria-pressed={pos.zoom === 1} onClick={actual}>1:1</button>
+      <button type="button" disabled={!ready} data-tip={t("imageSize")} aria-pressed={pos.zoom === 1} onClick={actual}>1:1</button>
       {canBrowse && <>
-        <button type="button" aria-label={t("previousImage")} title={t("previousImage") + " (←)"} onClick={() => step(-1)}>‹</button>
-        <button type="button" aria-label={t("nextImage")} title={t("nextImage") + " (→)"} onClick={() => step(1)}>›</button>
+        <button type="button" aria-label={t("previousImage")} data-tip={t("previousImage") + " (←)"} onClick={() => step(-1)}>‹</button>
+        <button type="button" aria-label={t("nextImage")} data-tip={t("nextImage") + " (→)"} onClick={() => step(1)}>›</button>
       </>}
     </div>
     <div ref={stage} tabIndex={-1} className="image-stage" onDoubleClick={() => pos.zoom === null ? actual() : setPos(fit)}

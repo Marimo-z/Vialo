@@ -126,7 +126,7 @@ export function FontPicker({ value, onChange = setEditorFont }: { value: string;
       <label className="settings-label" htmlFor={id}>{t("editorFont")}</label>
       <div className="settings-control">
         <button type="button" className="font-trigger" ref={trigger} id={id} aria-expanded={open} aria-haspopup="listbox"
-          title={nameOf(value)} onClick={() => { setQuery(""); setActive(value); setFailed(false); setOpen(!open) }}>
+          data-tip={nameOf(value)} onClick={() => { setQuery(""); setActive(value); setFailed(false); setOpen(!open) }}>
           <span>{nameOf(value)}</span>
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />

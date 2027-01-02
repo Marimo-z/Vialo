@@ -302,6 +302,7 @@ export const api = {
   onSpaceMove: (handler: (root:string,from:string,to:string) => void) =>
     listen<[string,string,string]>("workspace-move", event => handler(...event.payload)),
   onFilesChanged: (handler: (paths: string[]) => void) => listen<string[]>("fs-changed", (event) => handler(event.payload)),
+  isFullscreen: () => getCurrentWindow().isFullscreen(),
   toggleFullscreen: async () => {
     const win = getCurrentWindow()
     await win.setFullscreen(!await win.isFullscreen())
